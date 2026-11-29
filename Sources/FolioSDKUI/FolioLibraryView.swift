@@ -35,6 +35,8 @@ public struct FolioLibraryView: View {
     let currentDocumentIDs = Set(session.documents.map(\.id))
     let missingSourceDrafts = session.recoverableDrafts.filter { !currentDocumentIDs.contains($0.id) }
     let diagnostics = Array(Set((session.snapshot?.diagnostics ?? []) + searchDiagnostics)).sorted()
+    let duplicateTitles = Set(Dictionary(grouping: session.documents, by: \.title)
+      .filter { $0.value.count > 1 }.keys)
     NavigationSplitView(preferredCompactColumn: $compactColumn) {
       List {
         Section {
@@ -70,7 +72,9 @@ public struct FolioLibraryView: View {
               } label: {
                 VStack(alignment: .leading, spacing: 4) {
                   Text(document.title)
-                  Text(document.relativePath).font(.caption).foregroundStyle(.secondary)
+                  if duplicateTitles.contains(document.title) {
+                    Text(document.relativePath).font(.caption).foregroundStyle(.secondary)
+                  }
                 }
               }
               .accessibilityAddTraits(session.selectedDocument?.id == document.id ? .isSelected : [])
@@ -96,8 +100,10 @@ public struct FolioLibraryView: View {
         }
         if !diagnostics.isEmpty {
           Section("자료함 확인 필요") {
-            ForEach(diagnostics, id: \.self) { diagnostic in
-              Text(diagnostic).font(.caption).textSelection(.enabled)
+            DisclosureGroup("상세 정보") {
+              ForEach(diagnostics, id: \.self) { diagnostic in
+                Text(diagnostic).font(.caption).textSelection(.enabled)
+              }
             }
           }
         }
@@ -121,8 +127,7 @@ public struct FolioLibraryView: View {
         }
         .id(session.editingTarget)
       } else {
-        ContentUnavailableView("문서를 선택하세요", systemImage: "doc.text",
-          description: Text("문서의 Markdown 원문을 읽고 편집합니다."))
+        ContentUnavailableView("문서를 선택하세요", systemImage: "doc.text")
       }
     }
     .onChange(of: session.editingContextID) { _, _ in

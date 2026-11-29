@@ -19,6 +19,7 @@ struct FolioKnowledgeAssertionView: View {
   @State private var edition: String
   @State private var polarity: WikiKnowledgeAssertion.Polarity
   @State private var evidence: [WikiKnowledgeEvidence]
+  @State private var expandedEvidence: Set<String>
   @State private var selected: Set<String>
   @State private var roles: [String: WikiKnowledgeAssertionEvidence.Role]
   @State private var concepts: [WikiKnowledgeConceptRecord] = []
@@ -52,6 +53,7 @@ struct FolioKnowledgeAssertionView: View {
         && $0.source.revision == focus.source.revision
     })
     _evidence = State(initialValue: pool.filter { seen.insert($0.id).inserted })
+    _expandedEvidence = State(initialValue: Set(old?.allEvidence.map(\.id) ?? [focus.id]))
     _selected = State(initialValue: Set(old?.allEvidence.map(\.id) ?? [focus.id]))
     _roles = State(initialValue: Dictionary(uniqueKeysWithValues: old?.evidence.map { ($0.evidence.id, $0.role) }
       ?? [(focus.id, .support)]))
@@ -95,6 +97,27 @@ struct FolioKnowledgeAssertionView: View {
             Label("직접 작성한 해석으로 기록합니다.", systemImage: "pencil").font(.callout).foregroundStyle(.secondary)
           }
         }
+        Section("원문 근거") {
+          ForEach(evidence) { item in
+            DisclosureGroup(item.source.title + " · " + item.displayLocation,
+              isExpanded: membership(item.id, in: $expandedEvidence)) {
+              Toggle("이 근거 사용", isOn: membership(item.id, in: $selected))
+              if selected.contains(item.id) {
+                Picker("역할", selection: role(item.id)) {
+                  Text("지지").tag(WikiKnowledgeAssertionEvidence.Role.support)
+                  Text("문맥").tag(WikiKnowledgeAssertionEvidence.Role.context)
+                  Text("반박").tag(WikiKnowledgeAssertionEvidence.Role.refute)
+                }
+              }
+              Text(verbatim: item.text).textSelection(.enabled)
+            }
+          }
+          Button("주변 문맥 추가", systemImage: "text.alignleft", action: addContext)
+            .disabled(loadingContext || saving)
+          Button("원문의 다른 부분 찾기", systemImage: "magnifyingglass") { findingEvidence = true }
+            .disabled(loadingContext || saving)
+          if loadingContext { ProgressView("문맥 확인 중…") }
+        }
         DisclosureGroup("조건·값·단위·판본") {
           ForEach($conditions) { $condition in
             TextField("적용 조건", text: $condition.text, axis: .vertical).lineLimit(1...3)
@@ -119,26 +142,6 @@ struct FolioKnowledgeAssertionView: View {
               isOn: membership(record.concept.id, in: $selectedConcepts))
           }
           if concepts.isEmpty { Text("개념을 먼저 만들 필요 없이 저장할 수 있습니다.").foregroundStyle(.secondary) }
-        }
-        Section("원문 근거") {
-          ForEach(evidence) { item in
-            DisclosureGroup(item.source.title + " · " + item.displayLocation) {
-              Toggle("이 근거 사용", isOn: membership(item.id, in: $selected))
-              if selected.contains(item.id) {
-                Picker("역할", selection: role(item.id)) {
-                  Text("지지").tag(WikiKnowledgeAssertionEvidence.Role.support)
-                  Text("문맥").tag(WikiKnowledgeAssertionEvidence.Role.context)
-                  Text("반박").tag(WikiKnowledgeAssertionEvidence.Role.refute)
-                }
-              }
-              Text(verbatim: item.text).textSelection(.enabled)
-            }
-          }
-          Button("주변 문맥 추가", systemImage: "text.alignleft", action: addContext)
-            .disabled(loadingContext || saving)
-          Button("원문의 다른 부분 찾기", systemImage: "magnifyingglass") { findingEvidence = true }
-            .disabled(loadingContext || saving)
-          if loadingContext { ProgressView("문맥 확인 중…") }
         }
         if saving { ProgressView("저장 중…") }
         if let message { Text(message).foregroundStyle(.secondary) }

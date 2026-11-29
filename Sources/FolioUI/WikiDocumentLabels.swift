@@ -74,11 +74,6 @@ enum FolioReadingExcerpt {
     return (try? AttributedString(markdown: text, options: .init(interpretedSyntax: .inlineOnlyPreservingWhitespace)))
       .map { String($0.characters) } ?? text
   }
-  static func semantic(_ text: String) -> String {
-    let lines = text.split(separator: "\n", omittingEmptySubsequences: false)
-    let body = lines.drop(while: { $0.isEmpty || $0.hasPrefix("#") }).joined(separator: "\n")
-    return plain(String(body.prefix(320)))
-  }
 }
 
 struct WikiSearchHitLabel: View {

@@ -29,7 +29,10 @@ public struct WikiAttachmentImport: Codable, Identifiable, Sendable {
       let path = WikiPath.resolveLink(declaration.target, from: document.relativePath),
       path.hasPrefix("attachments/"),
       URL(fileURLWithPath: path).pathExtension.lowercased() == "pdf" else { return nil }
-    let name = URL(fileURLWithPath: path).lastPathComponent
+    // File URLs can decompose Korean filenames. Reconstruct from the link's
+    // exact UTF-8 spelling so the unchanged-note SHA remains a byte comparison.
+    guard let component = path.split(separator: "/").last else { return nil }
+    let name = String(component)
     let prefix = document.id + "-"
     guard UUID(uuidString: document.id) != nil, name.hasPrefix(prefix) else { return nil }
     let generated = noteSource(id: document.id, filename: String(name.dropFirst(prefix.count)), link: declaration.target)

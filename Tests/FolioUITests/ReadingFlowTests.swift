@@ -48,14 +48,18 @@ import Testing
   let window = WikiWindowState()
   window.selectedDocumentID = "first"
   window.readingAnchors["first"] = "first-section"
+  window.pdfReadingPages["first"] = 4
   window.isEditing = true
   window.selectedDocumentID = "second"
   #expect(!window.isEditing)
   window.goBack()
   #expect(window.selectedDocumentID == "first")
   #expect(window.selectedSectionID == "first-section")
+  #expect(window.pdfReadingPages["first"] == 4)
   window.goForward()
   #expect(window.selectedDocumentID == "second")
+  window.resetNavigation()
+  #expect(window.pdfReadingPages.isEmpty)
 }
 
 @Test @MainActor func lateNavigationCannotReplaceANewerSelection() {
@@ -96,6 +100,21 @@ func newDocumentKeepsTheLiteralTitle(_ title: String) throws {
   for invalid in ["https://example.com/doc", "https%3A%2F%2Fexample.com/doc", "../../outside.pdf", "%2Foutside.pdf"] {
     #expect(WikiPath.resolveLink(invalid, from: document.relativePath) == nil)
   }
+}
+
+@Test(arguments: ["nfc", "nfd", "ascii"])
+func importedPDFOpensOnlyItsExactUnmodifiedNote(_ representation: String) throws {
+  let filename = representation == "ascii" ? "Reading.pdf" : representation == "nfd"
+    ? "읽기 자료.pdf".decomposedStringWithCanonicalMapping : "읽기 자료.pdf"
+  let id = "3c8883ac-307a-4325-bda8-131e4a301161"
+  let path = "attachments/" + id + "-" + filename
+  let link = try WikiPath.linkFromNotesDirectory(to: path)
+  let text = WikiAttachmentImport.noteSource(id: id, filename: filename, link: link)
+  let note = try WikiMarkdownParser.document(relativePath: "notes/reading.md", bytes: Data(text.utf8))
+  #expect(WikiAttachmentImport.unmodifiedPDFPath(in: note) == path,
+    Comment(rawValue: "id=\(note.id), declarations=\(note.declarations), source=\(String(reflecting: text))"))
+  let edited = try WikiMarkdownParser.document(relativePath: "notes/reading.md", bytes: Data((text + "추가 메모\n").utf8))
+  #expect(WikiAttachmentImport.unmodifiedPDFPath(in: edited) == nil)
 }
 
 @Test func namesRejectEmptyMultilineAndOversizedInput() {

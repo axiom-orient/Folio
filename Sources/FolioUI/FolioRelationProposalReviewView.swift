@@ -4,14 +4,11 @@ import FolioKnowledgeApple
 
 /// Opt-in local discovery. Preview and approval retain the writer's exact plan;
 /// recovery reads the durable proposal/operation binding, never reruns an edit.
-struct FolioSemanticReviewView: View {
+struct FolioRelationProposalReviewView: View {
   let model: WikiAppModel
-  let window: WikiWindowState
-  let document: WikiDocument?
+  let document: WikiDocument
   @Environment(\.dismiss) private var dismiss
-  @State private var query = ""
   @State private var predicate = ""
-  @State private var report: WikiSemanticSearchReport?
   @State private var proposals: [WikiRelationProposal] = []
   @State private var history: [WikiRelationProposalStatus] = []
   @State private var preview: Review?
@@ -34,7 +31,7 @@ struct FolioSemanticReviewView: View {
     let predicate: String
   }
   private var predicates: [String] {
-    guard let type = document?.type else { return [] }
+    guard let type = document.type else { return [] }
     return model.snapshot?.ontology?.relations.filter { $0.value.from.contains(type) }.keys.sorted() ?? []
   }
 
@@ -42,72 +39,41 @@ struct FolioSemanticReviewView: View {
     NavigationStack {
       ScrollView {
         LazyVStack(alignment: .leading, spacing: 20) {
-          if let document {
-            if predicates.count > 1 {
-              Picker("관계", selection: $predicate) {
-                Text("관계 선택").tag("")
-                ForEach(predicates, id: \.self) { Text(FolioRelationLabel.title($0)).tag($0) }
-              }.accessibilityIdentifier("semantic-predicate").disabled(busy)
-            }
-            if predicates.isEmpty { Text("이 문서에 사용할 연결 규칙이 없습니다.").foregroundStyle(.secondary) }
-            else {
-              Button("다시 찾기", systemImage: "arrow.clockwise") { generate(document) }
-                .accessibilityIdentifier("semantic-generate").disabled(predicate.isEmpty || busy)
-            }
-            ForEach(proposals) { proposal in
-              VStack(alignment: .leading, spacing: 10) {
-                Text(proposal.targetTitle).font(.headline)
-                Text(FolioRelationLabel.title(proposal.predicate)).font(.caption).foregroundStyle(.secondary)
-                HStack {
-                  Button("검토") { prepare(proposal) }.accessibilityIdentifier("semantic-prepare-" + proposal.id)
-                  Spacer()
-                  Button("제외", role: .destructive) { reject(proposal) }
-                }.disabled(busy)
-              }.padding(.vertical, 4)
-            }
-            DisclosureGroup("이전 제안·작업 결과 확인", isExpanded: $showHistory) {
-              ForEach(history, id: \.proposal.id) { item in
-                VStack(alignment: .leading, spacing: 4) {
-                  Text(item.proposal.targetTitle)
-                  Text(statusText(item.state)).font(.callout).foregroundStyle(.secondary)
-                }.padding(.vertical, 6)
-              }
-            }.accessibilityIdentifier("semantic-history-toggle").onChange(of: showHistory) { _, value in if value { loadHistory(document.id) } }
-          } else {
-            if let report {
-              if !report.indexComplete || !report.coverageComplete || report.relevanceComplete == false {
-                Text("일부 내용만 확인했습니다. 기본 검색에서도 찾아보세요.").font(.callout).foregroundStyle(.secondary)
-              }
-              ForEach(report.matches) { match in
-                Button {
-                  run { service, generation in
-                    await service.releaseSemanticResources()
-                    guard generation == model.workspaceGeneration, !Task.isCancelled else { return }
-                    await model.openSemanticEvidence(match.reference, in: window)
-                    guard generation == model.workspaceGeneration, !Task.isCancelled else { return }
-                    dismiss()
-                  }
-                } label: {
-                  VStack(alignment: .leading, spacing: 6) {
-                    Text(match.title).font(.headline)
-                    Text(FolioReadingExcerpt.semantic(match.excerpt)).lineLimit(3).foregroundStyle(.secondary)
-                  }.frame(maxWidth: .infinity, alignment: .leading).contentShape(Rectangle())
-                }.buttonStyle(.plain).disabled(busy)
-                  .accessibilityIdentifier("semantic-result-" + match.reference.documentID).padding(.vertical, 8)
-              }
-              if report.matches.isEmpty { Text("관련된 문서를 찾지 못했습니다.").foregroundStyle(.secondary) }
-            }
+          if predicates.count > 1 {
+            Picker("관계", selection: $predicate) {
+              Text("관계 선택").tag("")
+              ForEach(predicates, id: \.self) { Text(FolioRelationLabel.title($0)).tag($0) }
+            }.accessibilityIdentifier("semantic-predicate").disabled(busy)
           }
+          if predicates.isEmpty { Text("이 문서에 사용할 연결 규칙이 없습니다.").foregroundStyle(.secondary) }
+          else {
+            Button("다시 찾기", systemImage: "arrow.clockwise") { generate(document) }
+              .accessibilityIdentifier("semantic-generate").disabled(predicate.isEmpty || busy)
+          }
+          ForEach(proposals) { proposal in
+            VStack(alignment: .leading, spacing: 10) {
+              Text(proposal.targetTitle).font(.headline)
+              Text(FolioRelationLabel.title(proposal.predicate)).font(.caption).foregroundStyle(.secondary)
+              HStack {
+                Button("검토") { prepare(proposal) }.accessibilityIdentifier("semantic-prepare-" + proposal.id)
+                Spacer()
+                Button("제외", role: .destructive) { reject(proposal) }
+              }.disabled(busy)
+            }.padding(.vertical, 4)
+          }
+          DisclosureGroup("이전 제안·작업 결과 확인", isExpanded: $showHistory) {
+            ForEach(history, id: \.proposal.id) { item in
+              VStack(alignment: .leading, spacing: 4) {
+                Text(item.proposal.targetTitle)
+                Text(statusText(item.state)).font(.callout).foregroundStyle(.secondary)
+              }.padding(.vertical, 6)
+            }
+          }.accessibilityIdentifier("semantic-history-toggle").onChange(of: showHistory) { _, value in if value { loadHistory(document.id) } }
           if busy { ProgressView(writing ? "연결 저장 중…" : "찾는 중…") }
           if let message { Text(message).textSelection(.enabled).foregroundStyle(.secondary) }
         }.frame(maxWidth: 640, alignment: .leading).frame(maxWidth: .infinity).padding(24)
       }
-      .safeAreaInset(edge: .top, spacing: 0) {
-        if document == nil {
-          searchField.padding(.horizontal, 24).padding(.top, 12).padding(.bottom, 8).background(.background)
-        }
-      }
-      .navigationTitle(document == nil ? "노트에서 뜻으로 찾기" : "연결 제안")
+      .navigationTitle("연결 제안")
       .toolbar {
         ToolbarItem(placement: .cancellationAction) { Button("닫기") { task?.cancel(); dismiss() }.disabled(writing) }
         ToolbarItem(placement: .primaryAction) {
@@ -116,14 +82,12 @@ struct FolioSemanticReviewView: View {
       }
       .interactiveDismissDisabled(writing)
       .onAppear {
-        guard !started else { return }; started = true; query = window.query
-        if let document, predicates.count == 1 { predicate = predicates[0]; generate(document) }
-        else if document == nil, !query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { search() }
+        guard !started else { return }; started = true
+        if predicates.count == 1 { predicate = predicates[0]; generate(document) }
       }
-      .onChange(of: query) { _, _ in report = nil }
       .onChange(of: model.workspaceGeneration) { _, _ in
         task?.cancel(); releaseResources()
-        preview = nil; proposals = []; history = []; report = nil
+        preview = nil; proposals = []; history = []
         message = "자료함이 바뀌었습니다. 다시 찾아주세요."
       }
       .onDisappear { task?.cancel(); releaseResources() }
@@ -135,28 +99,11 @@ struct FolioSemanticReviewView: View {
     #endif
   }
 
-  private var searchField: some View {
-    HStack {
-      TextField("찾을 내용", text: $query).accessibilityIdentifier("semantic-query")
-        .textFieldStyle(.roundedBorder).disabled(busy).onSubmit { search() }
-      Button("찾기", systemImage: "magnifyingglass") { search() }.labelStyle(.iconOnly)
-        .frame(minWidth: 44, minHeight: 44).accessibilityIdentifier("semantic-search")
-        .disabled(busy || query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-    }
-  }
-
   private var informationView: some View {
     NavigationStack {
       ScrollView {
         VStack(alignment: .leading, spacing: 16) {
           Text("한국어와 영어로 이 기기에서 찾습니다. 본문은 외부로 전송하지 않습니다. 후보가 누락되거나 무관한 내용이 나타날 수 있습니다. 연결은 두 문서의 근거를 확인하고 승인해야 추가됩니다.")
-          if let report {
-            Text("후보 \(report.matches.count)개 · 검사한 구간 \(report.indexedSections)개")
-            ForEach(report.matches) { match in
-              Text("\(match.title) · 유사도 \(match.similarity, format: .number.precision(.fractionLength(3)))")
-                .font(.callout).textSelection(.enabled)
-            }
-          }
           if let technicalDetail { Text(technicalDetail).font(.caption.monospaced()).textSelection(.enabled) }
           ForEach(history, id: \.proposal.id) { item in
             VStack(alignment: .leading) {
@@ -165,7 +112,7 @@ struct FolioSemanticReviewView: View {
             }
           }
         }.padding(24)
-      }.navigationTitle("검색 정보")
+      }.navigationTitle("연결 제안 정보")
         .toolbar { ToolbarItem(placement: .cancellationAction) { Button("닫기") { information = false } } }
     }.folioSheetSize(width: 540, height: 460)
   }
@@ -221,17 +168,6 @@ struct FolioSemanticReviewView: View {
     let previous = resourceService; resourceService = nil
     if let previous { Task { await previous.releaseSemanticResources() } }
   }
-  private func search() {
-    let input = query; let filter = window.filter
-    guard input.utf8.count <= 512 else {
-      message = "찾을 내용을 조금 짧게 입력해 주세요."; return
-    }
-    run { service, generation in
-      let value = try await service.semanticSearch(input, filter: filter)
-      guard generation == model.workspaceGeneration, !Task.isCancelled else { return }
-      report = value
-    }
-  }
   private func generate(_ document: WikiDocument) {
     let selected = predicate
     run { service, generation in
@@ -250,7 +186,7 @@ struct FolioSemanticReviewView: View {
       await service.releaseSemanticResources()
       guard generation == model.workspaceGeneration, !Task.isCancelled else { return }
       preview = Review(id: proposal.id, plan: plan, source: text[0], target: text[1],
-        sourceTitle: document?.title ?? "이 문서", targetTitle: proposal.targetTitle, predicate: proposal.predicate)
+        sourceTitle: document.title, targetTitle: proposal.targetTitle, predicate: proposal.predicate)
     }
   }
   private func apply(_ review: Review) {

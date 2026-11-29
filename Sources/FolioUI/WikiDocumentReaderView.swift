@@ -1,6 +1,7 @@
 import Foundation
 import FolioKnowledge
 import FolioKnowledgeApple
+import PDFKit
 import SwiftUI
 
 /// Renders the selected document while its window continues to own navigation.
@@ -28,24 +29,16 @@ struct WikiDocumentReaderView: View {
   }
 
   var body: some View {
+    if let path = WikiAttachmentImport.unmodifiedPDFPath(in: document) {
+      WikiDocumentPDFReaderView(model: model, window: window, note: document, path: path)
+    } else {
       let titleSectionID = document.sections.first { $0.headingPath == [document.title] }?.id
-      return ScrollView {
+      ScrollView {
         LazyVStack(alignment: .leading, spacing: 24) {
           header(document)
           if let draft, draft.isDirty, draft.revision != document.revision {
             WikiStaleDraftBanner(onReview: onReview)
           }
-          if let pdf = WikiAttachmentImport.unmodifiedPDFPath(in: document) {
-            Button {
-              Task { await model.previewAttachment(path: pdf) }
-            } label: {
-              Label("PDF 원문 열기", systemImage: "doc.richtext")
-                .foregroundStyle(scheme == .dark ? Color.black : Color.white)
-            }
-            .buttonStyle(.borderedProminent)
-            .disabled(!model.hasOpenWorkspace)
-            .accessibilityIdentifier("document-open-pdf")
-          } else {
             ForEach(document.sections) { section in
               // A metadata-only note can contain a projected whole-source section.
               let readableSource = section.range.startLine == 1
@@ -65,7 +58,6 @@ struct WikiDocumentReaderView: View {
                 })
                 .frame(maxWidth: .infinity, alignment: .leading).id(section.id)
             }
-          }
         }.scrollTargetLayout().frame(maxWidth: 720, alignment: .leading)
           .foregroundStyle(FolioTheme.text(scheme))
           .padding(.horizontal, contentInset).padding(.bottom, 32).frame(maxWidth: .infinity)
@@ -74,6 +66,7 @@ struct WikiDocumentReaderView: View {
         set: { if let id = $0 { window.readingAnchors[document.id] = id } }), anchor: .top)
       .onChange(of: window.selectedSectionID) { _, _ in applySelectedSection(document) }
       .id(document.id)
+    }
   }
 
   private func applySelectedSection(_ document: WikiDocument) {
@@ -82,6 +75,68 @@ struct WikiDocumentReaderView: View {
     }
   }
 
+}
+
+/// Displays only the workspace's bounded, original-byte preview copy.
+/// Reading and page changes never give PDFKit a source URL or writing authority.
+private struct WikiDocumentPDFReaderView: View {
+  let model: WikiAppModel
+  let window: WikiWindowState
+  let note: WikiDocument
+  let path: String
+  @State private var pdf: PDFDocument?
+  @State private var error: String?
+  @State private var loadedRequest: Request?
+  private struct Request: Hashable {
+    let generation: Int
+    let revision: String
+    let open: Bool
+  }
+  private var request: Request {
+    .init(generation: model.workspaceGeneration, revision: note.revision, open: model.hasOpenWorkspace)
+  }
+
+  var body: some View {
+    Group {
+      if let pdf, let page = pdf.page(at: min(window.pdfReadingPages[note.id] ?? 0, max(0, pdf.pageCount - 1))) {
+        FolioKnowledgePDFCanvas(document: pdf, page: page, bounds: [])
+          .accessibilityIdentifier("document-pdf-reader")
+      } else if let error {
+        ContentUnavailableView("원문을 열지 못했습니다", systemImage: "doc.richtext", description: Text(error))
+      } else { ProgressView("원문 여는 중…") }
+    }
+    .safeAreaInset(edge: .top, spacing: 0) {
+      Text(note.title).font(.headline).lineLimit(2)
+        .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 20).padding(.vertical, 8)
+        .background(.background).accessibilityAddTraits(.isHeader)
+    }
+    .task(id: request) {
+      pdf = nil; error = nil; loadedRequest = nil
+      let captured = request
+      guard captured.open, let workspace = model.workspace else {
+        error = "자료함을 다시 열어 주세요."; return
+      }
+      do {
+        let url = try await workspace.previewAttachment(relativePath: path)
+        try Task.checkCancellation()
+        guard captured == request else { return }
+        let data = try Data(contentsOf: url, options: .mappedIfSafe)
+        guard let document = PDFDocument(data: data), document.pageCount > 0 else {
+          throw WikiError.unavailable("PDF 페이지를 읽지 못했습니다.")
+        }
+        loadedRequest = captured; pdf = document
+      } catch is CancellationError {} catch {
+        if captured == request { self.error = error.localizedDescription }
+      }
+    }
+    .onReceive(NotificationCenter.default.publisher(for: .PDFViewPageChanged)) { notification in
+      guard loadedRequest == request, model.hasOpenWorkspace,
+        let view = notification.object as? PDFView, let pdf, view.document === pdf,
+        let page = view.currentPage else { return }
+      let index = pdf.index(for: page)
+      if index >= 0 && index < pdf.pageCount { window.pdfReadingPages[note.id] = index }
+    }
+  }
 }
 
 struct WikiStaleDraftBanner: View {

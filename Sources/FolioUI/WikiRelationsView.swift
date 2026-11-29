@@ -16,7 +16,7 @@ struct WikiRelationsView: View {
     VStack(alignment: .leading, spacing: 24) {
       Button("연결 제안", systemImage: "sparkle.magnifyingglass") { showSuggestions = true }
         .accessibilityIdentifier("relation-suggestions")
-        .sheet(isPresented: $showSuggestions) { FolioSemanticReviewView(model: model, window: window, document: document) }
+        .sheet(isPresented: $showSuggestions) { FolioRelationProposalReviewView(model: model, document: document) }
       relationGroup("이 문서의 연결", items: relations.filter { $0.sourceID == document.id }, outgoing: true)
       relationGroup("이 문서를 참조", items: relations.filter { $0.sourceID != document.id }, outgoing: false)
       if relations.isEmpty { Text("아직 연결된 문서가 없습니다.").foregroundStyle(.secondary) }

@@ -26,6 +26,7 @@ struct FolioKnowledgeQueryView: View {
   @State private var task: Task<Void, Never>?
   @State private var operation = UUID()
   @State private var sheet: Sheet?
+  @State private var completedSourceSave = false
 
   private enum Phase: Equatable {
     case ready, finding, opening, unavailable
@@ -86,7 +87,14 @@ struct FolioKnowledgeQueryView: View {
       }
       .background(FolioTheme.paper(scheme)).tint(FolioTheme.accent(scheme))
       .safeAreaInset(edge: .top, spacing: 0) { questionField }
-      .navigationTitle(onSelectEvidence == nil ? "근거 찾기" : "근거 추가")
+      .safeAreaInset(edge: .bottom, spacing: 0) {
+        if let answer, !answer.evidence.isEmpty, onSelectEvidence == nil, window != nil {
+          saveButton(answer).buttonStyle(.borderedProminent)
+            .frame(maxWidth: .infinity).padding(.horizontal, 20).padding(.vertical, 10)
+            .background(FolioTheme.paper(scheme))
+        }
+      }
+      .navigationTitle(onSelectEvidence == nil ? "자료 검색" : "근거 추가")
       #if os(iOS)
       .navigationBarTitleDisplayMode(.inline)
       #endif
@@ -96,22 +104,27 @@ struct FolioKnowledgeQueryView: View {
         }
         ToolbarItem(placement: .primaryAction) {
           Menu("검색 옵션", systemImage: "ellipsis") {
+            Picker("검색 방식", selection: $searchMode) {
+              Text("키워드로 찾기").tag(SearchMode.keyword)
+              Text("뜻으로 찾기").tag(SearchMode.meaning)
+            }
             Button("저장한 주장", systemImage: "text.book.closed") {
               sheet = .assertions(documentID: documentID, conceptID: nil)
             }.accessibilityIdentifier("knowledge-saved-assertions")
             Button("검색 정보", systemImage: "info.circle") { sheet = .information }
           }.labelStyle(.iconOnly).accessibilityIdentifier("knowledge-options")
+            .disabled(phase.isBusy || writing)
         }
       }
       .interactiveDismissDisabled(writing)
-      .task { bindSession() }
+      .task { bindSession(); questionFocused = answer == nil && phase == .ready }
       .onChange(of: question) { _, _ in clearResult() }
       .onChange(of: searchMode) { _, _ in clearResult() }
       .onChange(of: model.workspaceGeneration) { _, _ in invalidate() }
       .onChange(of: model.openedSourceRoot) { _, _ in invalidate() }
       .onChange(of: model.hasOpenWorkspace) { _, open in if !open { invalidate() } }
       .onDisappear { task?.cancel(); releaseResources() }
-      .sheet(item: $sheet) { destination in
+      .sheet(item: $sheet, onDismiss: finishSourceSave) { destination in
         switch destination {
         case .information: informationView
         case .concept(let evidence):
@@ -123,7 +136,11 @@ struct FolioKnowledgeQueryView: View {
           FolioKnowledgeAssertionsView(model: model, documentID: documentID, conceptID: conceptID)
         case .source(let selection):
           if let session, workspaceIsCurrent(session) {
-            FolioKnowledgeSourceView(selection: selection)
+            FolioKnowledgeSourceView(selection: selection,
+              onSave: window != nil && onSelectEvidence == nil ? {
+                if let answer { save(answer, evidence: selection.evidence, fromSource: true) }
+              } : nil,
+              isSaving: writing, message: message)
           } else {
             ContentUnavailableView("자료함을 다시 열어 주세요", systemImage: "doc.richtext")
           }
@@ -131,32 +148,30 @@ struct FolioKnowledgeQueryView: View {
       }
     }
     .folioSheetSize(width: 700, height: 680)
+    .tint(FolioTheme.accent(scheme))
   }
 
   private var questionField: some View {
-    VStack(alignment: .leading, spacing: 10) {
-      if let scopeTitle {
-        Label(scopeTitle, systemImage: documentID == nil ? "books.vertical" : "doc.text")
-          .font(.subheadline).foregroundStyle(.secondary)
+    VStack(alignment: .leading, spacing: 8) {
+      HStack(alignment: .top, spacing: 8) {
+        TextField("자료에서 찾을 내용", text: $question, axis: .vertical)
+          .focused($questionFocused).lineLimit(1...4).textFieldStyle(.roundedBorder)
+          .submitLabel(.search).onSubmit(find).accessibilityIdentifier("knowledge-question")
+        findButton
       }
-      TextField("어떤 근거를 찾으세요?", text: $question, axis: .vertical)
-        .focused($questionFocused).lineLimit(1...4).textFieldStyle(.roundedBorder)
-        .onSubmit(find).accessibilityIdentifier("knowledge-question")
-      ViewThatFits(in: .horizontal) {
-        HStack(spacing: 12) { modePicker; findButton }
-        VStack(alignment: .trailing, spacing: 8) { modePicker; findButton }
+      if let scopeTitle {
+        HStack(alignment: .firstTextBaseline) {
+          Text(scopeTitle).font(.subheadline).foregroundStyle(.secondary)
+          if searchMode == .meaning {
+            Button("뜻으로 찾기 · 해제") { searchMode = .keyword }
+              .font(.subheadline).buttonStyle(.borderless)
+          }
+        }.fixedSize(horizontal: false, vertical: true)
       }
     }
     .disabled(phase.isBusy || writing || phase == .unavailable)
     .frame(maxWidth: 656).padding(.horizontal, 20).padding(.vertical, 12).frame(maxWidth: .infinity)
     .background(FolioTheme.paper(scheme)).overlay(alignment: .bottom) { Divider() }
-  }
-
-  private var modePicker: some View {
-    Picker("검색 방식", selection: $searchMode) {
-      Text("키워드").tag(SearchMode.keyword)
-      Text("뜻").accessibilityLabel("뜻으로 찾기").tag(SearchMode.meaning)
-    }.pickerStyle(.segmented).labelsHidden()
   }
 
   private var findButton: some View {
@@ -190,37 +205,33 @@ struct FolioKnowledgeQueryView: View {
     let visible = answer.evidence.filter { selectionSource == nil || $0.source == selectionSource }
     if visible.isEmpty {
       ContentUnavailableView("관련 근거를 찾지 못했습니다", systemImage: "text.magnifyingglass",
-        description: Text("다른 표현이나 검색 방식으로 찾아보세요."))
+        description: Text("검색어를 바꾸거나 검색 옵션에서 ‘뜻으로 찾기’를 선택하세요."))
     } else {
-      if onSelectEvidence == nil {
-        ViewThatFits(in: .horizontal) {
-          HStack { resultCount(answer); Spacer(); saveButton(answer) }
-          VStack(alignment: .leading, spacing: 6) { resultCount(answer); saveButton(answer) }
-        }.padding(.vertical, 10)
-      }
+      Text("근거 \(visible.count)개").font(.subheadline).foregroundStyle(.secondary).padding(.vertical, 10)
       Divider()
       ForEach(visible) { evidence in evidenceRow(evidence) }
     }
   }
 
-  private func resultCount(_ answer: WikiKnowledgeAnswer) -> some View {
-    Text("근거 \(answer.evidence.count)개").font(.subheadline).foregroundStyle(.secondary)
-  }
-
   private func saveButton(_ answer: WikiKnowledgeAnswer) -> some View {
-    Button("노트로 저장", systemImage: "square.and.pencil") { save(answer) }
+    Button { save(answer) } label: {
+      Label(answer.evidence.count == 1 ? "이 인용을 노트로 저장" : "결과 \(answer.evidence.count)개를 노트로 저장", systemImage: "square.and.pencil")
+        .frame(maxWidth: 656, minHeight: 32)
+    }
       .disabled(phase.isBusy || writing || model.isBusy)
       .accessibilityIdentifier("knowledge-save")
   }
 
   private func evidenceRow(_ evidence: WikiKnowledgeEvidence) -> some View {
     VStack(alignment: .leading, spacing: 8) {
+      Text(verbatim: evidence.text).font(.body).lineSpacing(5)
+        .textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
       HStack(alignment: .firstTextBaseline, spacing: 8) {
         Button { open(evidence) } label: {
           HStack(alignment: .firstTextBaseline, spacing: 8) {
             Text(evidence.source.title + " · " + evidence.displayLocation).fontWeight(.semibold)
               .multilineTextAlignment(.leading)
-            Image(systemName: "arrow.up.right").font(.caption)
+            Image(systemName: "arrow.up.right.square").font(.caption)
           }.frame(maxWidth: .infinity, minHeight: 44, alignment: .leading).contentShape(.rect)
         }
         .font(.callout).disabled(phase.isBusy || writing)
@@ -231,7 +242,14 @@ struct FolioKnowledgeQueryView: View {
             Label("추가", systemImage: "plus").frame(minWidth: 44, minHeight: 44).contentShape(.rect)
           }
             .disabled(phase.isBusy || writing).accessibilityIdentifier("knowledge-select-" + evidence.id)
-        } else { Menu {
+        } else {
+          if let answer, answer.evidence.count > 1, window != nil {
+            Button("인용 저장", systemImage: "bookmark") { save(answer, evidence: evidence) }
+              .labelStyle(.iconOnly).frame(minWidth: 44, minHeight: 44)
+              .accessibilityIdentifier("knowledge-save-" + evidence.id)
+              .disabled(phase.isBusy || writing || model.isBusy)
+          }
+          Menu {
           Button("주장 저장", systemImage: "text.quote") { sheet = .assertion(evidence) }
           Button("저장한 주장", systemImage: "text.book.closed") {
             sheet = .assertions(documentID: evidence.source.documentID, conceptID: answer?.concepts?.selectedConceptID)
@@ -245,8 +263,6 @@ struct FolioKnowledgeQueryView: View {
         .disabled(phase.isBusy || writing)
         }
       }
-      Text(verbatim: evidence.text).font(.body).lineSpacing(4)
-        .textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
     }
     .frame(maxWidth: .infinity, alignment: .leading).padding(.bottom, 16).padding(.top, 6)
     .overlay(alignment: .bottom) { Divider() }
@@ -354,14 +370,21 @@ struct FolioKnowledgeQueryView: View {
     }
   }
 
-  private func save(_ answer: WikiKnowledgeAnswer) {
+  private func save(_ answer: WikiKnowledgeAnswer, evidence: WikiKnowledgeEvidence? = nil, fromSource: Bool = false) {
     guard let window, !phase.isBusy, !writing, !model.isBusy, let captured = session, isCurrent(captured) else { return }
     writing = true; message = nil
     task = Task { @MainActor in
       defer { writing = false }
-      let saved = await model.saveKnowledgeAnswer(answer, in: window)
+      let selection = evidence.map {
+        WikiKnowledgeAnswer(question: answer.question, evidence: [$0], coverage: answer.coverage,
+          semanticUsed: answer.semanticUsed, documentID: answer.documentID, concepts: answer.concepts)
+      } ?? answer
+      let saved = await model.saveKnowledgeAnswer(selection, in: window)
       guard isCurrent(captured) else { return }
-      if saved { dismiss() }
+      if saved {
+        if fromSource { completedSourceSave = true; sheet = nil }
+        else { dismiss() }
+      }
       else { message = model.message ?? "지금은 노트를 저장할 수 없습니다. 잠시 후 다시 시도해 주세요." }
       task = nil
     }
@@ -369,12 +392,19 @@ struct FolioKnowledgeQueryView: View {
 
   private func invalidate() {
     task?.cancel(); task = nil; operation = UUID(); releaseResources()
+    completedSourceSave = false
     answer = nil; sheet = nil; session = nil
     phase = .unavailable; message = "자료함이 닫혔거나 바뀌었습니다. 다시 열어 주세요."; detail = nil
   }
 
   private func clearResult() {
     answer = nil; message = nil; detail = nil
+  }
+
+  private func finishSourceSave() {
+    guard completedSourceSave else { return }
+    completedSourceSave = false
+    dismiss()
   }
 
   private func releaseResources() {
@@ -392,6 +422,7 @@ struct FolioKnowledgeSourceSelection: Identifiable {
   let id = UUID()
   let title: String
   let content: Content
+  let evidence: WikiKnowledgeEvidence
 
   static func load(_ evidence: WikiKnowledgeEvidence, in workspace: WikiWorkspace) async throws -> Self {
     let content: Content
@@ -400,18 +431,40 @@ struct FolioKnowledgeSourceSelection: Identifiable {
       content = .markdown(try await workspace.previewKnowledgeMarkdown(evidence),
         sectionID: reference.sectionID, location: evidence.displayLocation)
     } else { throw WikiError.changedSource }
-    return .init(title: evidence.source.title, content: content)
+    return .init(title: evidence.source.title, content: content, evidence: evidence)
   }
 }
 
 struct FolioKnowledgeSourceView: View {
   let selection: FolioKnowledgeSourceSelection
+  var onSave: (() -> Void)? = nil
+  var isSaving = false
+  var message: String? = nil
+  @Environment(\.colorScheme) private var scheme
   var body: some View {
-    switch selection.content {
-    case .pdf(let preview): FolioKnowledgePDFView(preview: preview, title: selection.title)
-    case .markdown(let document, let sectionID, let location):
-      FolioKnowledgeMarkdownView(document: document, sectionID: sectionID, location: location)
+    Group {
+      switch selection.content {
+      case .pdf(let preview): FolioKnowledgePDFView(preview: preview, title: selection.title)
+      case .markdown(let document, let sectionID, let location):
+        FolioKnowledgeMarkdownView(document: document, sectionID: sectionID, location: location)
+      }
     }
+    .disabled(isSaving)
+    .safeAreaInset(edge: .bottom, spacing: 0) {
+      if let onSave {
+        VStack(alignment: .leading, spacing: 8) {
+          if let message { Text(message).font(.callout).textSelection(.enabled) }
+          Button(action: onSave) {
+            Label(isSaving ? "저장 중…" : "이 인용을 노트로 저장", systemImage: "bookmark")
+              .frame(maxWidth: .infinity, minHeight: 32)
+          }.buttonStyle(.borderedProminent).disabled(isSaving)
+            .accessibilityIdentifier("knowledge-source-save")
+        }.frame(maxWidth: 656).padding(.horizontal, 20).padding(.vertical, 10)
+          .frame(maxWidth: .infinity).background(FolioTheme.paper(scheme))
+      }
+    }
+    .interactiveDismissDisabled(isSaving)
+    .tint(FolioTheme.accent(scheme))
   }
 }
 
@@ -475,19 +528,14 @@ struct FolioKnowledgePDFView: View {
             description: Text("자료에서 근거를 다시 찾아주세요."))
         }
       }
-      .navigationTitle("인용 \(preview.pageIndex + 1)쪽")
+      .navigationTitle(title.map { $0 + " · PDF \(preview.pageIndex + 1)쪽" } ?? "PDF \(preview.pageIndex + 1)쪽")
       #if os(iOS)
       .navigationBarTitleDisplayMode(.inline)
       #endif
       .safeAreaInset(edge: .top, spacing: 0) {
-        if title != nil || preview.usesOCR {
-          VStack(alignment: .leading, spacing: 4) {
-            if let title { Text(title).font(.subheadline) }
-            if preview.usesOCR {
-              Text("스캔 인식 영역 · 실제 글자와 기호를 원문에서 확인하세요.")
-                .font(.caption).foregroundStyle(.secondary)
-            }
-          }
+        if preview.usesOCR {
+          Text("스캔 인식 · 글자와 기호는 원문에서 확인하세요.")
+            .font(.caption).foregroundStyle(.secondary)
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.horizontal, 20).padding(.vertical, 8).background(.background)
         }

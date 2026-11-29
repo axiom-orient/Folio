@@ -84,7 +84,7 @@ flowchart LR
 | [WikiSearchService](../Vendor/KnowledgeKit/Sources/KnowledgeKitApple/WikiSearchService.swift) | 모델 주입·명시적 의미 검색·자원 해제. 일반 검색과 별도 계약 |
 | [WikiProjection](../Vendor/KnowledgeKit/Sources/KnowledgeKit/WikiProjection.swift) | 이전 semantic producer만 정리. 다른 producer와 원문·영수증 보존 |
 | [suggestRelations/prepare/execute/status](../Vendor/KnowledgeKit/Sources/KnowledgeKitApple/WikiRelationProposals.swift) | 타입·대상 자격·제안 JSON·정확한 계획·기존 writer와 receipt |
-| [FolioWorkspaceSession](../Sources/FolioUI/FolioWorkspaceSession.swift), [검토 화면](../Sources/FolioUI/FolioSemanticReviewView.swift) | 앱의 지연 모델 주입·명시적 실행·원문 이동·취소·별도 승인·화면 종료 시 자원 해제 |
+| [FolioWorkspaceSession](../Sources/FolioUI/FolioWorkspaceSession.swift), [자료 검색](../Sources/FolioUI/FolioKnowledgeQueryView.swift)·[관계 승인](../Sources/FolioUI/FolioRelationProposalReviewView.swift) | 앱의 지연 모델 주입·명시적 실행·원문 이동·취소·별도 승인·화면 종료 시 자원 해제 |
 | [SemanticEvaluation](../Tools/SearchEvaluation/SemanticEvaluation.swift) | 테스트와 하나의 corpus 공유, 집합별 품질·raw score·지연·메모리·선택형 trace |
 
 큰 모델과 tokenizer는 첫 실행 때 로드한다. 검색 결과에서 원문을 열 때는 사용한 service의 모델 해제 완료를 기다린 후 generation·취소·현재 reference를 재검증한다. 검토 화면 종료·자료함 변경 시에도 사용한 service에 해제를 요청한다. 검색 중이면 종료 뒤 해제하며 다른 자료함의 service로 잘못 요청하지 않는다. source·vector DB·proposal·receipt는 지우지 않는다. 임시 compiled model은 같은 service에서 재사용하고 수명 종료 때 정리한다. OS가 임시 파일을 지웠으면 다시 compile한다. 외부 주입 provider의 기본 해제는 no-op이며 호스트가 구현할 수 있다.

@@ -51,7 +51,7 @@ struct FolioOCRCitationMigrationView: View {
               Text("이전에 저장한 문구").font(.caption).foregroundStyle(.secondary)
               Text(origin.evidence.text).textSelection(.enabled)
               if newPreview == nil {
-                Text("저장한 위치입니다. 이전 OCR 문구를 다시 인식한 결과는 아닙니다.")
+                Text("저장 당시 문구와 위치 · 현재 OCR 결과가 아닙니다.")
                   .font(.caption).foregroundStyle(.secondary)
               }
             }
@@ -118,7 +118,7 @@ struct FolioOCRCitationMigrationView: View {
     } else if outcome != nil {
       Button("저장 결과 확인") { Task { await observe() } }.buttonStyle(.borderedProminent)
     } else if review != nil {
-      Button("대조한 새 인용으로 이관") { Task { await approve() } }
+      Button("확인한 새 인용 저장") { Task { await approve() } }
         .buttonStyle(.borderedProminent).disabled(selected.isEmpty || selected.count > 8)
         .accessibilityIdentifier("approve-ocr-migration")
     } else {

@@ -66,6 +66,12 @@ import Testing
     let body = try #require(savedText.range(of: "\n---\n\n")).upperBound
     #expect(!savedText[body...].contains(evidence.id))
     #expect(savedText[body...].contains("광합성") && savedText[body...].contains("행"))
+    #expect(!savedText[body...].contains("## 질문"))
+    let longQuery = String(repeating: "가", count: 160)
+    let longAnswer = WikiKnowledgeAnswer(question: longQuery, evidence: [evidence], coverage: answer.coverage, semanticUsed: false)
+    let longContent = try FolioKnowledgeNote.content(longAnswer, sourceCheckStartedAt: Date(), sourceCheckFinishedAt: Date())
+    #expect(longContent.body.contains("## 검색 내용"))
+    #expect(longContent.body.contains(longQuery))
     #expect(try await workspace.source(relativePath: source.relativePath) == admittedOriginal)
     #expect(try Data(contentsOf: incoming) == original)
     #expect(try await workspace.knowledgeInventory().sources.allSatisfy { $0.documentID != note.id })

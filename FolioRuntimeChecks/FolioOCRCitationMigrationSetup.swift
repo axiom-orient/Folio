@@ -4,6 +4,7 @@ import XCTest
 import FolioKnowledge
 import FolioKnowledgeApple
 import FolioOCR
+import Markdown
 
 /// Creates only a fresh synthetic local library in the designated Simulator.
 /// No product test hook, physical device, cloud or existing source replacement.
@@ -45,6 +46,15 @@ import FolioOCR
       + "\n---\n# 이전에 저장한 인용\n\n## [표 원문 · 1쪽](../attachments/book.pdf#page=1&folio-quote=" + evidence.id
       + ")\n\n> Copper\n> 41\n> W/(m K)\n").utf8)
     try note.write(to: root.appendingPathComponent("notes/legacy.md"))
+    // A normal imported-note representation exercises inline PDF reading too.
+    let readingID = UUID().uuidString.lowercased()
+    let readingPath = "attachments/" + readingID + "-읽기 자료.pdf"
+    try pdf.write(to: root.appendingPathComponent(readingPath))
+    let filename = "읽기 자료.pdf"
+    let link = "../" + (try XCTUnwrap(readingPath.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed)))
+    let body = Paragraph(Link(destination: link, Markdown.Text(WikiMarkdownEditor.literalInline(filename)))).format()
+    let readingNote = "---\nid: \(readingID)\n---\n\n" + WikiMarkdownEditor.literalHeading(filename) + "\n\n" + body + "\n"
+    try Data(readingNote.utf8).write(to: root.appendingPathComponent("notes/reading.md"))
     defaults.set(try encoder.encode(WikiWorkspaceLocation.localManaged(workspaceID: id)), forKey: "Folio.location")
     let record: [String: Any] = ["scope": "synthetic local iOS Simulator library", "root": root.path,
       "workspaceID": id.uuidString, "pdfSHA256": SourceDigest.sha256(pdf), "ownerSHA256": SourceDigest.sha256(owner),

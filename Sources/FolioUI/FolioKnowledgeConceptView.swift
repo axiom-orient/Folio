@@ -27,7 +27,6 @@ struct FolioKnowledgeConceptView: View {
       Form {
         Section {
           TextField("용어", text: $name).accessibilityIdentifier("concept-name")
-          TextField("다른 이름 · 쉼표로 구분", text: $aliases).accessibilityIdentifier("concept-aliases")
           if !matchingRecords.isEmpty {
             Picker("연결 대상", selection: $existingID) {
               Text("새 용어").tag(String?.none)
@@ -38,7 +37,8 @@ struct FolioKnowledgeConceptView: View {
               }
             }.accessibilityIdentifier("concept-target")
           }
-          DisclosureGroup("구분") {
+          DisclosureGroup("다른 이름·구분") {
+            TextField("다른 이름 · 쉼표로 구분", text: $aliases).accessibilityIdentifier("concept-aliases")
             TextField("분야 또는 구분 · 선택", text: $domain)
           }
         }

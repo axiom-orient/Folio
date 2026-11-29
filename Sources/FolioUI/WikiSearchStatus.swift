@@ -7,39 +7,24 @@ struct WikiSearchTools: View {
   let showFilters: () -> Void
   var beforePresentation: () -> Void = {}
 
-  @State private var showSemantic = false
-
   var body: some View {
     VStack(alignment: .leading, spacing: 6) {
       HStack {
         Button {
-          guard let context = model.documentContext else { return }
           beforePresentation()
-          window.knowledgeRequest = .init(documentID: nil, initialQuestion: window.query,
-            context: context, workspaceGeneration: model.workspaceGeneration)
+          model.openKnowledgeSearch(in: window, question: window.query)
         } label: {
-          Label("PDF·노트 근거 찾기", systemImage: "text.bubble")
+          Label("전체 자료에서 검색", systemImage: "magnifyingglass")
             .frame(minHeight: minimumControlHeight)
             .contentShape(Rectangle())
         }
         .buttonStyle(.borderless)
         .accessibilityIdentifier("knowledge-search-open")
         Spacer(minLength: 4)
-        Menu {
-          Button("노트에서 뜻으로 찾기", systemImage: "sparkle.magnifyingglass") {
-            beforePresentation()
-            showSemantic = true
-          }
-          .accessibilityIdentifier("semantic-search-open")
-          Button("폴더·태그", systemImage: "line.3.horizontal.decrease", action: showFilters)
-            .accessibilityIdentifier("document-filters")
-        } label: {
-          Label("검색 옵션", systemImage: "ellipsis")
-            .labelStyle(.iconOnly)
-            .frame(minWidth: minimumControlHeight, minHeight: minimumControlHeight)
-            .contentShape(Rectangle())
-        }
-        .accessibilityIdentifier("search-options")
+        Button("폴더·태그", systemImage: "line.3.horizontal.decrease", action: showFilters)
+          .labelStyle(.iconOnly)
+          .frame(minWidth: minimumControlHeight, minHeight: minimumControlHeight)
+          .accessibilityIdentifier("document-filters")
       }
       .disabled(!model.hasOpenWorkspace)
       if let results = window.searchState.results {
@@ -57,7 +42,6 @@ struct WikiSearchTools: View {
       }
     }
     .frame(maxWidth: .infinity, alignment: .leading)
-    .sheet(isPresented: $showSemantic) { FolioSemanticReviewView(model: model, window: window, document: nil) }
   }
 
   private var minimumControlHeight: CGFloat {

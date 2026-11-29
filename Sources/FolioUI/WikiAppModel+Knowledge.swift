@@ -17,6 +17,13 @@ import FolioKnowledgeApple
 }
 
 extension WikiAppModel {
+  /// Every search entry captures the same window and admitted workspace context.
+  func openKnowledgeSearch(in window: WikiWindowState, documentID: String? = nil, question: String = "") {
+    guard hasOpenWorkspace, let context = documentContext else { return }
+    window.knowledgeRequest = .init(documentID: documentID, initialQuestion: question,
+      context: context, workspaceGeneration: workspaceGeneration)
+  }
+
   /// Saving is an explicit source write. Search itself never writes a note.
   @discardableResult public func saveKnowledgeAnswer(_ answer: WikiKnowledgeAnswer, in window: WikiWindowState) async -> Bool {
     guard hasOpenWorkspace, let workspace, let recoveryScope = draftStore.recoveryScopeURL else {
@@ -125,7 +132,10 @@ enum FolioKnowledgeNote {
       if title.utf8.count + String(character).utf8.count > 480 { break }
       title.append(character)
     }
-    var parts = ["## 질문\n\n" + WikiMarkdownEditor.literalInline(answer.question)]
+    var parts: [String] = []
+    if !title.utf8.elementsEqual(("근거 · " + answer.question).utf8) {
+      parts.append("## 검색 내용\n\n" + WikiMarkdownEditor.literalInline(answer.question))
+    }
     for evidence in answer.evidence {
       parts.append(try evidence.savedCitationMarkdown(from: "notes/saved.md"))
     }

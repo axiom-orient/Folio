@@ -50,6 +50,17 @@ import XCTest
     }
     let picker = app.buttons["library-picker"].firstMatch
     XCTAssertTrue(picker.waitForExistence(timeout: 15))
+    if let raw = ProcessInfo.processInfo.environment["FOLIO_REVIEW_WORKSPACE_ID"] {
+      let id = try XCTUnwrap(UUID(uuidString: raw))
+      picker.tap()
+      let target = app.buttons["folio-library.local." + id.uuidString.lowercased()].firstMatch
+      XCTAssertTrue(target.waitForExistence(timeout: 10)); target.tap()
+      if !picker.waitForExistence(timeout: 3), app.buttons["BackButton"].firstMatch.exists {
+        app.buttons["BackButton"].firstMatch.tap()
+      }
+      XCTAssertTrue(picker.waitForExistence(timeout: 15))
+      print("FOLIO_SELECTED_REVIEW_LIBRARY " + id.uuidString.lowercased())
+    }
     XCTAssertEqual(picker.value as? String, "OCR 인용 이관 검증", "Use only the isolated migration library.")
     XCTAssertTrue(row.waitForExistence(timeout: 10)); row.tap()
     XCTAssertTrue(app.links.matching(NSPredicate(format: "label CONTAINS %@", "표 원문")).firstMatch.waitForExistence(timeout: 10))

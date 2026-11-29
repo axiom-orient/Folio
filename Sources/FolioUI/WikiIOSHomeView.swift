@@ -137,6 +137,9 @@ struct WikiIOSHomeView: View {
         .accessibilityValue(model.snapshot?.workspace.name ?? "")
         .accessibilityIdentifier("library-picker")
         Menu("더 보기", systemImage: "ellipsis") {
+          Button("노트 목록에서 찾기", systemImage: "text.magnifyingglass") {
+            window.isSearchVisible = true; searchFocused = true
+          }.accessibilityIdentifier("document-search-toggle")
           Button("폴더·태그", systemImage: "line.3.horizontal.decrease") { searchFocused = false; showBrowse = true }
             .accessibilityIdentifier("document-filters")
           if model.hasOpenWorkspace {
@@ -160,17 +163,17 @@ struct WikiIOSHomeView: View {
 
   private var searchShortcut: some View {
     Button {
-      window.isSearchVisible = true
-      searchFocused = true
+      searchFocused = false
+      model.openKnowledgeSearch(in: window)
     } label: {
-      Label("노트 검색", systemImage: "magnifyingglass")
+      Label("자료에서 검색", systemImage: "magnifyingglass")
         .padding(.horizontal, 12)
         .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
         .background(Color(uiColor: .secondarySystemFill), in: RoundedRectangle(cornerRadius: 12))
         .contentShape(Rectangle())
     }.buttonStyle(.plain)
       .foregroundStyle(FolioTheme.muted(colorScheme))
-      .accessibilityIdentifier("document-search-toggle")
+      .accessibilityIdentifier("knowledge-search-open")
   }
 
   private var addMenu: some View {

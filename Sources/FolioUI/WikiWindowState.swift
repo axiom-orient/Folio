@@ -46,6 +46,7 @@ public final class WikiWindowState {
     let documentID: String
     let workspaceGeneration: Int
     let content: Content
+    var sourceTitle: String? = nil
   }
   var savedCitation: SavedCitation?
   /// Query presentation outlives the source row or selected document that opened it.
@@ -78,6 +79,7 @@ public final class WikiWindowState {
     return true
   }
   var readingAnchors: [String: String] = [:]
+  var pdfReadingPages: [String: Int] = [:]
   private var backHistory: [String] = []
   private var forwardHistory: [String] = []
   private var recordingHistory = true
@@ -102,6 +104,7 @@ public final class WikiWindowState {
     filter = WikiDocumentFilter(); searchState = .idle
     recordingHistory = false; selectedDocumentID = nil; recordingHistory = true
     backHistory = []; forwardHistory = []; readingAnchors = [:]; selectedSectionID = nil; isEditing = false
+    pdfReadingPages = [:]
     fileReplacements = [:]; navigationDocumentIDs = []; documentCatalogRevision += 1
     fileBrowserContext = nil; fileAction = nil
     metadataSelection = nil
@@ -114,6 +117,7 @@ public final class WikiWindowState {
     func mapped(_ id: String) -> String? { removedIDs.contains(id) ? nil : replacements[id] ?? id }
     backHistory = backHistory.compactMap(mapped); forwardHistory = forwardHistory.compactMap(mapped)
     readingAnchors = readingAnchors.filter { !removedIDs.contains($0.key) && replacements[$0.key] == nil }
+    pdfReadingPages = pdfReadingPages.filter { !removedIDs.contains($0.key) && replacements[$0.key] == nil }
     recordingHistory = false
     selectedDocumentID = selectedDocumentID.flatMap(mapped)
     recordingHistory = true
@@ -129,6 +133,7 @@ public final class WikiWindowState {
     backHistory.removeAll { !navigationDocumentIDs.contains($0) }
     forwardHistory.removeAll { !navigationDocumentIDs.contains($0) }
     readingAnchors = readingAnchors.filter { navigationDocumentIDs.contains($0.key) }
+    pdfReadingPages = pdfReadingPages.filter { navigationDocumentIDs.contains($0.key) }
     if let id = selectedDocumentID, !navigationDocumentIDs.contains(id) {
       recordingHistory = false; selectedDocumentID = nil; recordingHistory = true
     }

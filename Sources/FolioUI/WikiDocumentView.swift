@@ -79,7 +79,7 @@ struct WikiDocumentView: View {
         case .markdown(let source, let sectionID, let location):
           FolioKnowledgeMarkdownView(document: source, sectionID: sectionID, location: location)
         case .pdf(let preview):
-          FolioKnowledgePDFView(preview: preview)
+          FolioKnowledgePDFView(preview: preview, title: saved.sourceTitle)
         case .ocrMigration(let origin):
           FolioOCRCitationMigrationView(model: model, origin: origin)
         }
@@ -201,8 +201,12 @@ struct WikiDocumentView: View {
         .disabled(draft?.isDirty != true || !model.hasOpenWorkspace
           || document.map { model.savingDocuments.contains($0.id) } == true)
         .keyboardShortcut("s", modifiers: .command)
+    } else if let document, WikiAttachmentImport.unmodifiedPDFPath(in: document) != nil {
+      Button("이 자료에서 검색", systemImage: "magnifyingglass") {
+        model.openKnowledgeSearch(in: window, documentID: document.id)
+      }.disabled(!model.hasOpenWorkspace).accessibilityIdentifier("knowledge-document-open")
     } else {
-      Button(knowledgeRole == "assertion" ? "주장 수정" : draft?.isDirty == true ? "편집 이어쓰기" : (document.flatMap(WikiAttachmentImport.unmodifiedPDFPath(in:)) == nil ? "편집" : "노트 편집"),
+      Button(knowledgeRole == "assertion" ? "주장 수정" : draft?.isDirty == true ? "편집 이어쓰기" : "편집",
         systemImage: "pencil") {
         if knowledgeRole == "assertion" { openAssertionEditor() }
         else { window.editorStartsAtEnd = false; window.isEditing = true }
@@ -238,11 +242,9 @@ struct WikiDocumentView: View {
       } else if let document {
         Button("저장한 주장", systemImage: "text.book.closed") { showingAssertions = true }
           .disabled(!model.hasOpenWorkspace).accessibilityIdentifier("document-saved-assertions")
-        if !isDerivedKnowledgeNote {
-          Button("이 자료에 질문", systemImage: "text.bubble") {
-            guard let context = model.documentContext else { return }
-            window.knowledgeRequest = .init(documentID: document.id, initialQuestion: "",
-              context: context, workspaceGeneration: model.workspaceGeneration)
+        if !isDerivedKnowledgeNote, WikiAttachmentImport.unmodifiedPDFPath(in: document) == nil {
+          Button("이 자료에서 검색", systemImage: "magnifyingglass") {
+            model.openKnowledgeSearch(in: window, documentID: document.id)
           }
             .disabled(!model.hasOpenWorkspace).accessibilityIdentifier("knowledge-document-open")
         }
@@ -256,6 +258,10 @@ struct WikiDocumentView: View {
       if !window.isEditing, let document, let context = model.documentContext {
         if knowledgeRole == "assertion" {
           Button("텍스트 직접 편집", systemImage: "text.cursor") {
+            window.editorStartsAtEnd = false; window.isEditing = true
+          }.disabled(!model.hasOpenWorkspace || draft == nil)
+        } else if WikiAttachmentImport.unmodifiedPDFPath(in: document) != nil {
+          Button("첨부 노트 편집", systemImage: "pencil") {
             window.editorStartsAtEnd = false; window.isEditing = true
           }.disabled(!model.hasOpenWorkspace || draft == nil)
         }

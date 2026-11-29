@@ -43,7 +43,10 @@ extension WikiAppModel {
             noteRevision: document.revision, attachmentPath: path, pageIndex: citation.index, evidenceID: citation.evidenceID)
           guard citationIsCurrent() else { return }
           if let verified {
-            window.savedCitation = .init(documentID: document.id, workspaceGeneration: generation, content: .pdf(verified))
+            let name = WikiWorkspace.attachmentDisplayName(relativePath: path)
+            let title = (name as NSString).deletingPathExtension
+            window.savedCitation = .init(documentID: document.id, workspaceGeneration: generation,
+              content: .pdf(verified), sourceTitle: title.isEmpty ? name : title)
             return
           }
         } catch {
@@ -89,10 +92,6 @@ extension WikiAppModel {
 
   func openSearchHit(_ hit: WikiSearchHit, in window: WikiWindowState) async -> Bool {
     await selectEvidence(hit.reference, in: window)
-  }
-
-  func openSemanticEvidence(_ reference: WikiEvidenceReference, in window: WikiWindowState) async {
-    _ = await selectEvidence(reference, in: window)
   }
 
   @discardableResult private func selectEvidence(_ reference: WikiEvidenceReference, in window: WikiWindowState) async -> Bool {

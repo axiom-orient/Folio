@@ -11,6 +11,7 @@ struct FolioSourceComparisonView: View {
   @State private var review: FolioSourceReview
   @State private var text: String
   @State private var checkpointFailed = false
+  @State private var sourceExpanded = true
   @State private var message: String?
 
   init(session: FolioSession, target: FolioEditingTarget?, review: FolioSourceReview, text: String,
@@ -28,19 +29,21 @@ struct FolioSourceComparisonView: View {
   var body: some View {
     NavigationStack {
       VStack(alignment: .leading, spacing: 12) {
-        Text("현재 원문과 초안을 검토하고 아래 초안에 필요한 변경을 반영하세요. 초안을 준비한 뒤에도 저장은 별도로 실행합니다.")
+        Text("원문과 비교해 초안을 편집하세요. 원문 반영은 별도 저장으로 결정합니다.")
           .font(.callout)
         if pendingOperationID != nil {
           Text("이전 저장 결과가 아직 확정되지 않았습니다. 확인한 원문과 미확정 저장 초안을 복사본으로 보존한 뒤 새 초안을 준비합니다. 이전 저장을 재실행하지 않으며 원문 반영은 별도 저장으로 결정합니다.")
             .font(.callout)
         }
-        DisclosureGroup("확인한 현재 원문") {
+        DisclosureGroup("확인한 현재 원문", isExpanded: $sourceExpanded) {
           ScrollView {
             Text(review.text).font(.body.monospaced()).textSelection(.enabled)
               .frame(maxWidth: .infinity, alignment: .leading)
           }
           .frame(maxHeight: 220)
-          Text(review.revision).font(.caption2.monospaced()).textSelection(.enabled)
+          DisclosureGroup("원문 버전") {
+            Text(review.revision).font(.caption2.monospaced()).textSelection(.enabled)
+          }
         }
         Text("편집할 초안").font(.headline)
         TextEditor(text: Binding(get: { text }, set: { replacement in

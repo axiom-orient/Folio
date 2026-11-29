@@ -32,7 +32,7 @@ public struct WikiRootView: View {
       }.frame(minWidth: 0, maxWidth: .infinity).frame(height: viewport.height)
     }
     .background {
-      Button("노트 검색") { window.showSidebar = true; window.isSearchVisible = true; searchFocused = true }
+      Button("자료 검색") { model.openKnowledgeSearch(in: window) }
         .keyboardShortcut("f", modifiers: .command).disabled(window.isEditing || !model.hasOpenWorkspace).hidden()
       Button("새 문서") { Task { await model.quickCreateDocument(in: window) } }
         .keyboardShortcut("n", modifiers: .command).disabled(!model.hasOpenWorkspace).hidden()
@@ -111,13 +111,16 @@ public struct WikiRootView: View {
         }.frame(maxWidth: .infinity, alignment: .leading)
       }.buttonStyle(.plain).accessibilityLabel("자료함 선택").accessibilityIdentifier("library-picker")
         .accessibilityValue(model.snapshot?.workspace.name ?? "")
-      Button("노트 검색", systemImage: "magnifyingglass") {
-        window.isSearchVisible = true; searchFocused = true
-      }.labelStyle(.iconOnly).accessibilityIdentifier("document-search-toggle")
+      Button("자료에서 검색", systemImage: "magnifyingglass") {
+        model.openKnowledgeSearch(in: window)
+      }.labelStyle(.iconOnly).accessibilityIdentifier("knowledge-search-open")
       WikiLibraryAddMenu(model: model, window: window, importTarget: $documentImportTarget) {
         showNewDocument = true
       }
       Menu("더 보기", systemImage: "ellipsis") {
+        Button("노트 목록에서 찾기", systemImage: "text.magnifyingglass") {
+          window.isSearchVisible = true; searchFocused = true
+        }.accessibilityIdentifier("document-search-toggle")
         Button("폴더·태그", systemImage: "line.3.horizontal.decrease") { showBrowse = true }
           .accessibilityIdentifier("document-filters")
         Button("문서 정리", systemImage: "folder") { window.fileBrowserContext = model.documentContext }
@@ -147,7 +150,7 @@ public struct WikiRootView: View {
           } else if documents.isEmpty {
             VStack(spacing: 12) {
               Text(snapshot.documents.isEmpty ? "아직 문서가 없습니다" : "필터에 맞는 문서가 없습니다").font(.callout)
-              if snapshot.documents.isEmpty { Button("새 문서 만들기") { showNewDocument = true } }
+              if snapshot.documents.isEmpty { Button("파일 가져오기") { documentImportTarget = model.receivedFileTarget } }
               else { Button("필터 초기화") { window.filter = .init() } }
             }.padding(20).frame(maxWidth: .infinity)
           }

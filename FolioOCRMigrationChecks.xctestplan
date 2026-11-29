@@ -31,7 +31,8 @@
       },
       "parallelizable": false,
       "selectedTests": [
-        "FolioOCRCitationMigrationUITests/testCompareApproveAndReopenAfterRelaunch()"
+        "FolioOCRCitationMigrationUITests/testCompareApproveAndReopenAfterRelaunch()",
+        "FolioSimpleKnowledgeFlowTests/testDirectSearchOriginalAndSingleCitationSave()"
       ]
     }
   ],
