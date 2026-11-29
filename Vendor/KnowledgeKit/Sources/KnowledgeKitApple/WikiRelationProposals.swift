@@ -35,6 +35,7 @@ extension WikiSearchService {
   /// association predicate; type constraints and exact evidence are mandatory.
   public func suggestRelations(documentID: String, predicate: String, limit: Int = 5) async throws -> [WikiRelationProposal] {
     guard (1...10).contains(limit) else { throw WikiError.invalidSource("Proposal limit must be 1...10.") }
+    let minimumSimilarity = try await relationSimilarityThreshold()
     let snapshot = try await workspace.refresh()
     guard snapshot.coverageComplete, let ontology = snapshot.ontology,
       let constraint = ontology.relations[predicate],
@@ -52,7 +53,7 @@ extension WikiSearchService {
     let report = try await semanticSearch(query, limit: 20, documentIDs: eligible, purpose: .similarity)
     guard report.sourceRevision == snapshot.revision else { throw WikiError.changedSource }
     var proposals: [WikiRelationProposal] = []
-    for match in report.matches where match.reference.documentID != documentID && match.similarity >= 0.88 {
+    for match in report.matches where match.reference.documentID != documentID && match.similarity >= minimumSimilarity {
       try Task.checkCancellation()
       guard let target = snapshot.documents.first(where: { $0.id == match.reference.documentID }), target.stableID != nil,
         let targetType = target.type, constraint.to.contains(targetType),
@@ -70,7 +71,7 @@ extension WikiSearchService {
 }
 
 extension WikiWorkspace {
-  private static let proposalPolicyVersion = 3
+  private static let proposalPolicyVersion = 4
   private var proposalsDirectory: URL { receiptDirectory.deletingLastPathComponent().appendingPathComponent("RelationProposals", isDirectory: true) }
 
   func recordRelationProposal(workspaceRevision: String, predicate: String, source: WikiEvidenceReference,

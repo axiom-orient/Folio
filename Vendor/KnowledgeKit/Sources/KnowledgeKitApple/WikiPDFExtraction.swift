@@ -1,4 +1,5 @@
 import Foundation
+import OSLog
 import PDFKit
 import FolioKnowledge
 
@@ -68,11 +69,40 @@ struct WikiPDFKnowledgePage {
     let page: WikiPDFPage
     let identity: WikiPDFEvidenceRegion
   }
+  struct RecognitionIssue {
+    /// Nil identifies full-page OCR; mixed PDFs preserve the original image index.
+    let imageIndex: Int?
+    /// Nil means recognition completed without usable text, not an execution error.
+    let error: (any Error)?
+
+    init(imageIndex: Int?, error: (any Error)? = nil) {
+      self.imageIndex = imageIndex; self.error = error
+      guard let error else { return }
+      let native = error as NSError
+      // Retain the cause without logging document contents or file paths.
+      Logger(subsystem: "com.axient.Folio", category: "PDFRecognition")
+        .error("OCR execution failed: \(native.domain, privacy: .public) (\(native.code))")
+    }
+  }
   let native: WikiPDFPage
   let regions: [Region]
   let includesNative: Bool
-  var recognitionFailed = false
+  var recognitionIssues: [RecognitionIssue] = []
+  var recognitionFailed: Bool { recognitionIssues.contains { $0.error != nil } }
   var imageScanIncomplete = false
+
+  func representation(for region: WikiPDFEvidenceRegion?) throws -> WikiPDFPage {
+    if let region {
+      if region.kind == .ocrUnreviewed,
+        recognitionIssues.contains(where: { $0.imageIndex == region.imageIndex }) {
+        throw WikiError.unavailable("PDF의 글자를 인식하지 못해 이 근거를 확인할 수 없습니다.")
+      }
+      guard let matched = regions.first(where: { $0.identity == region }) else { throw WikiError.changedSource }
+      return matched.page
+    }
+    guard native.extraction == .textLayer else { throw WikiError.changedSource }
+    return native
+  }
 }
 
 /// Extracts only admitted bytes. It owns no file URL, workspace, writer or
@@ -99,7 +129,13 @@ public enum WikiPDFExtractor {
   /// Legacy citations request only the original PDFKit representation.
   static func forEachKnowledgePage(_ bytes: Data, pageIndices: Set<Int>? = nil,
     enhancedPages: Set<Int>? = nil, mixedImageIndices: [Int: Set<Int>]? = nil,
+    ocr: WikiPDFOCRProfile = .apple,
+    recognize override: ((PDFPage, CGRect?, [WikiPDFTextRegion]) throws -> [WikiPDFTextRegion])? = nil,
     _ consume: (WikiPDFKnowledgePage) throws -> Void) throws {
+    try ocr.validate()
+    let recognize = override ?? { page, area, existing in
+      try WikiPDFOCR.recognize(page, in: area, excluding: existing, using: ocr.provider)
+    }
     try visitPages(bytes, pageIndices: pageIndices) { page, native in
       guard let page, enhancedPages?.contains(native.pageIndex) ?? true else {
         try consume(.init(native: native, regions: [], includesNative: true))
@@ -115,57 +151,65 @@ public enum WikiPDFExtractor {
           regions: makeRegions(groups, native: native, kind: .layout), includesNative: !hasAllText)
         if mixedImageIndices == nil || mixedImageIndices?[native.pageIndex]?.isEmpty == false {
           let images = try recognizeImages(on: page, native: native, existing: positions.runs + positions.tokens,
-            selected: mixedImageIndices?[native.pageIndex], canGroup: canGroup)
+            selected: mixedImageIndices?[native.pageIndex], canGroup: canGroup, ocr: ocr, recognize: recognize)
           result = .init(native: native, regions: result.regions + images.regions,
-            includesNative: !hasAllText, recognitionFailed: images.failed, imageScanIncomplete: images.incomplete)
+            includesNative: !hasAllText, recognitionIssues: images.issues, imageScanIncomplete: images.incomplete)
         }
         try consume(result)
       } else {
         let observations: [WikiPDFTextRegion]
-        do { observations = try WikiPDFOCR.recognize(page) }
+        do { observations = try recognize(page, nil, []) }
         catch is CancellationError { throw CancellationError() }
         catch {
           try Task.checkCancellation()
-          try consume(.init(native: native, regions: [], includesNative: false, recognitionFailed: true))
+          try consume(.init(native: native, regions: [], includesNative: false,
+            recognitionIssues: [.init(imageIndex: nil, error: error)]))
           return
         }
-        let regions = try recognizedRegions(observations, native: native, canGroup: canGroup, imageIndex: nil)
-        try consume(.init(native: native, regions: regions, includesNative: false))
+        let regions = try recognizedRegions(observations, native: native, canGroup: canGroup, imageIndex: nil, ocr: ocr)
+        try consume(.init(native: native, regions: regions, includesNative: false,
+          recognitionIssues: observations.isEmpty ? [.init(imageIndex: nil)] : []))
       }
     }
   }
 
   private static func recognizeImages(on page: PDFPage, native: WikiPDFPage, existing: [WikiPDFTextRegion],
-    selected: Set<Int>?, canGroup: Bool) throws -> (regions: [WikiPDFKnowledgePage.Region], failed: Bool, incomplete: Bool) {
+    selected: Set<Int>?, canGroup: Bool, ocr: WikiPDFOCRProfile,
+    recognize: (PDFPage, CGRect?, [WikiPDFTextRegion]) throws -> [WikiPDFTextRegion]
+  ) throws -> (regions: [WikiPDFKnowledgePage.Region], issues: [WikiPDFKnowledgePage.RecognitionIssue], incomplete: Bool) {
     let scan = try WikiPDFImageRegions.regions(in: page)
     var result: [WikiPDFKnowledgePage.Region] = []
-    var failed = false
+    var issues: [WikiPDFKnowledgePage.RecognitionIssue] = []
     for (index, rectangle) in scan.regions.enumerated() where selected?.contains(index) ?? true {
       try Task.checkCancellation()
       do {
         result += try autoreleasepool {
-          let observations = try WikiPDFOCR.recognize(page, in: rectangle, excluding: existing)
-          return try recognizedRegions(observations, native: native, canGroup: canGroup, imageIndex: index)
+          let observations = try recognize(page, rectangle, existing)
+          if observations.isEmpty { issues.append(.init(imageIndex: index)) }
+          return try recognizedRegions(observations, native: native, canGroup: canGroup, imageIndex: index, ocr: ocr)
         }
       } catch is CancellationError { throw CancellationError() }
-      catch { failed = true }
+      catch {
+        try Task.checkCancellation()
+        issues.append(.init(imageIndex: index, error: error))
+      }
     }
-    return (result, failed, scan.incomplete)
+    return (result, issues, scan.incomplete)
   }
 
   private static func recognizedRegions(_ observations: [WikiPDFTextRegion], native: WikiPDFPage,
-    canGroup: Bool, imageIndex: Int?) throws -> [WikiPDFKnowledgePage.Region] {
+    canGroup: Bool, imageIndex: Int?, ocr: WikiPDFOCRProfile) throws -> [WikiPDFKnowledgePage.Region] {
     let groups = canGroup ? try WikiPDFLayout.groups(observations) : []
     return makeRegions(groups.isEmpty ? observations.map { [$0] } : groups,
-      native: native, kind: .ocrUnreviewed, imageIndex: imageIndex)
+      native: native, kind: .ocrUnreviewed, imageIndex: imageIndex, producer: ocr.producer(imageIndex: imageIndex))
   }
 
   private static func makeRegions(_ groups: [[WikiPDFTextRegion]], native: WikiPDFPage,
-    kind: WikiPDFEvidenceRegion.Kind, imageIndex: Int? = nil) -> [WikiPDFKnowledgePage.Region] {
+    kind: WikiPDFEvidenceRegion.Kind, imageIndex: Int? = nil, producer: String? = nil) -> [WikiPDFKnowledgePage.Region] {
     groups.enumerated().map { index, group in
       WikiPDFKnowledgePage.Region(page: regionPage(group, basedOn: native,
         extraction: kind == .layout ? .textLayer : .ocrUnreviewed),
-        identity: .init(kind: kind, groupIndex: index, imageIndex: imageIndex))
+        identity: .init(kind: kind, groupIndex: index, imageIndex: imageIndex, producer: producer))
     }
   }
 

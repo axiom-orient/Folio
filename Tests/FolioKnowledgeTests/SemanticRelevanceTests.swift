@@ -26,7 +26,8 @@ struct SemanticRelevanceTests {
     let f = try KnowledgeFixture(); defer { f.remove() }
     try f.write("---\nid: a\n---\n# Work\nConcurrent operations respond to cancellation.\n", path: "notes/a.md")
     let relevance = HeldRelevance()
-    let engine = WikiLocalSemanticSearch(embedding: MultilingualE5Embedding(), relevance: relevance)
+    let engine = WikiLocalSemanticSearch(embedding: MultilingualE5Embedding(), relevance: relevance,
+      policy: try semanticTestPolicy(embedding: MultilingualE5Embedding(), relevance: relevance))
     let pending = Task { try await engine.search(workspace: f.workspace, query: "Concurrent operations respond to cancellation.") }
     await relevance.waitForEntry()
     await engine.releaseResources()
@@ -69,7 +70,8 @@ struct SemanticRelevanceTests {
     let f = try KnowledgeFixture(); defer { f.remove() }
     try f.write("---\nid: a\n---\n# Work\nConcurrent operations respond to cancellation.\n", path: "notes/a.md")
     let relevance = HeldRelevance()
-    let engine = WikiLocalSemanticSearch(embedding: MultilingualE5Embedding(), relevance: relevance)
+    let engine = WikiLocalSemanticSearch(embedding: MultilingualE5Embedding(), relevance: relevance,
+      policy: try semanticTestPolicy(embedding: MultilingualE5Embedding(), relevance: relevance))
     let search = Task { try await engine.search(workspace: f.workspace, query: "Concurrent operations respond to cancellation.") }
     await relevance.waitForEntry()
     if action == "close" { await f.workspace.close() }
@@ -90,7 +92,8 @@ struct SemanticRelevanceTests {
   func malformedRelevanceResultsFailClosed(wrongCount: Bool) async throws {
     let f = try KnowledgeFixture(); defer { f.remove() }
     try f.write("---\nid: a\n---\n# Work\nConcurrent operations respond to cancellation.\n", path: "notes/a.md")
-    let engine = WikiLocalSemanticSearch(embedding: MultilingualE5Embedding(), relevance: InvalidRelevance(wrongCount: wrongCount))
+    let engine = WikiLocalSemanticSearch(embedding: MultilingualE5Embedding(), relevance: InvalidRelevance(wrongCount: wrongCount),
+      policy: try semanticTestPolicy(embedding: MultilingualE5Embedding(), relevance: InvalidRelevance(wrongCount: wrongCount)))
     await #expect(throws: WikiError.invalidSource("Invalid relevance scores.")) {
       try await engine.search(workspace: f.workspace, query: "Concurrent operations respond to cancellation.")
     }

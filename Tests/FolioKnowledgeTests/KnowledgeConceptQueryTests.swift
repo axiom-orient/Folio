@@ -81,7 +81,8 @@ import FolioKnowledgeApple
     try await saveConcept(in: fixture, id: "thermal", name: "열전도율", domain: "재료", evidence: quote)
     let before = try await fixture.workspace.knowledgeInventory()
     let relevance = PausedConceptRelevance()
-    let engine = WikiKnowledgeQuery(workspace: fixture.workspace, embedding: ConstantConceptEmbedding(), relevance: relevance)
+    let engine = WikiKnowledgeQuery(workspace: fixture.workspace, embedding: ConstantConceptEmbedding(), relevance: relevance,
+      policy: try semanticTestPolicy(embedding: ConstantConceptEmbedding(), relevance: relevance))
     let pending = Task { try await engine.answer("열전도율", useSemantic: true) }
     await relevance.waitUntilEntered()
     let recordURL = fixture.root.appendingPathComponent("notes/thermal.md")

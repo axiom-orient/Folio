@@ -1,0 +1,26 @@
+{
+  "configurations": [
+    {
+      "id": "EE716068-D9A1-4C46-AB81-3798423D68CE",
+      "name": "Offline OCR",
+      "options": {}
+    }
+  ],
+  "defaultOptions": {
+    "codeCoverage": false,
+    "performanceAntipatternCheckerEnabled": false,
+    "testInteropMode": "complete"
+  },
+  "testTargets": [
+    {
+      "target": {
+        "containerPath": "container:Folio.xcodeproj",
+        "identifier": "E2BC834530A0A86D00CE7350",
+        "name": "FolioRuntimeChecks"
+      },
+      "parallelizable": false,
+      "selectedTests": ["FolioOfflineOCRChecks/testKoreanAndFormulaWithNativeCPUOCR()"]
+    }
+  ],
+  "version": 1
+}

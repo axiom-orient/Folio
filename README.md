@@ -14,14 +14,16 @@ Mac·iPhone·iPad에서 책·문제집·논문·노트를 보관하고, 필요�
 
 자료함의 Markdown·PDF가 원문입니다. 검색 색인은 다시 만들 수 있고, 검색 결과나 모델 후보를 원문에 자동 반영하지 않습니다. 저장할 때 원문 버전을 검사하며, 변경된 개념 연결은 현재 내용을 다시 검토합니다. 초안과 불확실한 저장의 작업 기록을 유지하고 같은 작업의 결과를 확인합니다. 자료함 ZIP과 기기 내 초안·작업 기록의 보존 범위는 다릅니다. [저장·복구 계약](docs/SWIFTPM_SDK.md) · [문서 관리](docs/DOCUMENT_MANAGEMENT.md)
 
+기존 Apple OCR 인용은 원문과 저장 위치를 대조한 뒤 **새 OCR로 대조 → 승인**으로 이관할 수 있습니다. 기존 PDF·노트·인용은 보존합니다. [인용 이관](docs/OCR_CITATION_MIGRATION.md)
+
 ## 소스 배포와 빌드
 
-[GitHub Releases · v0.2.0](https://github.com/axiom-orient/Folio/releases/tag/v0.2.0)에서 **Folio-0.2.0-source.tar.gz**와 **Folio-0.2.0-SHA256SUMS.txt**를 받습니다. 첨부한 소스 아카이브에는 검색 모델과 토크나이저가 포함됩니다. 이번 배포에는 설치용 앱·DMG·IPA가 없습니다. [배포 범위·체크섬·검증](docs/RELEASE.md)
+[GitHub Releases · v0.3.0](https://github.com/axiom-orient/Folio/releases/tag/v0.3.0)에서 **Folio-0.3.0-source.tar.gz**와 **Folio-0.3.0-SHA256SUMS.txt**를 받습니다. 첨부한 소스 아카이브에는 검색/OCR 모델·토크나이저와 OCR 네이티브 런타임이 포함됩니다. 이번 배포에는 설치용 앱·DMG·IPA가 없습니다. [배포 범위·체크섬·검증](docs/RELEASE.md)
 
-Xcode 27 이상과 macOS 27 / iOS·iPadOS 27 이상을 대상으로 합니다. Git으로 받으면 Git LFS를 설치한 뒤 모델을 내려받습니다.
+Xcode 27.2에서 확인했으며 macOS 27 / iOS·iPadOS 27 이상을 대상으로 합니다. 앱과 선택형 OCR 런타임은 Apple Silicon Mac·iOS arm64·Simulator arm64를 제공합니다. Git으로 받으면 Git LFS를 설치한 뒤 모델을 내려받습니다.
 
 ```sh
-git clone --branch v0.2.0 https://github.com/axiom-orient/Folio.git
+git clone --branch v0.3.0 https://github.com/axiom-orient/Folio.git
 cd Folio
 git lfs pull
 export DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer
@@ -33,6 +35,6 @@ Mac 명령은 로컬 자료함 개발 앱을 만듭니다. iOS 명령은 개발�
 
 ## SDK와 라이선스
 
-호스트 앱은 `FolioCore`와 선택형 `FolioSDKUI`를 사용합니다. 기존 앱의 호환 제품과 선택형 Mac SEMI 연결도 유지합니다. [SDK 계약](docs/SWIFTPM_SDK.md) · [통합 예제](Examples/FolioSDKHost/README.md) · [플랫폼 경계](docs/PLATFORM_DECISIONS.md)
+호스트 앱은 `FolioCore`와 선택형 `FolioSDKUI`를 사용합니다. 로컬 CPU OCR은 `FolioOCR`를 명시 추가합니다. 기존 앱의 호환 제품과 선택형 Mac SEMI 연결도 유지합니다. [SDK 계약](docs/SWIFTPM_SDK.md) · [통합 예제](Examples/FolioSDKHost/README.md) · [플랫폼 경계](docs/PLATFORM_DECISIONS.md)
 
 Folio는 [MIT 라이선스](LICENSE)를 따릅니다. 타사 소스·모델의 출처와 라이선스는 [Vendor 고지](Vendor/README.md)와 [의미 검색 문서](docs/SEMANTIC_SEARCH_IMPLEMENTATION.md)에 있습니다. 개인 자료, 원시 검증 기록과 날짜별 조사 이력은 공개 배포에서 제외합니다.

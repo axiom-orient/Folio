@@ -40,6 +40,7 @@ public final class WikiWindowState {
     enum Content {
       case markdown(WikiDocument, sectionID: String, location: String)
       case pdf(WikiKnowledgePDFPreview)
+      case ocrMigration(WikiOCRCitationOrigin)
     }
     let id = UUID()
     let documentID: String

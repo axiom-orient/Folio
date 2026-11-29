@@ -71,6 +71,6 @@ DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer \
   xcrun swift run --scratch-path /tmp/folio-search-build FolioSearchEvaluation
 ```
 
-현재 실행의 결과와 한계는 재검토·구현 기록(로컬 보관: `docs/History/ReleaseCleanup-20261128/AUTO_ONTOLOGY_IMPLEMENTATION_REVIEW.md`)을 따릅니다.
+배포에 포함한 실행 결과와 미검증 범위는 [릴리스 문서](RELEASE.md#검증-범위)를 따릅니다.
 
 별도의 한국어·영어 의미 검색·자동 관계 후보 검토는 [현재 구현 문서](SEMANTIC_SEARCH_IMPLEMENTATION.md)의 명시적 실험 기능으로 제공합니다. `wiki.verify_evidence`는 해당 후보의 참조도 검사할 수 있으며, 그 결과가 의미적 관계의 참임을 인증하지는 않습니다.

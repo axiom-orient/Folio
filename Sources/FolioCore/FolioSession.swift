@@ -66,15 +66,21 @@ public final class FolioSession {
     let store = try FolioRecoveryStore(directory: state, scope: scope)
     let restored = try store.load()
     let candidate = try WikiWorkspace(root: root, localStateDirectory: state.appendingPathComponent("Index"),
+      pdfOCRProvider: configuration.pdfOCRProvider,
       validateSourceAccess: { try check.validate() })
     do {
       guard candidate.workspaceID == sourceID else { throw FolioError.changedSource }
       let next = try await candidate.refresh()
       try check.validate(); try Task.checkCancellation()
       try recovery?.write(drafts)
+      await knowledge?.releaseResources()
+      try check.validate(); try Task.checkCancellation()
       if let workspace { await workspace.close() }
       workspace = candidate; recovery = store; admission = check; openedState = state
-      knowledge = WikiKnowledgeQuery(workspace: candidate)
+      knowledge = WikiKnowledgeQuery(workspace: candidate,
+        embedding: configuration.knowledgeSearchProviders?.embedding,
+        relevance: configuration.knowledgeSearchProviders?.relevance,
+        policy: configuration.knowledgeSearchProviders?.policy)
       editingContextID = UUID()
       drafts = restored; selection = nil; selectedDocument = nil
       publish(next)
@@ -262,13 +268,15 @@ public final class FolioSession {
     return result
   }
 
-  /// Exact current-source quotations, not a generated factual answer.
+  /// Exact current-source quotations, not a generated factual answer. Meaning
+  /// search is opt-in and requires both host-selected search model stages.
   public func knowledgeAnswer(_ question: String, documentID: String? = nil,
-    conceptID: String? = nil) async throws -> WikiKnowledgeAnswer {
+    useSemantic: Bool = false, conceptID: String? = nil) async throws -> WikiKnowledgeAnswer {
     try beginOperation(); defer { isBusy = false }
     guard let knowledge else { throw FolioError.noWorkspace }
     try admission?.validate()
-    let result = try await knowledge.answer(question, documentID: documentID, conceptID: conceptID)
+    let result = try await knowledge.answer(question, documentID: documentID,
+      useSemantic: useSemantic, conceptID: conceptID)
     try admission?.validate(); try Task.checkCancellation()
     return result
   }
@@ -314,6 +322,72 @@ public final class FolioSession {
     return status
   }
 
+  public func savedAppleOCRCitation(notePath: String, noteRevision: String, attachmentPath: String,
+    pageIndex: Int, evidenceID: String) async throws -> WikiOCRCitationOrigin? {
+    try beginOperation(); defer { isBusy = false }
+    guard let workspace else { throw FolioError.noWorkspace }
+    try admission?.validate()
+    let value = try await workspace.savedAppleOCRCitation(notePath: notePath, noteRevision: noteRevision,
+      attachmentPath: attachmentPath, pageIndex: pageIndex, evidenceID: evidenceID)
+    try admission?.validate(); try Task.checkCancellation()
+    return value
+  }
+
+  public func reviewOCRCitationMigration(_ origin: WikiOCRCitationOrigin) async throws -> WikiOCRCitationMigrationReview {
+    try beginOperation(); defer { isBusy = false }
+    guard let workspace else { throw FolioError.noWorkspace }
+    try admission?.validate()
+    let value = try await workspace.reviewOCRCitationMigration(origin)
+    try admission?.validate(); try Task.checkCancellation()
+    return value
+  }
+
+  public func prepareOCRCitationMigration(_ review: WikiOCRCitationMigrationReview,
+    replacementIDs: [String], operationID: UUID) async throws -> WikiPreparedEdit {
+    try beginOperation(); defer { isBusy = false }
+    guard let workspace else { throw FolioError.noWorkspace }
+    try admission?.validate()
+    let plan = try await workspace.prepareOCRCitationMigration(review, replacementIDs: replacementIDs, operationID: operationID)
+    try admission?.validate(); try Task.checkCancellation()
+    return plan
+  }
+
+  @discardableResult public func executeOCRCitationMigration(_ plan: WikiPreparedEdit) async throws -> WikiWriteReceipt {
+    try beginOperation(); defer { isBusy = false }
+    guard let workspace else { throw FolioError.noWorkspace }
+    try admission?.validate()
+    let receipt = try await workspace.executeOCRCitationMigration(plan)
+    if let current = try? await workspace.refresh(), (try? admission?.validate()) != nil { publish(current) }
+    return receipt
+  }
+
+  public func ocrCitationMigrationOperationStatus(operationID: UUID) async throws -> WikiOCRCitationMigrationOperationStatus {
+    try beginOperation(); defer { isBusy = false }
+    guard let workspace else { throw FolioError.noWorkspace }
+    try admission?.validate()
+    let value = try await workspace.ocrCitationMigrationOperationStatus(operationID: operationID)
+    try admission?.validate(); try Task.checkCancellation()
+    return value
+  }
+
+  public func ocrCitationMigrationState(_ origin: WikiOCRCitationOrigin) async throws -> WikiOCRCitationMigrationState {
+    try beginOperation(); defer { isBusy = false }
+    guard let workspace else { throw FolioError.noWorkspace }
+    try admission?.validate()
+    let value = try await workspace.ocrCitationMigrationState(origin)
+    try admission?.validate(); try Task.checkCancellation()
+    return value
+  }
+
+  public func previewOCRCitationMigration(_ record: WikiOCRCitationMigrationRecord) async throws -> WikiKnowledgePDFPreview {
+    try beginOperation(); defer { isBusy = false }
+    guard let workspace else { throw FolioError.noWorkspace }
+    try admission?.validate()
+    let value = try await workspace.previewOCRCitationMigration(record)
+    try admission?.validate(); try Task.checkCancellation()
+    return value
+  }
+
   public func readKnowledgeEvidence(_ evidence: WikiKnowledgeEvidence) async throws -> String {
     try beginOperation(); defer { isBusy = false }
     guard let workspace else { throw FolioError.noWorkspace }
@@ -352,6 +426,18 @@ public final class FolioSession {
     try admission?.validate()
     let result = try await workspace.knowledgeAssertionInventory(conceptID: conceptID, documentID: documentID,
       unit: unit, edition: edition, query: query, limit: limit)
+    try admission?.validate(); try Task.checkCancellation()
+    return result
+  }
+
+  /// Reports authored facet differences without inferring contradiction or converting units.
+  public func compareKnowledgeAssertions(conceptID: String, documentID: String? = nil,
+    query: String? = nil, limit: Int = 20) async throws -> WikiKnowledgeAssertionComparison {
+    try beginOperation(); defer { isBusy = false }
+    guard let workspace else { throw FolioError.noWorkspace }
+    try admission?.validate()
+    let result = try await workspace.compareKnowledgeAssertions(conceptID: conceptID,
+      documentID: documentID, query: query, limit: limit)
     try admission?.validate(); try Task.checkCancellation()
     return result
   }
@@ -428,12 +514,23 @@ public final class FolioSession {
     return preview
   }
 
+  /// A bounded, unreviewed structural observation of the current original PDF.
+  public func knowledgePDFStructure(_ evidence: WikiKnowledgeEvidence) async throws -> WikiKnowledgePDFStructure {
+    try beginOperation(); defer { isBusy = false }
+    guard let workspace else { throw FolioError.noWorkspace }
+    try admission?.validate()
+    let result = try await workspace.knowledgePDFStructure(evidence)
+    try admission?.validate(); try Task.checkCancellation()
+    return result
+  }
+
   /// The host awaits this before releasing security-scoped URLs, changing its
   /// account or protected-data access. Drafts remain on disk after close.
   public func close() async throws {
     try beginOperation()
     defer { isBusy = false }
     try recovery?.write(drafts)
+    await knowledge?.releaseResources()
     if let workspace { await workspace.close() }
     workspace = nil; knowledge = nil; recovery = nil; admission = nil; openedState = nil
     editingContextID = UUID()

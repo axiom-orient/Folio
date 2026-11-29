@@ -6,6 +6,7 @@ public actor WikiWorkspace {
   public nonisolated let root: URL
   public nonisolated let workspaceID: UUID
   public let projection: WikiProjection
+  nonisolated let pdfOCRProfile: WikiPDFOCRProfile
   let receiptDirectory: URL
   let knowledgeAccountScope: UUID?
   let managedLocalKnowledgeNamespace: UUID?
@@ -14,6 +15,7 @@ public actor WikiWorkspace {
   private var observedDocuments: [WikiDocument] = []
   private var sourceAccessClosed = false
   let validateSourceAccess: @Sendable () throws -> Void
+  var knowledgePDFStructureInFlight = false
   var proposalOperations = Set<String>()
   var trashDownloadRequests: [String: WikiTrashDownloadRequest] = [:]
 
@@ -29,15 +31,20 @@ public actor WikiWorkspace {
   }
 
   public init(root: URL, localStateDirectory: URL, knowledgeAccountScope: UUID? = nil,
+    pdfOCRProvider: (any WikiPDFOCRProvider)? = nil,
     validateSourceAccess: @escaping @Sendable () throws -> Void = {}
   ) throws {
     try self.init(root: root, localStateDirectory: localStateDirectory, knowledgeAccountScope: knowledgeAccountScope,
-      managedLocalKnowledgeNamespace: nil, validateSourceAccess: validateSourceAccess)
+      managedLocalKnowledgeNamespace: nil, pdfOCRProvider: pdfOCRProvider, validateSourceAccess: validateSourceAccess)
   }
 
   init(root: URL, localStateDirectory: URL, knowledgeAccountScope: UUID?,
-    managedLocalKnowledgeNamespace: UUID?, validateSourceAccess: @escaping @Sendable () throws -> Void
+    managedLocalKnowledgeNamespace: UUID?, pdfOCRProvider: (any WikiPDFOCRProvider)? = nil,
+    validateSourceAccess: @escaping @Sendable () throws -> Void
   ) throws {
+    let profile = WikiPDFOCRProfile(provider: pdfOCRProvider)
+    try profile.validate()
+    self.pdfOCRProfile = profile
     self.knowledgeAccountScope = knowledgeAccountScope
     self.managedLocalKnowledgeNamespace = knowledgeAccountScope == nil ? managedLocalKnowledgeNamespace : nil
     self.validateSourceAccess = validateSourceAccess
@@ -288,7 +295,8 @@ public actor WikiWorkspace {
   }
 
   func execute(_ plan: WikiPreparedEdit, idempotencyKey: String?,
-    checkingEvidence: [WikiKnowledgeEvidence], checkingConcepts: [String: WikiKnowledgeConceptBinding] = [:]
+    checkingEvidence: [WikiKnowledgeEvidence], checkingConcepts: [String: WikiKnowledgeConceptBinding] = [:],
+    checkingOCRMigration: WikiOCRCitationMigration? = nil
   ) async throws -> WikiWriteReceipt {
     try requireOpen()
     if let idempotencyKey {
@@ -320,6 +328,7 @@ public actor WikiWorkspace {
       try Task.checkCancellation()
     }
     try validateKnowledgeConceptBindings(checkingConcepts)
+    if let migration = checkingOCRMigration { _ = try validateOCRCitationBinding(migration.binding) }
     struct Intent: Encodable {
       let operationID: UUID; let workspaceID: UUID; let workspaceRevision: String
       let relativePath: String; let expectedRevision: String?; let resultRevision: String

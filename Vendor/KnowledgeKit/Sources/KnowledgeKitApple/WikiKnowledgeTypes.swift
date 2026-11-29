@@ -42,11 +42,11 @@ public struct WikiPDFEvidenceRegion: Codable, Hashable, Sendable {
   public let groupIndex: Int
   public let imageIndex: Int?
 
-  init(kind: Kind, groupIndex: Int, imageIndex: Int? = nil) {
+  init(kind: Kind, groupIndex: Int, imageIndex: Int? = nil, producer: String? = nil) {
     self.kind = kind; self.groupIndex = groupIndex; self.imageIndex = imageIndex
     let extractor = kind == .layout ? WikiPDFExtractor.identifier
       : (imageIndex == nil ? WikiPDFOCR.identifier : WikiPDFOCR.regionalIdentifier)
-    self.producer = extractor + ".layout.v1"
+    self.producer = producer ?? (extractor + ".layout.v1")
   }
 }
 

@@ -1,0 +1,29 @@
+{
+  "location": {
+    "pdf": {
+      "bounds": [
+        {
+          "height": 0.021818181818181855,
+          "width": 0.2947058823529412,
+          "x": 0.11705882352941177,
+          "y": 0.5918181818181818
+        }
+      ],
+      "label": "1",
+      "pageIndex": 0,
+      "pageSHA256": "baee423f65a5c0a4edd070e18219b4977fd6f71bd95a18fc8853e5054901d20f",
+      "range": {
+        "endLine": 1,
+        "lowerBound": 0,
+        "startLine": 1,
+        "upperBound": 35
+      }
+    }
+  },
+  "pdfRegion": {
+    "groupIndex": 4,
+    "kind": "ocrUnreviewed",
+    "producer": "folio.ocr.paddleocr-v5-ko-en.cpu.c8025795fd2a42ffa9e89da0e044920a5e8d20e50f181aa5994d2676b4f49895.crop2200.fit.unique.v1.page.layout.v1"
+  },
+  "text": "한국어 근거를 확인합니다"
+}

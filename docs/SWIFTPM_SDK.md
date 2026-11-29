@@ -8,6 +8,7 @@ Folio SDK는 Apple 앱이 자신에게 허용된 Markdown 원문을 열고, 검�
 | --- | --- |
 | `FolioCore` | 명시적인 호스트 설정, 자료함 세션, 검색·읽기, 원문 버전을 확인하는 저장, 초안·미확정 저장 결과 복구 |
 | `FolioSDKUI` | 호스트가 만든 세션을 표시하는 선택형 SwiftUI 문서 목록·검색·편집 화면 |
+| `FolioOCR` | 호스트가 명시적으로 추가하는 로컬 한국어·영어 모바일 OCR. CPU 실행·고정 모델·원문 위치 관측 |
 | `FolioUI` | 기존 Folio 앱 셸의 호환 제품. 기존 앱의 자료함 카탈로그·이관·전송·연동 흐름을 포함 |
 | `FolioKnowledge`·`FolioKnowledgeApple` | 기존 앱과 어댑터가 사용하는 이름이 분리된 원문 처리 기반 모듈. SDK의 원문 writer도 이 구현을 사용 |
 
@@ -52,9 +53,61 @@ SDK는 기존 Folio 앱의 Application Support·UserDefaults·Keychain을 탐색
 
 `search(query)`는 처음 50개 결과를 반환하는 편의 API입니다. 전체 결과는 `searchPage(query, continuation:)`의 `nextContinuation`이 없어질 때까지 이어서 조회합니다. 각 페이지는 전체 개수, 검색 범위의 완전성, 진단을 반환합니다. continuation은 세션·검색어·원문 버전·정렬에 묶이며 원문이 바뀌면 재검색을 요구합니다. SDK UI는 더 보기와 불완전 검색 안내를 표시합니다.
 
-`prepareKnowledgeIndex()`와 `knowledgeAnswer(_:documentID:)`는 Markdown과 문서에 연결된 PDF를 블록 색인에서 검색합니다. 기기 내 Apple Vision으로 스캔 페이지와 본문이 있는 페이지의 이미지 영역을 읽습니다. `documentID`를 지정하면 해당 문서와 연결된 PDF로 범위를 제한합니다. 기본 검색은 네트워크 없이 동작합니다. Folio 앱의 선택형 뜻 검색은 별도 `WikiSearchService` 모델 주입을 사용합니다.
+`prepareKnowledgeIndex()`와 `knowledgeAnswer(_:documentID:useSemantic:conceptID:)`는 Markdown과 문서에 연결된 PDF를 블록 색인에서 검색합니다. 호스트가 선택한 로컬 OCR으로 스캔 페이지와 본문이 있는 페이지의 이미지 영역을 읽습니다. `documentID`를 지정하면 해당 문서와 연결된 PDF로 범위를 제한합니다. 기본 `useSemantic: false`는 embedding·관련성 모델을 호출하지 않는 키워드·개념 검색이며 기존 호출을 유지합니다. 이미지 PDF의 문자 추출에는 선택한 OCR이 필요합니다.
+
+호스트가 뜻 검색을 제공하려면 `FolioConfiguration.knowledgeSearchProviders`에 기존 `WikiSemanticEmbedding`·`WikiSemanticRelevance` 쌍을 주입하고 요청에 `useSemantic: true`를 지정합니다. 모델이 없으면 명시적으로 거부하며, 검사하지 않은 벡터 후보나 키워드 결과로 몰래 대체하지 않습니다. 앱과 SDK는 같은 `WikiKnowledgeQuery`를 사용합니다. `FolioCore`는 모델 패키지를 필수 의존성으로 추가하지 않습니다. 호스트가 선택한 원격 provider의 전송 동작은 호스트가 별도로 허용해야 합니다.
+
+```swift
+import FolioSemanticModels // 이 호스트가 내장 로컬 모델을 선택한 경우에만 추가
+
+let configuration = try FolioConfiguration(
+  stateDirectory: hostStateURL,
+  namespace: "com.example.Research.documents",
+  knowledgeSearchProviders: .init(
+    embedding: MultilingualE5Embedding(),
+    relevance: MultilingualMiniLMRelevance()
+  )
+)
+let session = FolioSession(configuration: configuration)
+try await session.openWorkspace(at: sourceURL)
+let result = try await session.knowledgeAnswer("식물이 빛을 이용하는 과정", useSemantic: true)
+```
+
+provider는 호스트 소유이며 원문 읽기·쓰기·승인 권한을 받지 않습니다. 자료함 변경과 `close()`는 기존 query의 자원 반환을 호출하므로 provider는 반환 후 다시 사용할 수 있어야 합니다. 모델을 기다린 뒤에도 원문 접근·버전·취소를 재검사합니다. 모델 연결 자체는 벡터·초안·원문·영수증을 삭제하지 않습니다.
+
+뜻 검색의 `WikiSemanticSearchPolicy`는 모델 전체 ID·벡터 차원·관련성 모델 ID와 거절 기준을 함께 고정합니다. 정확히 일치하는 내장 E5·MiniLM 조합은 기존 `.folioE5MiniLM` 정책을 사용합니다. 다른 모델은 `FolioKnowledgeSearchProviders(..., policy:)`에 해당 모델의 명시적 정책을 제공해야 하며, 없거나 ID·차원이 다르면 색인 준비·OCR·모델 호출 전에 거부합니다. 키워드 요청에는 이 정책 검사를 강제하지 않습니다. 새 정책은 기존 벡터와 혼합하지 않도록 전체 설정 fingerprint를 캐시 identity에 포함합니다. 사용자 지정 기준은 호스트의 보정 결과이며 Folio의 정확도 인증이 아닙니다.
 
 `WikiKnowledgeAnswer.evidence`는 원문 기반의 검색 결과입니다. `pdfRegion?.kind == .ocrUnreviewed`인 항목에는 스캔 인식 표시를 붙이고 `coverage`의 추출 누락·검색 범위를 함께 표시합니다. `readKnowledgeEvidence(_:)`와 `previewKnowledgePDF(_:)`는 원문 권한과 revision을 다시 검사합니다. PDF 미리보기는 검증된 Data snapshot과 페이지·영역 좌표를 제공합니다. 원문 폴더 변경·계정 접근 상실·세션 닫힘 뒤 기존 인용으로 새 원문 읽기를 수행할 수 없습니다. 여러 자료는 순서대로 검사합니다. [PDF 추출과 원문 확인](PDF_EVIDENCE.md)
+
+### 선택 PDF의 읽기 전용 구조
+
+`knowledgePDFStructure(_:)`는 현재 PDF 근거를 검증한 뒤 Apple Vision의 `RecognizeDocumentsRequest`를 직접 사용합니다. 근거에 embedded image ID가 있으면 그 이미지 전체만, 지역 근거이면 그 범위만, 지역 정보가 없으면 해당 한 페이지만 인식합니다. 결과의 `scopeBounds`, 표·셀 `bounds`는 기존 인용과 같은 unrotated crop-box 정규화 좌표입니다. 셀의 `rowRange`·`columnRange`는 인식된 표 안의 인덱스와 병합 범위이며, 문서에 인쇄된 행 번호나 머리글 역할을 추정하지 않습니다.
+
+```swift
+let structure = try await session.knowledgePDFStructure(pdfEvidence)
+for table in structure.tables {
+  for cell in table.cells {
+    // cell.text, cell.rowRange, cell.columnRange, cell.bounds
+  }
+}
+let original = try await session.previewKnowledgePDF(structure.focus)
+```
+
+표 인식과 셀 분해는 플랫폼 라이브러리가 담당합니다. Folio는 기존 raster·역좌표 변환·원문 검사를 재사용합니다. 기존 OCR producer·group index·저장 인용을 재작성하거나 새 구조를 기본 검색 색인에 중복 추가하지 않습니다. 이 API의 셀은 `ocrUnreviewed`인 관측값이며 `WikiKnowledgeEvidence`나 저장 승인으로 승격되지 않습니다. 구조의 좌표는 `original.data`를 표시하는 호스트가 같은 페이지에 겹쳐 볼 수 있습니다. 값·단위·수식의 의미는 원문에서 별도로 검토해야 합니다.
+
+문서 인식 중에는 같은 workspace의 추가 구조 요청을 거부하고, 실제 요청이 끝날 때까지 작업 상태를 유지합니다. 요청 뒤 접근·원문·취소를 재검사합니다. 출력이 1,000셀을 넘으면 셀 전체 단위의 부분 결과와 진단을 반환합니다. `complete`는 선택 범위의 처리 상태이며 표의 부재·OCR 정답·문서 전체의 이해를 증명하지 않습니다. [Apple 문서 구조 API](https://developer.apple.com/documentation/vision/recognizedocumentsrequest.md)
+
+### 저장한 주장 나란히 읽기
+
+`compareKnowledgeAssertions(conceptID:documentID:query:limit:)`는 선택한 accepted 개념의 현재 주장 레코드를 기존 조회·원문 검사로 읽습니다. 결과는 기존 `records`를 그대로 보존하고 `differingFacets`와 `missingFacets`를 구별합니다. 비교 항목은 주장 문구·호출자 극성·조건·값·단위·판본입니다. 차이는 미기재를 제외한 원문 UTF-8과 조건 배열 순서의 차이이며 단위 환산·의미 동치·자동 상충 판정을 수행하지 않습니다.
+
+```swift
+let comparison = try await session.compareKnowledgeAssertions(conceptID: knownConceptID)
+// comparison.records: 원문 인용과 작성한 해석을 보존한 기존 레코드
+// comparison.differingFacets / missingFacets / diagnostics / complete
+```
+
+미기재 조건은 무조건을 뜻하지 않으며, 빈 차이 집합은 같은 사실이라는 인증이 아닙니다. 두 개 미만의 결과도 그대로 반환합니다. `complete`는 한도·진단을 포함한 조회 처리 범위이고 비교 요구 충족과 구별합니다. `documentID`가 있으면 근거 전체가 그 자료 안에 있는 주장만 반환합니다. 이미 오래된 주장은 제외·진단과 불완전 상태를 남기고, 조회 후 새로 바뀐 원문·레코드·개념은 반환 전에 거부합니다. 여러 파일은 순서대로 검사하므로 `atomicSnapshot`은 false입니다. 비교는 원문·승인·작업·영수증을 쓰지 않으며 기존 파생 색인 갱신은 발생할 수 있습니다.
 
 ### 원문에 연결된 개념 · 2026-11-28
 
@@ -132,6 +185,54 @@ let plan = try await session.prepareKnowledgeAssertion(review.record.assertion,
 provider에는 현재 읽은 원문 텍스트·근거 ID·표시 위치와 허용한 개념 목록, 응답 schema만 전달합니다. 자료함 URL·파일 도구·writer·승인 도구는 전달하지 않습니다. 입력은 schema를 포함해 64 KiB, 근거는 최대 64개, 출력은 64 KiB 안의 최대 8개 후보로 제한합니다. 출력은 `WikiKnowledgeAssertionProposer.responseSchemaJSON()`을 따르며 허용한 근거·개념 ID만 참조할 수 있습니다. 알 수 없는 필드, 임의 레코드 ID나 채택 상태, 원문과 다른 직접 인용은 거부합니다. 대기 전후에 원문과 개념 revision을 검사하고, 취소된 provider가 실제로 끝나기 전에는 같은 proposer의 실행 자리를 비우지 않습니다.
 
 반환하는 `WikiKnowledgeAssertionProposal`은 host가 만든 읽기 전용 후보이며 상태는 `draft`입니다. 제안 자체는 파일을 쓰지 않습니다. 사용자가 후보를 검토해 저장할 때 proposal을 받는 `prepareKnowledgeAssertion` overload를 호출하고 같은 계획을 실행합니다. 이 경로는 원문·개념을 다시 검사하고 명시 저장으로 채택하며 provider ID, schema·policy 버전, 입력 digest와 proposal ID를 writer 소유 메타데이터에 보존합니다. 새 수동 입력의 `WikiKnowledgeAssertion.decodeInput(_:)`은 이 메타데이터를 위조할 수 없습니다. 이후 명시 수정도 최초 추출 출처를 보존합니다. 후보가 schema 검사를 통과한 것을 생성 모델의 정확도나 사실성 검증 통과로 표시하지 않습니다.
+
+## 선택형 로컬 OCR
+
+SDK 기본 의존 그래프는 OCR 모델을 포함하지 않습니다. 한국어·영어 스캔을 읽는 호스트는 `FolioOCR` 제품을 명시 추가하고 세션 생성 때 선택합니다.
+
+```swift
+import FolioCore
+import FolioOCR
+
+let configuration = try FolioConfiguration(
+  stateDirectory: stateDirectory,
+  namespace: "com.example.research",
+  pdfOCRProvider: FolioPaddleOCR()
+)
+```
+
+`WikiWorkspace`와 `WikiWorkspaceAccess`도 같은 `pdfOCRProvider:`를 받습니다. 생략하면 기존 Apple 호환 경로입니다. 공급자는 세션 수명 동안 고정되며 ID에 엔진·모델 바이트·설정을 묶어야 합니다. 잘못된 ID나 수명 중 ID 변경은 원문/모델 작업 전에 거부합니다. 임의의 공급자는 신뢰할 수 있는 호스트 코드이며 Folio가 그 모델의 정확도를 인증하지 않습니다.
+
+`FolioPaddleOCR`는 고정 PP-OCRv5 한국어 모델과 사전, MNN CPU 한 스레드 실행을 사용합니다. 필요할 때만 모델을 읽고 검출·인식 세션을 순서대로 해제합니다. Python·런타임 다운로드·서비스·카메라 권한은 필요하지 않습니다. 배포 slice는 Apple Silicon Mac, iOS arm64, iOS Simulator arm64입니다. Intel Mac·x86 Simulator 지원을 주장하지 않습니다.
+
+새 검색 선택이 과거 인용의 reader를 바꾸지 않습니다. 기존 Apple 인용은 기존 정확한 producer로 재검사하고, 새 인용은 그 모델/정책의 고정 producer를 사용합니다. 등록되지 않은 producer와 다른 모델 파일은 거부합니다. 새 OCR로 과거 인용을 자동 재작성하거나 인식 실패를 캐시로 우회하지 않습니다. 문자열·SHA·좌표·ID의 일치와 원문·승인·복구 계약은 같습니다. [선정과 한계](OCR_BACKENDS.md) · [PDF 계약](PDF_EVIDENCE.md)
+
+## 기존 Apple OCR 인용의 명시 이관
+
+`savedAppleOCRCitation(notePath:noteRevision:attachmentPath:pageIndex:evidenceID:)`는 저장된 Apple 인용을 찾아 원문 bytes·소유 노트·scope·기존 descriptor ID·페이지·위치를 검사합니다. `origin.preview`는 **이전에 저장한 위치의 대조 snapshot**이며 Apple OCR 재검사 성공이 아닙니다. 일반 `readKnowledgeEvidence`와 `previewKnowledgePDF`의 옛 reader·정확 대조는 바뀌지 않습니다.
+
+```swift
+// session은 새 OCR provider를 명시 연결한 기존 FolioSession입니다.
+if let origin = try await session.savedAppleOCRCitation(
+  notePath: savedNotePath, noteRevision: savedNoteRevision,
+  attachmentPath: pdfPath, pageIndex: pageIndex, evidenceID: oldEvidenceID
+) {
+  let review = try await session.reviewOCRCitationMigration(origin)
+  // review.origin과 review.candidates의 문구 및 실제 위치를 원문에서 대조합니다.
+  // review.comparisonPreview(replacementIDs:)는 선택 위치를 보여주는 snapshot입니다.
+  let plan = try await session.prepareOCRCitationMigration(
+    review, replacementIDs: selectedEvidenceIDs, operationID: operationID
+  )
+  // 사용자/호스트가 이 정확한 계획을 승인한 뒤에만 실행합니다.
+  let receipt = try await session.executeOCRCitationMigration(plan)
+}
+```
+
+선택은 이 대조에서 얻은 같은 원본·페이지·이미지의 후보 1–8개로 제한합니다. 기존 위치와의 실제 겹침은 대조 후보의 자격이며 문자열/좌표 일치 검사를 완화하는 epsilon이 아닙니다. 새 인용은 자신의 producer로 정확히 재검사합니다. 대조 뒤 PDF·owner·기존 저장 노트·선택 내용이 바뀌면 새 승인 없이 저장하지 못합니다. 준비는 기존 작업 메타데이터를 기록할 수 있으며 원문 노트는 쓰지 않습니다.
+
+새 `ocrMigration` derived record는 기존 descriptor·노트 revision과 승인한 새 descriptor를 보존합니다. 기존 노트·claim·concept·원문 PDF를 자동 수정하지 않고 주장의 값/단위/사실성도 승인하지 않습니다. record는 기존 지식 writer/CAS/영수증을 사용하며, 기존 O2/O3 작업 JSON에는 새 optional payload가 없는 상태로 호환됩니다. 원본 인용은 일반 reader에서 계속 Apple 소유입니다.
+
+`ocrCitationMigrationState(origin)`는 저장한 기록 또는 미확정 작업을 재시작 후에도 찾습니다. `.saved(record,status)`의 `sourceObserved`와 영수증 `operation.state`를 구별하세요. source bytes가 계획과 같아도 영수증이 없으면 `uncertain`으로 남을 수 있습니다. `.pending(status)`에서는 결과만 확인하고 새 이관을 실행하지 않습니다. `ocrCitationMigrationOperationStatus(operationID:)`는 원문이 바뀌어도 기존 commit과 현재 인용의 유효성을 구별합니다. `previewOCRCitationMigration(record)`는 새 인용만 현재 원문에서 다시 검사합니다. [대조·승인·복구 계약](OCR_CITATION_MIGRATION.md)
 
 ## 편집·저장·복구
 

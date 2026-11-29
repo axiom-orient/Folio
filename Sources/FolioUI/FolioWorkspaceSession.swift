@@ -2,6 +2,7 @@ import Foundation
 import FolioSemanticModels
 import FolioKnowledge
 import FolioKnowledgeApple
+import FolioOCR
 import Observation
 import OSLog
 
@@ -30,7 +31,7 @@ final class FolioWorkspaceSession {
   var canConnectProvider: Bool { connectProvider != nil }
   var connectionMessage = "SEMI 연결 안 됨"
   let cloudLibrary = WikiCloudLibrary()
-  let access = WikiWorkspaceAccess()
+  let access = WikiWorkspaceAccess(pdfOCRProvider: FolioPaddleOCR())
 
   @ObservationIgnored var onMessage: (@MainActor (String) -> Void)?
   @ObservationIgnored var onRefresh: (@MainActor (RefreshMode) async -> Void)?

@@ -1,0 +1,42 @@
+{
+  "location": {
+    "pdf": {
+      "bounds": [
+        {
+          "height": 0.0268711987569275,
+          "width": 0.11499156411696625,
+          "x": 0.09501084849189553,
+          "y": 0.6878173433848349
+        },
+        {
+          "height": 0.023779461279461327,
+          "width": 0.0428921568627451,
+          "x": 0.3737745098206328,
+          "y": 0.6914983166059266
+        },
+        {
+          "height": 0.027197908472131754,
+          "width": 0.12432331093515962,
+          "x": 0.6578168048640216,
+          "y": 0.6881312103267716
+        }
+      ],
+      "label": "1",
+      "pageIndex": 0,
+      "pageSHA256": "1e36f6790c8ee1ffa037c75441dcada163ff8363783d811ebf7b0fe213ed415d",
+      "range": {
+        "endLine": 3,
+        "lowerBound": 0,
+        "startLine": 1,
+        "upperBound": 17
+      }
+    }
+  },
+  "pdfRegion": {
+    "groupIndex": 1,
+    "imageIndex": 0,
+    "kind": "ocrUnreviewed",
+    "producer": "apple-vision-r3.ko-en.image-region.v1.layout.v1"
+  },
+  "text": "Copper\n42\nW/(m K)"
+}

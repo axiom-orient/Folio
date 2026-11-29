@@ -80,6 +80,8 @@ struct WikiDocumentView: View {
           FolioKnowledgeMarkdownView(document: source, sectionID: sectionID, location: location)
         case .pdf(let preview):
           FolioKnowledgePDFView(preview: preview)
+        case .ocrMigration(let origin):
+          FolioOCRCitationMigrationView(model: model, origin: origin)
         }
       }
     }

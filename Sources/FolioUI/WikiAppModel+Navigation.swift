@@ -31,6 +31,14 @@ extension WikiAppModel {
     if path.hasPrefix("attachments/") {
       if pathExtension == "pdf", let citation = Self.citedPDFPage(fragment) {
         do {
+          if let evidenceID = citation.evidenceID,
+            let origin = try await workspace.savedAppleOCRCitation(notePath: document.relativePath,
+              noteRevision: document.revision, attachmentPath: path, pageIndex: citation.index, evidenceID: evidenceID) {
+            guard citationIsCurrent() else { return }
+            window.savedCitation = .init(documentID: document.id, workspaceGeneration: generation,
+              content: .ocrMigration(origin))
+            return
+          }
           let verified = try await workspace.previewSavedKnowledgePDF(notePath: document.relativePath,
             noteRevision: document.revision, attachmentPath: path, pageIndex: citation.index, evidenceID: citation.evidenceID)
           guard citationIsCurrent() else { return }
@@ -39,7 +47,10 @@ extension WikiAppModel {
             return
           }
         } catch {
-          if citationIsCurrent() { message = "저장한 PDF 인용 위치를 확인할 수 없습니다. 자료에서 근거를 다시 찾아 주세요." }
+          if citationIsCurrent() {
+            if case WikiError.unavailable(let reason) = error { message = reason }
+            else { message = "저장한 PDF 인용 위치를 확인할 수 없습니다. 자료에서 근거를 다시 찾아 주세요." }
+          }
           return
         }
       } else if pathExtension == "pdf", fragment?.contains("&folio-quote=") == true {

@@ -16,12 +16,15 @@ public struct WikiManagedWorkspace: Sendable, Identifiable {
 
 /// The host retains this owner while the workspace is open and closes it explicitly.
 public actor WikiWorkspaceAccess {
+  private let pdfOCRProvider: (any WikiPDFOCRProvider)?
   private var scopedURL: URL?
   private var presenter: WikiFolderPresenter?
   private var activeWorkspace: WikiWorkspace?
   private var generation: UInt64 = 0
 
-  public init() {}
+  public init(pdfOCRProvider: (any WikiPDFOCRProvider)? = nil) {
+    self.pdfOCRProvider = pdfOCRProvider
+  }
 
   /// The host may supply a persisted installation namespace for its private local workspaces.
   public func open(_ location: WikiWorkspaceLocation, localStateRoot: URL, knowledgeAccountScope: UUID? = nil,
@@ -89,7 +92,7 @@ public actor WikiWorkspaceAccess {
       let workspace = try WikiWorkspace(root: canonicalRoot,
         localStateDirectory: localStateRoot.appendingPathComponent(identity.uuidString.lowercased()),
         knowledgeAccountScope: knowledgeAccountScope, managedLocalKnowledgeNamespace: localNamespace,
-        validateSourceAccess: validateSourceAccess)
+        pdfOCRProvider: pdfOCRProvider, validateSourceAccess: validateSourceAccess)
       guard workspace.workspaceID == identity else { await workspace.close(); throw WikiError.changedSource }
       let presenter = WikiFolderPresenter(root: canonicalRoot, onChange: onChange)
       NSFileCoordinator.addFilePresenter(presenter); self.presenter = presenter

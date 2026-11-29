@@ -1,0 +1,3432 @@
+{
+  "schemaVersion": 1,
+  "MNN": {
+    "version": "3.6.2",
+    "commit": "7e3c6fb5225d3ccf22807ee641332669df34650d",
+    "backend": "CPU",
+    "precision": "Precision_High",
+    "threads": 1
+  },
+  "OpenCV": {
+    "version": "5.1.0",
+    "commit": "e4f78fbcf1a773fbed69e14500e8b734963eb585",
+    "modules": [
+      "core",
+      "flann",
+      "geometry",
+      "imgproc"
+    ],
+    "threads": 1,
+    "threadPolicy": "cv::setNumThreads(1); upstream GCD compiled but not used for parallel_for"
+  },
+  "modelConvertedLocally": false,
+  "downloads": [
+    {
+      "file": "MNN-3.6.2.tar.gz",
+      "url": "https://codeload.github.com/alibaba/MNN/tar.gz/7e3c6fb5225d3ccf22807ee641332669df34650d",
+      "bytes": 95647854,
+      "sha256": "01dcdce39072b70188079a1dca0600e782c8dd0fcf2ad77f610bab264166a0cf"
+    },
+    {
+      "file": "opencv-5.1.0.tar.gz",
+      "url": "https://codeload.github.com/opencv/opencv/tar.gz/e4f78fbcf1a773fbed69e14500e8b734963eb585",
+      "bytes": 83223825,
+      "sha256": "9f8a6cdd7de86cd2ec48bb45e34e2347e8c5ad6e56f264003de69542838fd33e"
+    },
+    {
+      "file": "det.mnn",
+      "url": "https://www.modelscope.cn/models/RapidAI/RapidOCR/resolve/v3.10.0/mnn/PP-OCRv5/det/ch_PP-OCRv5_det_mobile.mnn",
+      "bytes": 4739056,
+      "sha256": "945745e4ee741fca2cce057c1f900132516425120b6d62e2d76a8e7fda0d8018"
+    },
+    {
+      "file": "rec.mnn",
+      "url": "https://www.modelscope.cn/models/RapidAI/RapidOCR/resolve/v3.10.0/mnn/PP-OCRv5/rec/korean_PP-OCRv5_rec_mobile.mnn",
+      "bytes": 13440256,
+      "sha256": "c55ecd24f787a9fdcb33c3987ba220d291370c4691503a822f742d625422a830"
+    },
+    {
+      "file": "ppocrv5_korean_dict.txt",
+      "url": "https://www.modelscope.cn/models/RapidAI/RapidOCR/resolve/v3.10.0/paddle/PP-OCRv5/rec/korean_PP-OCRv5_rec_mobile/ppocrv5_korean_dict.txt",
+      "bytes": 47451,
+      "sha256": "a88071c68c01707489baa79ebe0405b7beb5cca229f4fc94cc3ef992328802d7"
+    }
+  ],
+  "cmake": {
+    "file": "cmake-4.5.1-macos-universal.tar.gz",
+    "url": "https://github.com/Kitware/CMake/releases/download/v4.5.1/cmake-4.5.1-macos-universal.tar.gz",
+    "bytes": 92792874,
+    "sha256": "e1fb288543e4eb2a410e385ecebc64323bda51f0205782f2b094ccd5d572ca2d"
+  },
+  "cmakeVersion": "cmake version 4.5.1",
+  "buildScriptSha256": "cc7994c768f6f2e0bd1df4e87aba628f2dd577d2649177f2845419255a1e8145",
+  "licenseSources": [
+    {
+      "file": "PaddleOCR-Apache-2.0.txt",
+      "url": "https://raw.githubusercontent.com/PaddlePaddle/PaddleOCR/dab3fe35379033fdcb2d0e9572fac0b36c9a9ebf/LICENSE",
+      "bytes": 11376,
+      "sha256": "3840c5c0c61c294264d2dd77b8777be6ddd90121ef4e0e64abcd22edea581d6e"
+    },
+    {
+      "file": "RapidOCR-Apache-2.0.txt",
+      "url": "https://raw.githubusercontent.com/RapidAI/RapidOCR/e1e8eef04b72c89dd5c0ccd6f2a0101493918f30/LICENSE",
+      "bytes": 11422,
+      "sha256": "3e0af25fdd06aa9586ae97adb00ea927ebe5a3805ac77d2d3a81ce5f55693333"
+    }
+  ],
+  "slices": [
+    {
+      "name": "macos-arm64",
+      "sdk": "macosx",
+      "system": "Darwin",
+      "minimumOS": "14.0"
+    },
+    {
+      "name": "ios-arm64",
+      "sdk": "iphoneos",
+      "system": "iOS",
+      "minimumOS": "16.0"
+    },
+    {
+      "name": "ios-arm64-simulator",
+      "sdk": "iphonesimulator",
+      "system": "iOS",
+      "minimumOS": "16.0"
+    }
+  ],
+  "buildOptions": {
+    "MNN": {
+      "MNN_BUILD_SHARED_LIBS": "OFF",
+      "MNN_OPENMP": "OFF",
+      "MNN_USE_THREAD_POOL": "OFF",
+      "MNN_BUILD_TRAIN": "OFF",
+      "MNN_BUILD_DEMO": "OFF",
+      "MNN_BUILD_TOOLS": "OFF",
+      "MNN_BUILD_QUANTOOLS": "OFF",
+      "MNN_EVALUATION": "OFF",
+      "MNN_BUILD_CONVERTER": "OFF",
+      "MNN_REDUCE_SIZE": "OFF",
+      "MNN_DEBUG_MEMORY": "OFF",
+      "MNN_DEBUG_TENSOR_SIZE": "OFF",
+      "MNN_GPU_TRACE": "OFF",
+      "MNN_SUPPORT_RENDER": "OFF",
+      "MNN_SUPPORT_TRANSFORMER_FUSE": "OFF",
+      "MNN_SEP_BUILD": "OFF",
+      "MNN_AAPL_FMWK": "OFF",
+      "MNN_WITH_PLUGIN": "OFF",
+      "MNN_SKIPBUILD_GEOMETRY": "OFF",
+      "MNN_BUILD_MINI": "OFF",
+      "MNN_BUILD_CODEGEN": "OFF",
+      "MNN_BUILD_PROTOBUFFER": "OFF",
+      "MNN_BUILD_OPENCV": "OFF",
+      "MNN_BUILD_LLM": "OFF",
+      "MNN_BUILD_LLM_OMNI": "OFF",
+      "MNN_BUILD_DIFFUSION": "OFF",
+      "MNN_INTERNAL": "OFF",
+      "MNN_JNI": "OFF",
+      "MNN_SUPPORT_BF16": "OFF",
+      "MNN_LOW_MEMORY": "OFF",
+      "MNN_BUILD_AUDIO": "OFF",
+      "MNN_SME2": "OFF",
+      "MNN_METAL_TENSOR": "OFF",
+      "MNN_METAL": "OFF",
+      "MNN_METAL_OP_PROFILE": "OFF",
+      "MNN_OPENCL": "OFF",
+      "MNN_OPENGL": "OFF",
+      "MNN_VULKAN": "OFF",
+      "MNN_ARM82": "OFF",
+      "MNN_SUPPORT_FP16_ARMV7": "OFF",
+      "MNN_KLEIDIAI": "OFF",
+      "MNN_KLEIDIAI_DEFAULT_ON": "OFF",
+      "MNN_ONEDNN": "OFF",
+      "MNN_USE_SSE": "OFF",
+      "MNN_AVX2": "OFF",
+      "MNN_AVX512": "OFF",
+      "MNN_CUDA": "OFF",
+      "MNN_MUSA": "OFF",
+      "MNN_TENSORRT": "OFF",
+      "MNN_COREML": "OFF",
+      "MNN_NNAPI": "OFF",
+      "MNN_NPU": "OFF",
+      "MNN_QNN": "OFF",
+      "MNN_RKNN": "OFF",
+      "MNN_HEXAGON": "OFF",
+      "MNN_BUILD_BENCHMARK": "OFF",
+      "MNN_BUILD_TEST": "OFF",
+      "MNN_FORBID_MULTI_THREAD": "ON"
+    },
+    "OpenCV": {
+      "BUILD_SHARED_LIBS": "OFF",
+      "BUILD_opencv_apps": "OFF",
+      "BUILD_DOCS": "OFF",
+      "BUILD_TESTS": "OFF",
+      "BUILD_PERF_TESTS": "OFF",
+      "BUILD_EXAMPLES": "OFF",
+      "BUILD_JAVA": "OFF",
+      "BUILD_opencv_python3": "OFF",
+      "BUILD_PACKAGE": "OFF",
+      "BUILD_ZLIB": "OFF",
+      "BUILD_HARFBUZZ": "OFF",
+      "WITH_EIGEN": "OFF",
+      "WITH_LAPACK": "OFF",
+      "WITH_IPP": "OFF",
+      "WITH_OPENMP": "OFF",
+      "WITH_PTHREADS_PF": "OFF",
+      "WITH_ITT": "OFF",
+      "WITH_TBB": "OFF",
+      "WITH_PROTOBUF": "OFF",
+      "WITH_OPENCL": "OFF",
+      "WITH_ONNXRUNTIME": "OFF",
+      "WITH_FLATBUFFERS": "OFF",
+      "WITH_AVFOUNDATION": "OFF",
+      "WITH_FFMPEG": "OFF",
+      "WITH_GSTREAMER": "OFF",
+      "WITH_GTK": "OFF",
+      "WITH_QT": "OFF",
+      "WITH_VTK": "OFF",
+      "WITH_JPEG": "OFF",
+      "WITH_PNG": "OFF",
+      "WITH_TIFF": "OFF",
+      "WITH_WEBP": "OFF",
+      "WITH_OPENEXR": "OFF",
+      "WITH_JASPER": "OFF",
+      "WITH_OPENJPEG": "OFF",
+      "WITH_KLEIDICV": "OFF",
+      "WITH_CAROTENE": "OFF",
+      "WITH_JPEGXL": "OFF",
+      "WITH_AVIF": "OFF",
+      "WITH_IMGCODEC_GIF": "OFF",
+      "WITH_IMGCODEC_HDR": "OFF",
+      "WITH_IMGCODEC_SUNRASTER": "OFF",
+      "WITH_IMGCODEC_PXM": "OFF",
+      "WITH_IMGCODEC_PFM": "OFF",
+      "WITH_HARFBUZZ": "OFF",
+      "CV_TRACE": "OFF",
+      "ENABLE_FAST_MATH": "OFF",
+      "BUILD_LIST": "core,imgproc",
+      "OPENCV_DISABLE_THREAD_SUPPORT": "OFF",
+      "CPU_BASELINE": "NEON",
+      "CPU_DISPATCH": ""
+    }
+  },
+  "compiler": "Apple clang version 21.0.0 (clang-2100.4.1.1)\nTarget: arm64-apple-darwin27.0.0\nThread model: posix\nInstalledDir: /Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin",
+  "verification": "SDK compilation only; OCR parity and application tests are recorded separately.",
+  "artifacts": [
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/Info.plist",
+      "bytes": 1668,
+      "sha256": "c1dfd1ba69e103aaf11a465512b27c9b43c0cc638cdc07ca0915685009575deb"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/ios-arm64/Headers/MNN/AutoTime.hpp",
+      "bytes": 1303,
+      "sha256": "d5df4db8ac56a5a2634f6632401cef2a2d2aaadfd1b0b13a8c6f04f81335f004"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/ios-arm64/Headers/MNN/ErrorCode.hpp",
+      "bytes": 877,
+      "sha256": "de7d2290e4e2f024ae51707298c30721a283367eb90a7abac113d27248d56dd0"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/ios-arm64/Headers/MNN/HalideRuntime.h",
+      "bytes": 11476,
+      "sha256": "f1d35170fa3fc1c7433ca1d18ca5d016ad230f26a0ecfba91b9a7ef9a49f7a37"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/ios-arm64/Headers/MNN/ImageProcess.hpp",
+      "bytes": 5648,
+      "sha256": "206f4ff03f84895ffc14d3b0cb498a8c91467b9198196bb42fc41fe707fbb4cb"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/ios-arm64/Headers/MNN/Interpreter.hpp",
+      "bytes": 18644,
+      "sha256": "3a8f13170819eb702eec30200d53febe908337577756601336e3782cdac0d7ad"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/ios-arm64/Headers/MNN/MNNDefine.h",
+      "bytes": 2827,
+      "sha256": "c20693fb9a7d0e13c1868a9fc436154a5d0bc73e168255a3b95a3eb25ac1b97a"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/ios-arm64/Headers/MNN/MNNForwardType.h",
+      "bytes": 5447,
+      "sha256": "7a3aa7951b4999d579c0185d9f2b50698595c80d5116ed23e735821493d57153"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/ios-arm64/Headers/MNN/MNNSharedContext.h",
+      "bytes": 1539,
+      "sha256": "8196661b135eaaa3e89903f40945f453675e2cd8d4e59707d54a95ea3f702de0"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/ios-arm64/Headers/MNN/Matrix.h",
+      "bytes": 55948,
+      "sha256": "4becb851c912f987b895b08c0b10743f107430c8552a34da9bac3c447c692d1e"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/ios-arm64/Headers/MNN/Rect.h",
+      "bytes": 18903,
+      "sha256": "cec3ec954565d2e03bb749ac9513b53dae8b2389208b490d9cfa588b2eca1ea4"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/ios-arm64/Headers/MNN/Tensor.hpp",
+      "bytes": 9381,
+      "sha256": "6f28b4d0338c6760582ed8d5632fa0c3691bdfacc421753b6d86407466a7bf5c"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/ios-arm64/Headers/MNN/expr/Executor.hpp",
+      "bytes": 6666,
+      "sha256": "64a19252e009604e705ace5e6ce7ed8804727401812389a74039831ca7d6c226"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/ios-arm64/Headers/MNN/expr/ExecutorScope.hpp",
+      "bytes": 783,
+      "sha256": "a7132e5e98cf1a5db9e5e2f22fbf2d940d484a0e73b6d30b00913c13e113e2ab"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/ios-arm64/Headers/MNN/expr/Expr.hpp",
+      "bytes": 7717,
+      "sha256": "61731668921de87770fc703c4675995c8f92103677432c78768481fa346f072b"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/ios-arm64/Headers/MNN/expr/ExprCreator.hpp",
+      "bytes": 290,
+      "sha256": "853120410621ffad5fa47bc50732674d009e40aa3b5205bd4426baa1b0835f17"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/ios-arm64/Headers/MNN/expr/MathOp.hpp",
+      "bytes": 7585,
+      "sha256": "893bce404a402d02986ee6e8d7212bc7ffc804d052c6adf0b1cd1e2032491879"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/ios-arm64/Headers/MNN/expr/Module.hpp",
+      "bytes": 5114,
+      "sha256": "259f3a72d89333107acfaef97e4fc92f421afebecb7e0e868d22fc15f595c32d"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/ios-arm64/Headers/MNN/expr/NeuralNetWorkOp.hpp",
+      "bytes": 11648,
+      "sha256": "8319e2a61ce0ce0dcca93298a34f89fde69438aa8804a2d21eed05fa02e55687"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/ios-arm64/Headers/MNN/expr/Optimizer.hpp",
+      "bytes": 1615,
+      "sha256": "88a674fe723ca80c3d5e38979178d47eb156310772ade0fcc291dd2e38a4f03b"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/ios-arm64/Headers/MNN/expr/Scope.hpp",
+      "bytes": 2692,
+      "sha256": "32556d33c702215c3185e373507b71a8087d29363326cb140cf273bedecdaa7c"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/ios-arm64/Headers/MNN/plugin/PluginContext.hpp",
+      "bytes": 4146,
+      "sha256": "2b5185ec107e4b0166d521f79510e7939108fddbe5e0280357ba378c94e45b29"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/ios-arm64/Headers/MNN/plugin/PluginKernel.hpp",
+      "bytes": 2235,
+      "sha256": "5100976ad3228dad2314b833d9f6b58761f24947d3912de544101ef9fd1a2135"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/ios-arm64/Headers/MNN/plugin/PluginShapeInference.hpp",
+      "bytes": 1555,
+      "sha256": "c6a5268384916da6be3015c33db20e1dbd5a2fa1ce4400a44e099879953f13c2"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/ios-arm64/Headers/module.modulemap",
+      "bytes": 98,
+      "sha256": "9fe6edbd8258599627fac59bac105ed6a99cd3e20113a3a01022d0fbefb7e5ae"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/ios-arm64/Headers/opencv2/core/affine.hpp",
+      "bytes": 21522,
+      "sha256": "a7c496bf930432d2a86572258f893ee1e2085ff265586aac8c3b34d99e066e80"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/ios-arm64/Headers/opencv2/core/async.hpp",
+      "bytes": 2773,
+      "sha256": "4ebd7dec356441c35e53447f548cb4c1074d93109a92716ab570d40469992313"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/ios-arm64/Headers/opencv2/core/base.hpp",
+      "bytes": 19515,
+      "sha256": "934804339a2c35451465e606879ec0448eaf39dbfffde23f9e645cf2be0b221b"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/ios-arm64/Headers/opencv2/core/bindings_utils.hpp",
+      "bytes": 7881,
+      "sha256": "7293f0b4b8278441df105eb6b232318ae01dff03b0ab1a0d08ddb9d2ec6c2bbc"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/ios-arm64/Headers/opencv2/core/bufferpool.hpp",
+      "bytes": 852,
+      "sha256": "65dd904d4f15850ec23ad7531a8f431fd023c98c429adc59e00ae346c8976667"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/ios-arm64/Headers/opencv2/core/check.hpp",
+      "bytes": 7791,
+      "sha256": "dd9eb5c2d14202e432a2455a5851721cbe70eeb176411bd07fd20ee034f4eaf3"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/ios-arm64/Headers/opencv2/core/core.hpp",
+      "bytes": 2366,
+      "sha256": "21a4ea4d80847984ef8eafe4746ecc18d5bcafd10564ce4c24e2416043d85798"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/ios-arm64/Headers/opencv2/core/cuda/block.hpp",
+      "bytes": 8327,
+      "sha256": "706494ee8db1c697ffa51541ada3ea6eace83f2c776c9fd24f755bb412bc2c6d"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/ios-arm64/Headers/opencv2/core/cuda/border_interpolate.hpp",
+      "bytes": 24756,
+      "sha256": "ec035bb5aba46f139fe841ce5b09f0f098d330378a29b39db9f2d38f19be19c2"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/ios-arm64/Headers/opencv2/core/cuda/color.hpp",
+      "bytes": 15518,
+      "sha256": "0092ae7b45369b4eb86bc3b9c2cd64331c93d3ad9c338285e7f842adc3dd3331"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/ios-arm64/Headers/opencv2/core/cuda/common.hpp",
+      "bytes": 3586,
+      "sha256": "84f888496828b11f2793692a442fcfba2a7982e86f5edf70ab2811815c5fcd9b"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/ios-arm64/Headers/opencv2/core/cuda/cuda_compat.hpp",
+      "bytes": 1154,
+      "sha256": "758a75bd0e9b2968a50f52132d83acb75c6e49eb6f04be798c627f2b756ed3b3"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/ios-arm64/Headers/opencv2/core/cuda/datamov_utils.hpp",
+      "bytes": 4720,
+      "sha256": "7f9cc05e1ba9db626bb6cdf2833b3f56c0423efa9ae8bbfac7a31ae7d4550bc4"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/ios-arm64/Headers/opencv2/core/cuda/detail/color_detail.hpp",
+      "bytes": 223992,
+      "sha256": "79d28f503115106ed34f914e73a184e7691292afa0f2bf1abce5a50e6fa9ff41"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/ios-arm64/Headers/opencv2/core/cuda/detail/reduce.hpp",
+      "bytes": 16811,
+      "sha256": "ce9c9f1286821b1ad2f31e0e8afe3c683503b8eafed0f329880d8aa573cffbfd"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/ios-arm64/Headers/opencv2/core/cuda/detail/reduce_key_val.hpp",
+      "bytes": 26708,
+      "sha256": "b781ffca5b62f64332cf62988aa18728d52abb24ffb2cb4a82fcda521d7da88a"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/ios-arm64/Headers/opencv2/core/cuda/detail/transform_detail.hpp",
+      "bytes": 17598,
+      "sha256": "72650821b8fd19a4a3b2c18a9bad2878064f41bb82206a1297c2bdbd0193aa82"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/ios-arm64/Headers/opencv2/core/cuda/detail/type_traits_detail.hpp",
+      "bytes": 8599,
+      "sha256": "cf9aa11a5c0e8a599e93ffd40d3ae45d62d1da19a4b38a00d64c14d8caae8f2a"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/ios-arm64/Headers/opencv2/core/cuda/detail/vec_distance_detail.hpp",
+      "bytes": 5219,
+      "sha256": "c6db61c660a173e05a32ba205a113b562316fdeefaf70dcf9c12bc1a22d31a9b"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/ios-arm64/Headers/opencv2/core/cuda/dynamic_smem.hpp",
+      "bytes": 3247,
+      "sha256": "6c98892ee9425c177d54d8b1f434396b87124250a575cd2bbcd410b53888c9aa"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/ios-arm64/Headers/opencv2/core/cuda/emulation.hpp",
+      "bytes": 10061,
+      "sha256": "675546d761bb50159c27b8c1afc0b7f97981bbb6a3fe80befff04e6d2ed02f82"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/ios-arm64/Headers/opencv2/core/cuda/filters.hpp",
+      "bytes": 10110,
+      "sha256": "7be49a92d1376c9be94721c15fd1a3b6005a4db6cf1bc5d6ea2476a9ee2a3bb0"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/ios-arm64/Headers/opencv2/core/cuda/funcattrib.hpp",
+      "bytes": 3238,
+      "sha256": "05038a7802c6f01d755f8bbfd78efe5d09790c3fb1722a8f24a68d4048ff38a3"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/ios-arm64/Headers/opencv2/core/cuda/functional.hpp",
+      "bytes": 32256,
+      "sha256": "8932acace59199f392c2d8404d163261a89c5e2f6a72d573b4ef24078d4205bd"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/ios-arm64/Headers/opencv2/core/cuda/limits.hpp",
+      "bytes": 4830,
+      "sha256": "ccd8bb12cc19901476bb61f5b25d62974661481f9e1126ed3af3439a85c100fa"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/ios-arm64/Headers/opencv2/core/cuda/reduce.hpp",
+      "bytes": 13435,
+      "sha256": "1a7928067702e4f2889270cca922e6c73c9e6d2cdf88cc4b4f8dab8dee7cec7c"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/ios-arm64/Headers/opencv2/core/cuda/saturate_cast.hpp",
+      "bytes": 10174,
+      "sha256": "63d7ce621e96bad38aa846b9bb001da72048f1dbcd49311606c35a238ae5b926"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/ios-arm64/Headers/opencv2/core/cuda/scan.hpp",
+      "bytes": 8996,
+      "sha256": "2c3f207fdaca653a09e9167fa3c0dec7e46469c029be17942c5fff0fe564f437"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/ios-arm64/Headers/opencv2/core/cuda/simd_functions.hpp",
+      "bytes": 31088,
+      "sha256": "5501456d3853386bfe71e11a2ab86b3e1c3122ea644d64bd1a3355bbfef48bba"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/ios-arm64/Headers/opencv2/core/cuda/transform.hpp",
+      "bytes": 3348,
+      "sha256": "a78adc46d968794a7aae8af53079d2cdc5cd500ff684d006457267bbbc5da8c6"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/ios-arm64/Headers/opencv2/core/cuda/type_traits.hpp",
+      "bytes": 4526,
+      "sha256": "4d88a91029fa59f1c37a0efb021efe332450c71e9c0194840fb01157fd193f77"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/ios-arm64/Headers/opencv2/core/cuda/utility.hpp",
+      "bytes": 7989,
+      "sha256": "8c6ab8996d00802d47194035304744ea6e81c7eddb4c7a20fa4143cb647051da"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/ios-arm64/Headers/opencv2/core/cuda/vec_distance.hpp",
+      "bytes": 7863,
+      "sha256": "f48fdf00b959c67edc38cdd107464c2901adc03dbb6c5e964267813332238195"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/ios-arm64/Headers/opencv2/core/cuda/vec_math.hpp",
+      "bytes": 50278,
+      "sha256": "272db4c607e7447d32b0e982c3e59e92bbbe61843a9fcd6dfada7e2d59f28448"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/ios-arm64/Headers/opencv2/core/cuda/vec_traits.hpp",
+      "bytes": 13443,
+      "sha256": "a610615d408722e809729b7a6f29f394263cc727bb45362a1a23153921a76026"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/ios-arm64/Headers/opencv2/core/cuda/warp.hpp",
+      "bytes": 5165,
+      "sha256": "f96ba84d3b06426b3676a1ad09e621107adaf40fc3fd388e7dcbd323cd1db55e"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/ios-arm64/Headers/opencv2/core/cuda/warp_reduce.hpp",
+      "bytes": 3086,
+      "sha256": "9ba443e97474d2a97cb8b99eb6c22f76659ba2cb8d352dffbb1c9deb9b944373"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/ios-arm64/Headers/opencv2/core/cuda/warp_shuffle.hpp",
+      "bytes": 5569,
+      "sha256": "8efd947fc7abae68bc81841a1243d49022a5328807143d3b818d82043eeeb82c"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/ios-arm64/Headers/opencv2/core/cuda.hpp",
+      "bytes": 52718,
+      "sha256": "14d6a1ee92edfdf20e500090031d4d61ebb8189911eab1453cc2fdd57f541901"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/ios-arm64/Headers/opencv2/core/cuda.inl.hpp",
+      "bytes": 16313,
+      "sha256": "8acef24447b6eb8d520310117f6db9af7737eb2fd6ae0f695cf4f7460f9517e0"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/ios-arm64/Headers/opencv2/core/cuda_stream_accessor.hpp",
+      "bytes": 3249,
+      "sha256": "e23118e9761e8eda3b9223aaf5ef040f58751a67d641953f48f29be9e354b31e"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/ios-arm64/Headers/opencv2/core/cuda_types.hpp",
+      "bytes": 6028,
+      "sha256": "008eb68741765fbdfda740f56dbb5917cd244cfcb8e4fbb1c36d98ff2d6d2a26"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/ios-arm64/Headers/opencv2/core/cv_cpu_dispatch.h",
+      "bytes": 9350,
+      "sha256": "0598f236d2667a9797cb686efc2f307c7c48e619407074554be99295ca08db5b"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/ios-arm64/Headers/opencv2/core/cv_cpu_helper.h",
+      "bytes": 36781,
+      "sha256": "8422eaedc63ae4790cdf68fd333b52136ec06018cc113806f66b5a9f23e890ab"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/ios-arm64/Headers/opencv2/core/cvdef.h",
+      "bytes": 38612,
+      "sha256": "9ff4548335a0e5ef764e39adb7487f44a413d5018995f10c286c3baa532efa73"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/ios-arm64/Headers/opencv2/core/cvstd.hpp",
+      "bytes": 6023,
+      "sha256": "f556166a0c9061f301b18c92d941d868e42bf201ca856f1fcd8eb02b87918179"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/ios-arm64/Headers/opencv2/core/cvstd.inl.hpp",
+      "bytes": 5944,
+      "sha256": "ff58b5d85dcdf242a451e52be3f07bb86f03eb9e563adb04021d7ed990478a6a"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/ios-arm64/Headers/opencv2/core/cvstd_wrapper.hpp",
+      "bytes": 5548,
+      "sha256": "715776c8097b0e42b47dbd21293349b57f0c9db19ca3ef517c923ff14c2b844e"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/ios-arm64/Headers/opencv2/core/detail/async_promise.hpp",
+      "bytes": 1678,
+      "sha256": "84920f5944b2561b0f6da3784a5fd281aba39e8544651a7ac8a889e3509982f4"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/ios-arm64/Headers/opencv2/core/detail/dispatch_helper.impl.hpp",
+      "bytes": 2206,
+      "sha256": "ed976ec32f5b5feadccd3e5c6efaa0a9e3ba6407de23d7dd32d14c492d0dbe2a"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/ios-arm64/Headers/opencv2/core/detail/exception_ptr.hpp",
+      "bytes": 745,
+      "sha256": "30ae6e20abd03cf3621bfb392e7778aff8a90635bd4679e9f2e706c8c99b0986"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/ios-arm64/Headers/opencv2/core/directx.hpp",
+      "bytes": 7248,
+      "sha256": "ef2b12df417633e49c8a7341e9f82d70eff7ff84fd944fa098947254ee491ea8"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/ios-arm64/Headers/opencv2/core/dualquaternion.hpp",
+      "bytes": 37557,
+      "sha256": "ed725cacbb20ca9b17c72256504ec74d270bcf44559952508392d7b69764f1ad"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/ios-arm64/Headers/opencv2/core/dualquaternion.inl.hpp",
+      "bytes": 14984,
+      "sha256": "1b6b478123cd15b7f24f2f3399d5c9199f7af979d9b57f0b0265a02cd4279484"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/ios-arm64/Headers/opencv2/core/eigen.hpp",
+      "bytes": 15961,
+      "sha256": "12fac6a40ef7d3762e8f16ffd5380266b1c398ee207762ece6ffb2173d8d8b43"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/ios-arm64/Headers/opencv2/core/exception.hpp",
+      "bytes": 11098,
+      "sha256": "f3bf12e40d006e40dc374f31bd337e587037d4ee89526f0450ee53cfbfd6816e"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/ios-arm64/Headers/opencv2/core/fast_math.hpp",
+      "bytes": 28041,
+      "sha256": "0ccad889b806afcfd7cac26b66807f2a38b021b5318c77aa682d62e554f27220"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/ios-arm64/Headers/opencv2/core/fwddecl.hpp",
+      "bytes": 1795,
+      "sha256": "baaa1813db79d0fef5b3ebb0b2ee184dd4787591b4d13f9b364c59b8676160a9"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/ios-arm64/Headers/opencv2/core/hal/hal.hpp",
+      "bytes": 28471,
+      "sha256": "02698c7584bb7dbb0083c117c373f76482ea96483c4385c3013e432ef3ab67ce"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/ios-arm64/Headers/opencv2/core/hal/interface.h",
+      "bytes": 6668,
+      "sha256": "16b120a738a23cb7622cf2cc6e5ea00a64e59741406f96cc917a07690eb5ecbb"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/ios-arm64/Headers/opencv2/core/hal/intrin.hpp",
+      "bytes": 44824,
+      "sha256": "7e319ba1880ef071cc521de247f36568ce50bb37ef07e72f0bf6c430d98f8eef"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/ios-arm64/Headers/opencv2/core/hal/intrin_avx.hpp",
+      "bytes": 140078,
+      "sha256": "8f9a96f628e2439f2fdcb21e8b3f854478450424e750cdd86acb380237b395d0"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/ios-arm64/Headers/opencv2/core/hal/intrin_avx512.hpp",
+      "bytes": 169480,
+      "sha256": "c45006aeebc8f70ec26c443263def049e45ea2b36adb3f9d135f5ff6f3cd9959"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/ios-arm64/Headers/opencv2/core/hal/intrin_cpp.hpp",
+      "bytes": 106438,
+      "sha256": "cfea82da39517756626412110d146162021a571e4c1179ae8555c7112b8cede4"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/ios-arm64/Headers/opencv2/core/hal/intrin_forward.hpp",
+      "bytes": 8581,
+      "sha256": "a04dd70aa104befccd6c7690f7bfc1ce21ccba4fb56f2281b6d9617228df8ac9"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/ios-arm64/Headers/opencv2/core/hal/intrin_lasx.hpp",
+      "bytes": 126989,
+      "sha256": "8d6f7e62e8f471bc8df240752acba38507e6aca7ab462c107597c3077da43a1b"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/ios-arm64/Headers/opencv2/core/hal/intrin_legacy_ops.h",
+      "bytes": 2474,
+      "sha256": "9162fd638f6523412d095dc69bc67b5d5eb0b945c185003e67b0938a79c90686"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/ios-arm64/Headers/opencv2/core/hal/intrin_lsx.hpp",
+      "bytes": 108057,
+      "sha256": "c8ffde714f536964f20e05569100e03dec27eec03d965119f37bb11d996cc72f"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/ios-arm64/Headers/opencv2/core/hal/intrin_math.hpp",
+      "bytes": 32050,
+      "sha256": "d78e12be9fa555ed13967eb8453c46a6c6a18e5991da51e117e471d203c27d92"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/ios-arm64/Headers/opencv2/core/hal/intrin_msa.hpp",
+      "bytes": 75006,
+      "sha256": "73d513f9cc8e186c87e99f905c42e76a5fbc663eb18b198e266d9ae0694a7713"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/ios-arm64/Headers/opencv2/core/hal/intrin_neon.hpp",
+      "bytes": 118415,
+      "sha256": "db25f1996cf75e9a34ea9b056da4cb5d638198bf4bcd46c931f33f83c56d6ad8"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/ios-arm64/Headers/opencv2/core/hal/intrin_rvv071.hpp",
+      "bytes": 130796,
+      "sha256": "5a0a46b8712a6bdc5081174eb8fa8619714461ca0c2eea91b58a99f3e87b3dc2"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/ios-arm64/Headers/opencv2/core/hal/intrin_rvv_scalable.hpp",
+      "bytes": 125421,
+      "sha256": "b0105c6508b29e862a1f8ef185ebc64dd84a177f73f4a26433179489037415a1"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/ios-arm64/Headers/opencv2/core/hal/intrin_sse.hpp",
+      "bytes": 138355,
+      "sha256": "f832bc4757a413982ac2a260dae145bfc21a3c26e9dab7edb30bd2495b8f6fa1"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/ios-arm64/Headers/opencv2/core/hal/intrin_sse_em.hpp",
+      "bytes": 5424,
+      "sha256": "9a8369d287ff500756fae5577f528c360f011e04e5a4a44f5af1d697b1d1442a"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/ios-arm64/Headers/opencv2/core/hal/intrin_vsx.hpp",
+      "bytes": 69619,
+      "sha256": "cf95a83d719e65fb9fb303ba7792cdf4d1e5cc20731be72e2e5051af69d20f1d"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/ios-arm64/Headers/opencv2/core/hal/intrin_wasm.hpp",
+      "bytes": 113325,
+      "sha256": "0f9477f9d1839861978b82afee679ce9a5016fc9a1c14d0bca16b69a73882ce8"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/ios-arm64/Headers/opencv2/core/hal/msa_macros.h",
+      "bytes": 82598,
+      "sha256": "b4ae3c5766b5f096e1ffe20c7b89aff4590ed10a6aea0e277cee83d76c62dff2"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/ios-arm64/Headers/opencv2/core/hal/simd_utils.impl.hpp",
+      "bytes": 9530,
+      "sha256": "a7416b4d5fc41cd2df66f4fdb36a0a85374d79de3dc5d8fb38ce40be049ff772"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/ios-arm64/Headers/opencv2/core/mat.hpp",
+      "bytes": 188123,
+      "sha256": "924ab2485b3acd6ca379d263455fe6884346bd37deed657b7d776ffbe2f8085c"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/ios-arm64/Headers/opencv2/core/mat.inl.hpp",
+      "bytes": 96570,
+      "sha256": "8b5ba322910a368be902de7728b48cf24e7942c615c9db9ef5806148c23b00f7"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/ios-arm64/Headers/opencv2/core/matx.hpp",
+      "bytes": 20579,
+      "sha256": "4c7a39944dfa6a476e42ccadd3679e573e13ada3c1eba74ccbe599aa3806b113"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/ios-arm64/Headers/opencv2/core/matx.inl.hpp",
+      "bytes": 30686,
+      "sha256": "3eb2f73a5bb20496f2a0dfa5af75831937e2556b7317999fddaabbeb232dc672"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/ios-arm64/Headers/opencv2/core/neon_utils.hpp",
+      "bytes": 4397,
+      "sha256": "ac4f537960e50684671ca6a4b95c1eb6db5ba05e8d9f42f66b930ac8702ae7f9"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/ios-arm64/Headers/opencv2/core/ocl.hpp",
+      "bytes": 32874,
+      "sha256": "59e46aee2e6cea16be8003199dc325956c22c34b1638ec879310af108ff656a0"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/ios-arm64/Headers/opencv2/core/ocl_genbase.hpp",
+      "bytes": 2508,
+      "sha256": "9744e968d9bdfea84cdee4aeae0c141e300cc90ce44329accdd535952c3c48dd"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/ios-arm64/Headers/opencv2/core/opencl/ocl_defs.hpp",
+      "bytes": 4398,
+      "sha256": "ccf21507574b76c1232a76335366d2b761e14d19f330186b4b21f1206358e955"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/ios-arm64/Headers/opencv2/core/opencl/opencl_info.hpp",
+      "bytes": 8431,
+      "sha256": "9ab1bf080b8e1438df491a3934f1fbfce154a7ad216e91a7e3f94803694402eb"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/ios-arm64/Headers/opencv2/core/opencl/opencl_svm.hpp",
+      "bytes": 2792,
+      "sha256": "73c8f9da9214399ecb88b7e478943ff311464db791abf5625b3b31be479c9da4"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/ios-arm64/Headers/opencv2/core/opencl/runtime/autogenerated/opencl_clblas.hpp",
+      "bytes": 64353,
+      "sha256": "02380689f8e64c9343cf995bd05a24634215cb8c5ba0d1dc8ec5f447ee0ef8e2"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/ios-arm64/Headers/opencv2/core/opencl/runtime/autogenerated/opencl_clfft.hpp",
+      "bytes": 8776,
+      "sha256": "179a73296a8eaa588efbf2ab0b1a0d181a6ea506aecc50751611c1a97b285c3d"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/ios-arm64/Headers/opencv2/core/opencl/runtime/autogenerated/opencl_core.hpp",
+      "bytes": 22931,
+      "sha256": "fb5cbda14014100c23cbd29cd7f542ce6ce6389218532aa5e5db012bab985f51"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/ios-arm64/Headers/opencv2/core/opencl/runtime/autogenerated/opencl_core_wrappers.hpp",
+      "bytes": 21759,
+      "sha256": "3176bcb1c25904ff4795c0f70ab0fee92f7d4892cbd5250c9be4ed63612647b5"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/ios-arm64/Headers/opencv2/core/opencl/runtime/autogenerated/opencl_gl.hpp",
+      "bytes": 3079,
+      "sha256": "1b496c1015cb6ee9db7068bd3a6c6da80729d7ee815a15de93dbf9cee1da5d37"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/ios-arm64/Headers/opencv2/core/opencl/runtime/autogenerated/opencl_gl_wrappers.hpp",
+      "bytes": 2802,
+      "sha256": "bc9e212a5cf9019b75e2a47683c593a10390a1f7bddcb3ab796fb2fdb609c052"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/ios-arm64/Headers/opencv2/core/opencl/runtime/opencl_clblas.hpp",
+      "bytes": 2366,
+      "sha256": "3b76c057001979ee78c6208f13c8b684c4f0e4d5a7b4a7d597495b80e65b95ed"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/ios-arm64/Headers/opencv2/core/opencl/runtime/opencl_clfft.hpp",
+      "bytes": 2360,
+      "sha256": "3a68d279e239fa325d3abf0113061727251c04a4d629b2f85ce46426ef582e99"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/ios-arm64/Headers/opencv2/core/opencl/runtime/opencl_core.hpp",
+      "bytes": 3429,
+      "sha256": "b9e8a9b925a815d26bd1ce94741581f3568027d3b93993f0372a0cc84c650115"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/ios-arm64/Headers/opencv2/core/opencl/runtime/opencl_core_wrappers.hpp",
+      "bytes": 2314,
+      "sha256": "ba119681e962a46083f2985fcb88c325a5277bf5b119e6a7b1508807ad072662"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/ios-arm64/Headers/opencv2/core/opencl/runtime/opencl_gl.hpp",
+      "bytes": 2415,
+      "sha256": "8c3699033b34fe4502a0c891217a00322a4c8f21ff023fd820a6a0107707d95c"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/ios-arm64/Headers/opencv2/core/opencl/runtime/opencl_gl_wrappers.hpp",
+      "bytes": 2321,
+      "sha256": "85bb84fc5eaf8f110c3d31c42b691cdef2e9ba6a9a296a788c3e0892a934d7b7"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/ios-arm64/Headers/opencv2/core/opencl/runtime/opencl_svm_20.hpp",
+      "bytes": 2892,
+      "sha256": "2297538b39e076d21c167fb66facc41854293a82f5d34f245083c797cd9b0ffd"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/ios-arm64/Headers/opencv2/core/opencl/runtime/opencl_svm_definitions.hpp",
+      "bytes": 1077,
+      "sha256": "56e3927d9adff9edd71c42fe675a962660527db1374901f08a8619a876bf9c6a"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/ios-arm64/Headers/opencv2/core/opencl/runtime/opencl_svm_hsa_extension.hpp",
+      "bytes": 6443,
+      "sha256": "e72f6ad28d18a825c8caff56eaca1642298aeb4af960b61ee1ef12e987c04719"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/ios-arm64/Headers/opencv2/core/opengl.hpp",
+      "bytes": 39623,
+      "sha256": "9799a8d8234c6246652deffabaf0fa47a5b3cdd0eeaaf3917536bf18bae13268"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/ios-arm64/Headers/opencv2/core/operations.hpp",
+      "bytes": 22956,
+      "sha256": "bfcbcbed1dad581f0c7e887319b9be656cb27df6479366ddea68b48bb26804a1"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/ios-arm64/Headers/opencv2/core/optim.hpp",
+      "bytes": 18374,
+      "sha256": "91f156576d5a93fb6dd310268e08b77dcb1c3faec48e7470ee6c13f793ea3496"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/ios-arm64/Headers/opencv2/core/parallel/backend/parallel_for.openmp.hpp",
+      "bytes": 1897,
+      "sha256": "903d8ba56eae3158e816522c5a816e9e9811e41c62e812a34bbf1dbfde81132e"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/ios-arm64/Headers/opencv2/core/parallel/backend/parallel_for.tbb.hpp",
+      "bytes": 4327,
+      "sha256": "bc227503d2798b6e5ceb93c1a7cfb2c64499f173f84305ab4e9d87251a102b99"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/ios-arm64/Headers/opencv2/core/parallel/parallel_backend.hpp",
+      "bytes": 3321,
+      "sha256": "79c71d6191b0931cb1db9931ca4ecaa156cfec83bc6e4e71b8407722ed3d7194"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/ios-arm64/Headers/opencv2/core/persistence.hpp",
+      "bytes": 47163,
+      "sha256": "9f26154b21c028df8f600bc3b7a21a1aaa12e97231f8b00cac049c1667117717"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/ios-arm64/Headers/opencv2/core/quaternion.hpp",
+      "bytes": 66811,
+      "sha256": "b213d77fffe8ca7aa3a266ce5754f9d3b87cf87b5ab42052716343407be40f1d"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/ios-arm64/Headers/opencv2/core/quaternion.inl.hpp",
+      "bytes": 30980,
+      "sha256": "725ae8fd180d6a40f1c7ee2a58cdb78b87e75946dab7311c5061bad3ca96e48b"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/ios-arm64/Headers/opencv2/core/saturate.hpp",
+      "bytes": 16630,
+      "sha256": "e8a2179019b2eed4df6ea019a505c5d1e4b1f6fb44f2d1b43f775a1d2c6dc4a8"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/ios-arm64/Headers/opencv2/core/simd_intrinsics.hpp",
+      "bytes": 2695,
+      "sha256": "ffd58aa9c0fd31c878b68ad3a293f7f60fe69d8e6416db954a2d3b62e8763c88"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/ios-arm64/Headers/opencv2/core/softfloat.hpp",
+      "bytes": 21181,
+      "sha256": "c300e3f8d6e93752906c90bba1bcddc409e9261abd4b3a6d89dffca12902f6e3"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/ios-arm64/Headers/opencv2/core/traits.hpp",
+      "bytes": 15234,
+      "sha256": "6b720d4bfbbaf4a9203d6f6b494cd5448363e15d6707db80e8c506eb1c80ac6c"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/ios-arm64/Headers/opencv2/core/types.hpp",
+      "bytes": 74775,
+      "sha256": "bf1fe8a89d5c034be385fe3aaa29874394895bb83535e16fe5e78c92d0e2daff"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/ios-arm64/Headers/opencv2/core/utility.hpp",
+      "bytes": 46644,
+      "sha256": "b42cf7c99624d6546e886b257168fb8fe84d0fb1d8ed49a71201b14b14c3dc9c"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/ios-arm64/Headers/opencv2/core/utils/allocator_stats.hpp",
+      "bytes": 821,
+      "sha256": "260d7dff55a04646ae7f78bfe7af249fe2bbe368add0c934cad108703dbb56c1"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/ios-arm64/Headers/opencv2/core/utils/allocator_stats.impl.hpp",
+      "bytes": 3182,
+      "sha256": "62b1f1d878926e7ce8fa323a75a5e8cdb184fd0c6261890963fd82dc9c26c874"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/ios-arm64/Headers/opencv2/core/utils/filesystem.hpp",
+      "bytes": 3193,
+      "sha256": "584606928e15cdfa0846f97a4f1922860b6f193e0bc3e9f15bd58796edb10b86"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/ios-arm64/Headers/opencv2/core/utils/fp_control_utils.hpp",
+      "bytes": 2215,
+      "sha256": "2565900dff6e97772c2cb1434b8d136df85446e4596a708d73ae14f3cae9a8d8"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/ios-arm64/Headers/opencv2/core/utils/instrumentation.hpp",
+      "bytes": 3822,
+      "sha256": "3a934961d36859de790380ad76b998d7657c1e6672bb8cf76e9ed2e7db0f7950"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/ios-arm64/Headers/opencv2/core/utils/logger.defines.hpp",
+      "bytes": 1738,
+      "sha256": "03bc3fd53608846ee3ad1b1feeeb97ac68e9758f4ceb5827ecca87c58204304c"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/ios-arm64/Headers/opencv2/core/utils/logger.hpp",
+      "bytes": 10633,
+      "sha256": "de05bb88ce641de6e1fb8b21b61cc5c4e5f3652937273a9b4697878f10ad5827"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/ios-arm64/Headers/opencv2/core/utils/logtag.hpp",
+      "bytes": 559,
+      "sha256": "1ab5f6f986e02af6aec74d7881ce0676dd82b215c4a5b33087f7e8010a1808b5"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/ios-arm64/Headers/opencv2/core/utils/tls.hpp",
+      "bytes": 6682,
+      "sha256": "3b3261c3900c2d1ab82496b6722979996cb899f3110492d7177651790b6f9aef"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/ios-arm64/Headers/opencv2/core/utils/trace.hpp",
+      "bytes": 9235,
+      "sha256": "00df59805dae2f388e243392c22ca44c980680dc3b7c3b32a24ebf22b1e427a2"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/ios-arm64/Headers/opencv2/core/va_intel.hpp",
+      "bytes": 2849,
+      "sha256": "3da1e78ac9e178d0ff6b2ef03e3cf912582139c1531142a338ba284b3906181b"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/ios-arm64/Headers/opencv2/core/version.hpp",
+      "bytes": 886,
+      "sha256": "bc436bd455e88946523bd83d441320b44ecc9cdd6e65718cd4fc78f4cd6defb7"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/ios-arm64/Headers/opencv2/core/vsx_utils.hpp",
+      "bytes": 50693,
+      "sha256": "c7341c6b7fdcaab866f1dd1da3f6cf4727d7950a144a0e619e2f848060fa9545"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/ios-arm64/Headers/opencv2/core.hpp",
+      "bytes": 166741,
+      "sha256": "97ebb5a0fc48fa2f12589e54bf97f2794d313cb95b2d47938d6afceaebbd8aa2"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/ios-arm64/Headers/opencv2/cvconfig.h",
+      "bytes": 3420,
+      "sha256": "fa7392c081700e3c1c59127419f0d2db231cb70341ceccdf0eeaf01585af3bef"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/ios-arm64/Headers/opencv2/flann/all_indices.h",
+      "bytes": 6155,
+      "sha256": "a79e2b68109d1e35dc27ff42e296a035cdd9356a8fcefa248b1a312c38349d17"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/ios-arm64/Headers/opencv2/flann/allocator.h",
+      "bytes": 6266,
+      "sha256": "df11437b7c656f2b0d653eac5c49233ef5dd6a416086ba3896ac070be3994b46"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/ios-arm64/Headers/opencv2/flann/any.h",
+      "bytes": 9292,
+      "sha256": "3b15f77754d790637d2ee5efd5ead1de2671717b87ce8d9852b1d40529040e4a"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/ios-arm64/Headers/opencv2/flann/autotuned_index.h",
+      "bytes": 21048,
+      "sha256": "f9cbef954daf806cf11300cc31e04d99fc35cd9944e3318ccdf75d6313699c65"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/ios-arm64/Headers/opencv2/flann/composite_index.h",
+      "bytes": 6094,
+      "sha256": "76d8de2871b81179a1d6a40ed300392380bf32cefaecf9c34fa987afc9bd0f2e"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/ios-arm64/Headers/opencv2/flann/config.h",
+      "bytes": 1822,
+      "sha256": "6d2592221725c766a89fa0fc006ecd70a135d5f5c396f69c3ed93243585c10e5"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/ios-arm64/Headers/opencv2/flann/defines.h",
+      "bytes": 4467,
+      "sha256": "93c8358b91f44488286b69ecb7355b3fb3c9a80e693e536f952f7c13acd2a5f1"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/ios-arm64/Headers/opencv2/flann/dist.h",
+      "bytes": 41328,
+      "sha256": "1eb42701b755c58a436c440f567c166ebe80c2cf1f4c98b134ad9aa7f361b93d"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/ios-arm64/Headers/opencv2/flann/dummy.h",
+      "bytes": 197,
+      "sha256": "751a24356b16b9016e02a33639261184c4e0ec98dfbfc91cfacf7113c25c1cc6"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/ios-arm64/Headers/opencv2/flann/dynamic_bitset.h",
+      "bytes": 4539,
+      "sha256": "bde6e9c2c6f3af5f8151c0055c4048963a077ec96e38ecfe39c37f1391314cba"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/ios-arm64/Headers/opencv2/flann/flann.hpp",
+      "bytes": 2367,
+      "sha256": "d6777a4b56eb6e146bfaea5c5b44a463fd3cabb4dea779ee1eee36b6f3dc145d"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/ios-arm64/Headers/opencv2/flann/flann_base.hpp",
+      "bytes": 9338,
+      "sha256": "b724d0593006e10b9a590056d3c57be9350d58b5386e792726a5a306fa348d53"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/ios-arm64/Headers/opencv2/flann/general.h",
+      "bytes": 2262,
+      "sha256": "c7e46e9651f0126a1d7b333705f1621a5ef5a836b13c4d8f8271c04ce05413be"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/ios-arm64/Headers/opencv2/flann/ground_truth.h",
+      "bytes": 3342,
+      "sha256": "242f2c1feb7b70a1711ed37e5521dbb1258ec8fc8c77777d1a9f6b05f0fd6d8d"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/ios-arm64/Headers/opencv2/flann/heap.h",
+      "bytes": 7200,
+      "sha256": "7ffa471b163712c0815c60d31b4dc69bf812f2c0229743b1e3ea53bd86eb22ab"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/ios-arm64/Headers/opencv2/flann/hierarchical_clustering_index.h",
+      "bytes": 26696,
+      "sha256": "b203f98b2fc71f9cf4443c8d948ab07d4bf07d7f5d4c496be20f921a6160fed9"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/ios-arm64/Headers/opencv2/flann/index_testing.h",
+      "bytes": 10806,
+      "sha256": "602a9ce7d71adec9277bcf43c320b5141e9a96979fb09d91555eccefbf139148"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/ios-arm64/Headers/opencv2/flann/kdtree_index.h",
+      "bytes": 21582,
+      "sha256": "bc621945fe2c73e0e5d2b99a7d074799a223b11b218252e5464c38b2b74fa096"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/ios-arm64/Headers/opencv2/flann/kdtree_single_index.h",
+      "bytes": 20652,
+      "sha256": "961cd81ee542a693199f60d56206d5654f2b2c766f0159fb0963a665478a6110"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/ios-arm64/Headers/opencv2/flann/kmeans_index.h",
+      "bytes": 69000,
+      "sha256": "9806b0de75c034c4cee832f9099127cfacd9f1c67dcaad97bc1d5b97ef82b267"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/ios-arm64/Headers/opencv2/flann/linear_index.h",
+      "bytes": 3821,
+      "sha256": "619ac5769c5dca9018cf5fbe435133f44bf8e2b2d3add540be1f612934d04fb3"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/ios-arm64/Headers/opencv2/flann/logger.h",
+      "bytes": 3845,
+      "sha256": "0186a1942b93317eb98ef33cd72b3d1dcdad7a45e73b99288230903fb147f167"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/ios-arm64/Headers/opencv2/flann/lsh_index.h",
+      "bytes": 15721,
+      "sha256": "483270f1b1673ca98e034b9eed651c78187d26d8330efc0cb8882b568dab16d6"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/ios-arm64/Headers/opencv2/flann/lsh_table.h",
+      "bytes": 18677,
+      "sha256": "cb2ffa12158a04fba440c1789201500b1fd54f5594be48494a9ceb496c356cde"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/ios-arm64/Headers/opencv2/flann/matrix.h",
+      "bytes": 3362,
+      "sha256": "b00618505e34831c140c2b91ec4bbe663c13b770c257dec9c7505a78ecb9b01c"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/ios-arm64/Headers/opencv2/flann/miniflann.hpp",
+      "bytes": 6832,
+      "sha256": "03781603df865272cb64fbc9d451e5e923f6662ba6638a975077f0b032905bb0"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/ios-arm64/Headers/opencv2/flann/nn_index.h",
+      "bytes": 6089,
+      "sha256": "2b2dcb8e795aec4644754f649ce1dcd278a420091a7c23e80a391a4041a31122"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/ios-arm64/Headers/opencv2/flann/object_factory.h",
+      "bytes": 2931,
+      "sha256": "e216c92a41824c593c535f0719afc8cb24e978573e73c11024a9bb9129039604"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/ios-arm64/Headers/opencv2/flann/params.h",
+      "bytes": 4375,
+      "sha256": "e625d2956c5262657a3f84a98899f426948b69c9aff168a11c1dc4e9d506fd12"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/ios-arm64/Headers/opencv2/flann/random.h",
+      "bytes": 4178,
+      "sha256": "03d2bcc144c4e2375b8f61bc84cbca67c6eb2c88f0e90f04cdc4e0ac66b54934"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/ios-arm64/Headers/opencv2/flann/result_set.h",
+      "bytes": 15297,
+      "sha256": "089af1f1fc92208170db1f4d70c2f98b1addf938eebb23691513aaeabb33a17b"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/ios-arm64/Headers/opencv2/flann/sampling.h",
+      "bytes": 2881,
+      "sha256": "4c690158f26086cb0cc022166ef4708d99574ed4a6ecac03f69edc61be5b53cc"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/ios-arm64/Headers/opencv2/flann/saving.h",
+      "bytes": 5910,
+      "sha256": "223b76574d89e3dabca55980758dfc9fa2038baf0b190a63ffa3c42a65be2452"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/ios-arm64/Headers/opencv2/flann/simplex_downhill.h",
+      "bytes": 5789,
+      "sha256": "40b4f2cc5421e6823cf6c3bebdda76d285b8023761dd47c0bb4f23ec4f824959"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/ios-arm64/Headers/opencv2/flann/timer.h",
+      "bytes": 2586,
+      "sha256": "c1ca9cc4ebe738c63bcd394b98b636aca4ba82a67139a04999db89c7d18de5b3"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/ios-arm64/Headers/opencv2/flann.hpp",
+      "bytes": 28185,
+      "sha256": "efe55efdfce96ec6bc31f9ad145562a9531b1afd3f61441ed6d577877bb91c88"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/ios-arm64/Headers/opencv2/geometry/2d.hpp",
+      "bytes": 43785,
+      "sha256": "6853c3c0fed228da9a5055b9ec1d5f5f42d32c0d6c282abab28e8718da80c901"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/ios-arm64/Headers/opencv2/geometry/3d.hpp",
+      "bytes": 138127,
+      "sha256": "3582764e934066d251d6653312c709c42c1bac1513f50ca2cb853d8eb694546e"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/ios-arm64/Headers/opencv2/geometry/detail/gcgraph.hpp",
+      "bytes": 11738,
+      "sha256": "e9e67386e93dd84a428af70e31313a0240a4df982f6c184d50180d9d6c2ea2f9"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/ios-arm64/Headers/opencv2/geometry/detail/optimizer.hpp",
+      "bytes": 3514,
+      "sha256": "bc0bdfc19af89f3bcd9a6cfa390f20b500643e2dec419219075729aebb8aedf3"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/ios-arm64/Headers/opencv2/geometry/mst.hpp",
+      "bytes": 2260,
+      "sha256": "2f6868b310b9f73dccee2833dd8764efaeb1e0e7d9c9bd7dd570353bdcb9d493"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/ios-arm64/Headers/opencv2/geometry/segment.hpp",
+      "bytes": 19174,
+      "sha256": "f98f99f34f9d0270c0c4395ee03032ddf65f20b95afe68383f216e3cc3f4a97a"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/ios-arm64/Headers/opencv2/geometry.hpp",
+      "bytes": 773,
+      "sha256": "137184223f38317c16dbc11050e125acadd9878ec8093e4a6d7dd9c12c6a82bd"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/ios-arm64/Headers/opencv2/imgproc/bindings.hpp",
+      "bytes": 1785,
+      "sha256": "c4172c2efc2a19f1eafb0746b5ccbf19482b6b444088fefef7e61e8baabfd2eb"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/ios-arm64/Headers/opencv2/imgproc/hal/hal.hpp",
+      "bytes": 13288,
+      "sha256": "efecd002537f5d66489e05401dadca222785c8bd4c69d7d70e1e131fd69a0097"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/ios-arm64/Headers/opencv2/imgproc/hal/interface.h",
+      "bytes": 1236,
+      "sha256": "27dd95facd92c6ca8e6fe4b981c51dbdb22b9dafba133cf2be0f5a03f5d8152e"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/ios-arm64/Headers/opencv2/imgproc/imgproc.hpp",
+      "bytes": 2370,
+      "sha256": "f519aaf5d2676014d46f0f29719baaa98c14c84bcf2311c10325e210a4103e70"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/ios-arm64/Headers/opencv2/imgproc.hpp",
+      "bytes": 248270,
+      "sha256": "3cd23b6fa2a312fa4120ddab0dda0b520a2ff5ee7a0fc1e1130f5e74ab3f5591"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/ios-arm64/Headers/opencv2/opencv.hpp",
+      "bytes": 3585,
+      "sha256": "e50ff7e3fcbfb994f353058c8f9d40816b73f274b6fe8a418ba72dd9b5762dda"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/ios-arm64/Headers/opencv2/opencv_modules.hpp",
+      "bytes": 452,
+      "sha256": "c97768528818f5bd44ee4568d7f0f58132e5e7cd9d58a4544b254c00426e451e"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/ios-arm64/libFolioOCRRuntime.a",
+      "bytes": 20327584,
+      "sha256": "5de470e65b8a63a6a541b81f07d14cceaf576cb3e93fbee49893f0b4977f5b36"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/ios-arm64-simulator/Headers/MNN/AutoTime.hpp",
+      "bytes": 1303,
+      "sha256": "d5df4db8ac56a5a2634f6632401cef2a2d2aaadfd1b0b13a8c6f04f81335f004"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/ios-arm64-simulator/Headers/MNN/ErrorCode.hpp",
+      "bytes": 877,
+      "sha256": "de7d2290e4e2f024ae51707298c30721a283367eb90a7abac113d27248d56dd0"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/ios-arm64-simulator/Headers/MNN/HalideRuntime.h",
+      "bytes": 11476,
+      "sha256": "f1d35170fa3fc1c7433ca1d18ca5d016ad230f26a0ecfba91b9a7ef9a49f7a37"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/ios-arm64-simulator/Headers/MNN/ImageProcess.hpp",
+      "bytes": 5648,
+      "sha256": "206f4ff03f84895ffc14d3b0cb498a8c91467b9198196bb42fc41fe707fbb4cb"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/ios-arm64-simulator/Headers/MNN/Interpreter.hpp",
+      "bytes": 18644,
+      "sha256": "3a8f13170819eb702eec30200d53febe908337577756601336e3782cdac0d7ad"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/ios-arm64-simulator/Headers/MNN/MNNDefine.h",
+      "bytes": 2827,
+      "sha256": "c20693fb9a7d0e13c1868a9fc436154a5d0bc73e168255a3b95a3eb25ac1b97a"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/ios-arm64-simulator/Headers/MNN/MNNForwardType.h",
+      "bytes": 5447,
+      "sha256": "7a3aa7951b4999d579c0185d9f2b50698595c80d5116ed23e735821493d57153"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/ios-arm64-simulator/Headers/MNN/MNNSharedContext.h",
+      "bytes": 1539,
+      "sha256": "8196661b135eaaa3e89903f40945f453675e2cd8d4e59707d54a95ea3f702de0"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/ios-arm64-simulator/Headers/MNN/Matrix.h",
+      "bytes": 55948,
+      "sha256": "4becb851c912f987b895b08c0b10743f107430c8552a34da9bac3c447c692d1e"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/ios-arm64-simulator/Headers/MNN/Rect.h",
+      "bytes": 18903,
+      "sha256": "cec3ec954565d2e03bb749ac9513b53dae8b2389208b490d9cfa588b2eca1ea4"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/ios-arm64-simulator/Headers/MNN/Tensor.hpp",
+      "bytes": 9381,
+      "sha256": "6f28b4d0338c6760582ed8d5632fa0c3691bdfacc421753b6d86407466a7bf5c"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/ios-arm64-simulator/Headers/MNN/expr/Executor.hpp",
+      "bytes": 6666,
+      "sha256": "64a19252e009604e705ace5e6ce7ed8804727401812389a74039831ca7d6c226"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/ios-arm64-simulator/Headers/MNN/expr/ExecutorScope.hpp",
+      "bytes": 783,
+      "sha256": "a7132e5e98cf1a5db9e5e2f22fbf2d940d484a0e73b6d30b00913c13e113e2ab"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/ios-arm64-simulator/Headers/MNN/expr/Expr.hpp",
+      "bytes": 7717,
+      "sha256": "61731668921de87770fc703c4675995c8f92103677432c78768481fa346f072b"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/ios-arm64-simulator/Headers/MNN/expr/ExprCreator.hpp",
+      "bytes": 290,
+      "sha256": "853120410621ffad5fa47bc50732674d009e40aa3b5205bd4426baa1b0835f17"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/ios-arm64-simulator/Headers/MNN/expr/MathOp.hpp",
+      "bytes": 7585,
+      "sha256": "893bce404a402d02986ee6e8d7212bc7ffc804d052c6adf0b1cd1e2032491879"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/ios-arm64-simulator/Headers/MNN/expr/Module.hpp",
+      "bytes": 5114,
+      "sha256": "259f3a72d89333107acfaef97e4fc92f421afebecb7e0e868d22fc15f595c32d"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/ios-arm64-simulator/Headers/MNN/expr/NeuralNetWorkOp.hpp",
+      "bytes": 11648,
+      "sha256": "8319e2a61ce0ce0dcca93298a34f89fde69438aa8804a2d21eed05fa02e55687"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/ios-arm64-simulator/Headers/MNN/expr/Optimizer.hpp",
+      "bytes": 1615,
+      "sha256": "88a674fe723ca80c3d5e38979178d47eb156310772ade0fcc291dd2e38a4f03b"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/ios-arm64-simulator/Headers/MNN/expr/Scope.hpp",
+      "bytes": 2692,
+      "sha256": "32556d33c702215c3185e373507b71a8087d29363326cb140cf273bedecdaa7c"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/ios-arm64-simulator/Headers/MNN/plugin/PluginContext.hpp",
+      "bytes": 4146,
+      "sha256": "2b5185ec107e4b0166d521f79510e7939108fddbe5e0280357ba378c94e45b29"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/ios-arm64-simulator/Headers/MNN/plugin/PluginKernel.hpp",
+      "bytes": 2235,
+      "sha256": "5100976ad3228dad2314b833d9f6b58761f24947d3912de544101ef9fd1a2135"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/ios-arm64-simulator/Headers/MNN/plugin/PluginShapeInference.hpp",
+      "bytes": 1555,
+      "sha256": "c6a5268384916da6be3015c33db20e1dbd5a2fa1ce4400a44e099879953f13c2"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/ios-arm64-simulator/Headers/module.modulemap",
+      "bytes": 98,
+      "sha256": "9fe6edbd8258599627fac59bac105ed6a99cd3e20113a3a01022d0fbefb7e5ae"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/ios-arm64-simulator/Headers/opencv2/core/affine.hpp",
+      "bytes": 21522,
+      "sha256": "a7c496bf930432d2a86572258f893ee1e2085ff265586aac8c3b34d99e066e80"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/ios-arm64-simulator/Headers/opencv2/core/async.hpp",
+      "bytes": 2773,
+      "sha256": "4ebd7dec356441c35e53447f548cb4c1074d93109a92716ab570d40469992313"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/ios-arm64-simulator/Headers/opencv2/core/base.hpp",
+      "bytes": 19515,
+      "sha256": "934804339a2c35451465e606879ec0448eaf39dbfffde23f9e645cf2be0b221b"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/ios-arm64-simulator/Headers/opencv2/core/bindings_utils.hpp",
+      "bytes": 7881,
+      "sha256": "7293f0b4b8278441df105eb6b232318ae01dff03b0ab1a0d08ddb9d2ec6c2bbc"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/ios-arm64-simulator/Headers/opencv2/core/bufferpool.hpp",
+      "bytes": 852,
+      "sha256": "65dd904d4f15850ec23ad7531a8f431fd023c98c429adc59e00ae346c8976667"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/ios-arm64-simulator/Headers/opencv2/core/check.hpp",
+      "bytes": 7791,
+      "sha256": "dd9eb5c2d14202e432a2455a5851721cbe70eeb176411bd07fd20ee034f4eaf3"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/ios-arm64-simulator/Headers/opencv2/core/core.hpp",
+      "bytes": 2366,
+      "sha256": "21a4ea4d80847984ef8eafe4746ecc18d5bcafd10564ce4c24e2416043d85798"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/ios-arm64-simulator/Headers/opencv2/core/cuda/block.hpp",
+      "bytes": 8327,
+      "sha256": "706494ee8db1c697ffa51541ada3ea6eace83f2c776c9fd24f755bb412bc2c6d"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/ios-arm64-simulator/Headers/opencv2/core/cuda/border_interpolate.hpp",
+      "bytes": 24756,
+      "sha256": "ec035bb5aba46f139fe841ce5b09f0f098d330378a29b39db9f2d38f19be19c2"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/ios-arm64-simulator/Headers/opencv2/core/cuda/color.hpp",
+      "bytes": 15518,
+      "sha256": "0092ae7b45369b4eb86bc3b9c2cd64331c93d3ad9c338285e7f842adc3dd3331"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/ios-arm64-simulator/Headers/opencv2/core/cuda/common.hpp",
+      "bytes": 3586,
+      "sha256": "84f888496828b11f2793692a442fcfba2a7982e86f5edf70ab2811815c5fcd9b"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/ios-arm64-simulator/Headers/opencv2/core/cuda/cuda_compat.hpp",
+      "bytes": 1154,
+      "sha256": "758a75bd0e9b2968a50f52132d83acb75c6e49eb6f04be798c627f2b756ed3b3"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/ios-arm64-simulator/Headers/opencv2/core/cuda/datamov_utils.hpp",
+      "bytes": 4720,
+      "sha256": "7f9cc05e1ba9db626bb6cdf2833b3f56c0423efa9ae8bbfac7a31ae7d4550bc4"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/ios-arm64-simulator/Headers/opencv2/core/cuda/detail/color_detail.hpp",
+      "bytes": 223992,
+      "sha256": "79d28f503115106ed34f914e73a184e7691292afa0f2bf1abce5a50e6fa9ff41"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/ios-arm64-simulator/Headers/opencv2/core/cuda/detail/reduce.hpp",
+      "bytes": 16811,
+      "sha256": "ce9c9f1286821b1ad2f31e0e8afe3c683503b8eafed0f329880d8aa573cffbfd"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/ios-arm64-simulator/Headers/opencv2/core/cuda/detail/reduce_key_val.hpp",
+      "bytes": 26708,
+      "sha256": "b781ffca5b62f64332cf62988aa18728d52abb24ffb2cb4a82fcda521d7da88a"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/ios-arm64-simulator/Headers/opencv2/core/cuda/detail/transform_detail.hpp",
+      "bytes": 17598,
+      "sha256": "72650821b8fd19a4a3b2c18a9bad2878064f41bb82206a1297c2bdbd0193aa82"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/ios-arm64-simulator/Headers/opencv2/core/cuda/detail/type_traits_detail.hpp",
+      "bytes": 8599,
+      "sha256": "cf9aa11a5c0e8a599e93ffd40d3ae45d62d1da19a4b38a00d64c14d8caae8f2a"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/ios-arm64-simulator/Headers/opencv2/core/cuda/detail/vec_distance_detail.hpp",
+      "bytes": 5219,
+      "sha256": "c6db61c660a173e05a32ba205a113b562316fdeefaf70dcf9c12bc1a22d31a9b"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/ios-arm64-simulator/Headers/opencv2/core/cuda/dynamic_smem.hpp",
+      "bytes": 3247,
+      "sha256": "6c98892ee9425c177d54d8b1f434396b87124250a575cd2bbcd410b53888c9aa"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/ios-arm64-simulator/Headers/opencv2/core/cuda/emulation.hpp",
+      "bytes": 10061,
+      "sha256": "675546d761bb50159c27b8c1afc0b7f97981bbb6a3fe80befff04e6d2ed02f82"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/ios-arm64-simulator/Headers/opencv2/core/cuda/filters.hpp",
+      "bytes": 10110,
+      "sha256": "7be49a92d1376c9be94721c15fd1a3b6005a4db6cf1bc5d6ea2476a9ee2a3bb0"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/ios-arm64-simulator/Headers/opencv2/core/cuda/funcattrib.hpp",
+      "bytes": 3238,
+      "sha256": "05038a7802c6f01d755f8bbfd78efe5d09790c3fb1722a8f24a68d4048ff38a3"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/ios-arm64-simulator/Headers/opencv2/core/cuda/functional.hpp",
+      "bytes": 32256,
+      "sha256": "8932acace59199f392c2d8404d163261a89c5e2f6a72d573b4ef24078d4205bd"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/ios-arm64-simulator/Headers/opencv2/core/cuda/limits.hpp",
+      "bytes": 4830,
+      "sha256": "ccd8bb12cc19901476bb61f5b25d62974661481f9e1126ed3af3439a85c100fa"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/ios-arm64-simulator/Headers/opencv2/core/cuda/reduce.hpp",
+      "bytes": 13435,
+      "sha256": "1a7928067702e4f2889270cca922e6c73c9e6d2cdf88cc4b4f8dab8dee7cec7c"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/ios-arm64-simulator/Headers/opencv2/core/cuda/saturate_cast.hpp",
+      "bytes": 10174,
+      "sha256": "63d7ce621e96bad38aa846b9bb001da72048f1dbcd49311606c35a238ae5b926"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/ios-arm64-simulator/Headers/opencv2/core/cuda/scan.hpp",
+      "bytes": 8996,
+      "sha256": "2c3f207fdaca653a09e9167fa3c0dec7e46469c029be17942c5fff0fe564f437"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/ios-arm64-simulator/Headers/opencv2/core/cuda/simd_functions.hpp",
+      "bytes": 31088,
+      "sha256": "5501456d3853386bfe71e11a2ab86b3e1c3122ea644d64bd1a3355bbfef48bba"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/ios-arm64-simulator/Headers/opencv2/core/cuda/transform.hpp",
+      "bytes": 3348,
+      "sha256": "a78adc46d968794a7aae8af53079d2cdc5cd500ff684d006457267bbbc5da8c6"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/ios-arm64-simulator/Headers/opencv2/core/cuda/type_traits.hpp",
+      "bytes": 4526,
+      "sha256": "4d88a91029fa59f1c37a0efb021efe332450c71e9c0194840fb01157fd193f77"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/ios-arm64-simulator/Headers/opencv2/core/cuda/utility.hpp",
+      "bytes": 7989,
+      "sha256": "8c6ab8996d00802d47194035304744ea6e81c7eddb4c7a20fa4143cb647051da"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/ios-arm64-simulator/Headers/opencv2/core/cuda/vec_distance.hpp",
+      "bytes": 7863,
+      "sha256": "f48fdf00b959c67edc38cdd107464c2901adc03dbb6c5e964267813332238195"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/ios-arm64-simulator/Headers/opencv2/core/cuda/vec_math.hpp",
+      "bytes": 50278,
+      "sha256": "272db4c607e7447d32b0e982c3e59e92bbbe61843a9fcd6dfada7e2d59f28448"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/ios-arm64-simulator/Headers/opencv2/core/cuda/vec_traits.hpp",
+      "bytes": 13443,
+      "sha256": "a610615d408722e809729b7a6f29f394263cc727bb45362a1a23153921a76026"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/ios-arm64-simulator/Headers/opencv2/core/cuda/warp.hpp",
+      "bytes": 5165,
+      "sha256": "f96ba84d3b06426b3676a1ad09e621107adaf40fc3fd388e7dcbd323cd1db55e"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/ios-arm64-simulator/Headers/opencv2/core/cuda/warp_reduce.hpp",
+      "bytes": 3086,
+      "sha256": "9ba443e97474d2a97cb8b99eb6c22f76659ba2cb8d352dffbb1c9deb9b944373"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/ios-arm64-simulator/Headers/opencv2/core/cuda/warp_shuffle.hpp",
+      "bytes": 5569,
+      "sha256": "8efd947fc7abae68bc81841a1243d49022a5328807143d3b818d82043eeeb82c"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/ios-arm64-simulator/Headers/opencv2/core/cuda.hpp",
+      "bytes": 52718,
+      "sha256": "14d6a1ee92edfdf20e500090031d4d61ebb8189911eab1453cc2fdd57f541901"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/ios-arm64-simulator/Headers/opencv2/core/cuda.inl.hpp",
+      "bytes": 16313,
+      "sha256": "8acef24447b6eb8d520310117f6db9af7737eb2fd6ae0f695cf4f7460f9517e0"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/ios-arm64-simulator/Headers/opencv2/core/cuda_stream_accessor.hpp",
+      "bytes": 3249,
+      "sha256": "e23118e9761e8eda3b9223aaf5ef040f58751a67d641953f48f29be9e354b31e"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/ios-arm64-simulator/Headers/opencv2/core/cuda_types.hpp",
+      "bytes": 6028,
+      "sha256": "008eb68741765fbdfda740f56dbb5917cd244cfcb8e4fbb1c36d98ff2d6d2a26"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/ios-arm64-simulator/Headers/opencv2/core/cv_cpu_dispatch.h",
+      "bytes": 9350,
+      "sha256": "0598f236d2667a9797cb686efc2f307c7c48e619407074554be99295ca08db5b"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/ios-arm64-simulator/Headers/opencv2/core/cv_cpu_helper.h",
+      "bytes": 36781,
+      "sha256": "8422eaedc63ae4790cdf68fd333b52136ec06018cc113806f66b5a9f23e890ab"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/ios-arm64-simulator/Headers/opencv2/core/cvdef.h",
+      "bytes": 38612,
+      "sha256": "9ff4548335a0e5ef764e39adb7487f44a413d5018995f10c286c3baa532efa73"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/ios-arm64-simulator/Headers/opencv2/core/cvstd.hpp",
+      "bytes": 6023,
+      "sha256": "f556166a0c9061f301b18c92d941d868e42bf201ca856f1fcd8eb02b87918179"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/ios-arm64-simulator/Headers/opencv2/core/cvstd.inl.hpp",
+      "bytes": 5944,
+      "sha256": "ff58b5d85dcdf242a451e52be3f07bb86f03eb9e563adb04021d7ed990478a6a"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/ios-arm64-simulator/Headers/opencv2/core/cvstd_wrapper.hpp",
+      "bytes": 5548,
+      "sha256": "715776c8097b0e42b47dbd21293349b57f0c9db19ca3ef517c923ff14c2b844e"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/ios-arm64-simulator/Headers/opencv2/core/detail/async_promise.hpp",
+      "bytes": 1678,
+      "sha256": "84920f5944b2561b0f6da3784a5fd281aba39e8544651a7ac8a889e3509982f4"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/ios-arm64-simulator/Headers/opencv2/core/detail/dispatch_helper.impl.hpp",
+      "bytes": 2206,
+      "sha256": "ed976ec32f5b5feadccd3e5c6efaa0a9e3ba6407de23d7dd32d14c492d0dbe2a"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/ios-arm64-simulator/Headers/opencv2/core/detail/exception_ptr.hpp",
+      "bytes": 745,
+      "sha256": "30ae6e20abd03cf3621bfb392e7778aff8a90635bd4679e9f2e706c8c99b0986"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/ios-arm64-simulator/Headers/opencv2/core/directx.hpp",
+      "bytes": 7248,
+      "sha256": "ef2b12df417633e49c8a7341e9f82d70eff7ff84fd944fa098947254ee491ea8"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/ios-arm64-simulator/Headers/opencv2/core/dualquaternion.hpp",
+      "bytes": 37557,
+      "sha256": "ed725cacbb20ca9b17c72256504ec74d270bcf44559952508392d7b69764f1ad"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/ios-arm64-simulator/Headers/opencv2/core/dualquaternion.inl.hpp",
+      "bytes": 14984,
+      "sha256": "1b6b478123cd15b7f24f2f3399d5c9199f7af979d9b57f0b0265a02cd4279484"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/ios-arm64-simulator/Headers/opencv2/core/eigen.hpp",
+      "bytes": 15961,
+      "sha256": "12fac6a40ef7d3762e8f16ffd5380266b1c398ee207762ece6ffb2173d8d8b43"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/ios-arm64-simulator/Headers/opencv2/core/exception.hpp",
+      "bytes": 11098,
+      "sha256": "f3bf12e40d006e40dc374f31bd337e587037d4ee89526f0450ee53cfbfd6816e"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/ios-arm64-simulator/Headers/opencv2/core/fast_math.hpp",
+      "bytes": 28041,
+      "sha256": "0ccad889b806afcfd7cac26b66807f2a38b021b5318c77aa682d62e554f27220"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/ios-arm64-simulator/Headers/opencv2/core/fwddecl.hpp",
+      "bytes": 1795,
+      "sha256": "baaa1813db79d0fef5b3ebb0b2ee184dd4787591b4d13f9b364c59b8676160a9"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/ios-arm64-simulator/Headers/opencv2/core/hal/hal.hpp",
+      "bytes": 28471,
+      "sha256": "02698c7584bb7dbb0083c117c373f76482ea96483c4385c3013e432ef3ab67ce"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/ios-arm64-simulator/Headers/opencv2/core/hal/interface.h",
+      "bytes": 6668,
+      "sha256": "16b120a738a23cb7622cf2cc6e5ea00a64e59741406f96cc917a07690eb5ecbb"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/ios-arm64-simulator/Headers/opencv2/core/hal/intrin.hpp",
+      "bytes": 44824,
+      "sha256": "7e319ba1880ef071cc521de247f36568ce50bb37ef07e72f0bf6c430d98f8eef"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/ios-arm64-simulator/Headers/opencv2/core/hal/intrin_avx.hpp",
+      "bytes": 140078,
+      "sha256": "8f9a96f628e2439f2fdcb21e8b3f854478450424e750cdd86acb380237b395d0"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/ios-arm64-simulator/Headers/opencv2/core/hal/intrin_avx512.hpp",
+      "bytes": 169480,
+      "sha256": "c45006aeebc8f70ec26c443263def049e45ea2b36adb3f9d135f5ff6f3cd9959"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/ios-arm64-simulator/Headers/opencv2/core/hal/intrin_cpp.hpp",
+      "bytes": 106438,
+      "sha256": "cfea82da39517756626412110d146162021a571e4c1179ae8555c7112b8cede4"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/ios-arm64-simulator/Headers/opencv2/core/hal/intrin_forward.hpp",
+      "bytes": 8581,
+      "sha256": "a04dd70aa104befccd6c7690f7bfc1ce21ccba4fb56f2281b6d9617228df8ac9"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/ios-arm64-simulator/Headers/opencv2/core/hal/intrin_lasx.hpp",
+      "bytes": 126989,
+      "sha256": "8d6f7e62e8f471bc8df240752acba38507e6aca7ab462c107597c3077da43a1b"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/ios-arm64-simulator/Headers/opencv2/core/hal/intrin_legacy_ops.h",
+      "bytes": 2474,
+      "sha256": "9162fd638f6523412d095dc69bc67b5d5eb0b945c185003e67b0938a79c90686"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/ios-arm64-simulator/Headers/opencv2/core/hal/intrin_lsx.hpp",
+      "bytes": 108057,
+      "sha256": "c8ffde714f536964f20e05569100e03dec27eec03d965119f37bb11d996cc72f"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/ios-arm64-simulator/Headers/opencv2/core/hal/intrin_math.hpp",
+      "bytes": 32050,
+      "sha256": "d78e12be9fa555ed13967eb8453c46a6c6a18e5991da51e117e471d203c27d92"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/ios-arm64-simulator/Headers/opencv2/core/hal/intrin_msa.hpp",
+      "bytes": 75006,
+      "sha256": "73d513f9cc8e186c87e99f905c42e76a5fbc663eb18b198e266d9ae0694a7713"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/ios-arm64-simulator/Headers/opencv2/core/hal/intrin_neon.hpp",
+      "bytes": 118415,
+      "sha256": "db25f1996cf75e9a34ea9b056da4cb5d638198bf4bcd46c931f33f83c56d6ad8"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/ios-arm64-simulator/Headers/opencv2/core/hal/intrin_rvv071.hpp",
+      "bytes": 130796,
+      "sha256": "5a0a46b8712a6bdc5081174eb8fa8619714461ca0c2eea91b58a99f3e87b3dc2"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/ios-arm64-simulator/Headers/opencv2/core/hal/intrin_rvv_scalable.hpp",
+      "bytes": 125421,
+      "sha256": "b0105c6508b29e862a1f8ef185ebc64dd84a177f73f4a26433179489037415a1"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/ios-arm64-simulator/Headers/opencv2/core/hal/intrin_sse.hpp",
+      "bytes": 138355,
+      "sha256": "f832bc4757a413982ac2a260dae145bfc21a3c26e9dab7edb30bd2495b8f6fa1"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/ios-arm64-simulator/Headers/opencv2/core/hal/intrin_sse_em.hpp",
+      "bytes": 5424,
+      "sha256": "9a8369d287ff500756fae5577f528c360f011e04e5a4a44f5af1d697b1d1442a"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/ios-arm64-simulator/Headers/opencv2/core/hal/intrin_vsx.hpp",
+      "bytes": 69619,
+      "sha256": "cf95a83d719e65fb9fb303ba7792cdf4d1e5cc20731be72e2e5051af69d20f1d"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/ios-arm64-simulator/Headers/opencv2/core/hal/intrin_wasm.hpp",
+      "bytes": 113325,
+      "sha256": "0f9477f9d1839861978b82afee679ce9a5016fc9a1c14d0bca16b69a73882ce8"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/ios-arm64-simulator/Headers/opencv2/core/hal/msa_macros.h",
+      "bytes": 82598,
+      "sha256": "b4ae3c5766b5f096e1ffe20c7b89aff4590ed10a6aea0e277cee83d76c62dff2"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/ios-arm64-simulator/Headers/opencv2/core/hal/simd_utils.impl.hpp",
+      "bytes": 9530,
+      "sha256": "a7416b4d5fc41cd2df66f4fdb36a0a85374d79de3dc5d8fb38ce40be049ff772"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/ios-arm64-simulator/Headers/opencv2/core/mat.hpp",
+      "bytes": 188123,
+      "sha256": "924ab2485b3acd6ca379d263455fe6884346bd37deed657b7d776ffbe2f8085c"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/ios-arm64-simulator/Headers/opencv2/core/mat.inl.hpp",
+      "bytes": 96570,
+      "sha256": "8b5ba322910a368be902de7728b48cf24e7942c615c9db9ef5806148c23b00f7"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/ios-arm64-simulator/Headers/opencv2/core/matx.hpp",
+      "bytes": 20579,
+      "sha256": "4c7a39944dfa6a476e42ccadd3679e573e13ada3c1eba74ccbe599aa3806b113"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/ios-arm64-simulator/Headers/opencv2/core/matx.inl.hpp",
+      "bytes": 30686,
+      "sha256": "3eb2f73a5bb20496f2a0dfa5af75831937e2556b7317999fddaabbeb232dc672"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/ios-arm64-simulator/Headers/opencv2/core/neon_utils.hpp",
+      "bytes": 4397,
+      "sha256": "ac4f537960e50684671ca6a4b95c1eb6db5ba05e8d9f42f66b930ac8702ae7f9"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/ios-arm64-simulator/Headers/opencv2/core/ocl.hpp",
+      "bytes": 32874,
+      "sha256": "59e46aee2e6cea16be8003199dc325956c22c34b1638ec879310af108ff656a0"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/ios-arm64-simulator/Headers/opencv2/core/ocl_genbase.hpp",
+      "bytes": 2508,
+      "sha256": "9744e968d9bdfea84cdee4aeae0c141e300cc90ce44329accdd535952c3c48dd"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/ios-arm64-simulator/Headers/opencv2/core/opencl/ocl_defs.hpp",
+      "bytes": 4398,
+      "sha256": "ccf21507574b76c1232a76335366d2b761e14d19f330186b4b21f1206358e955"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/ios-arm64-simulator/Headers/opencv2/core/opencl/opencl_info.hpp",
+      "bytes": 8431,
+      "sha256": "9ab1bf080b8e1438df491a3934f1fbfce154a7ad216e91a7e3f94803694402eb"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/ios-arm64-simulator/Headers/opencv2/core/opencl/opencl_svm.hpp",
+      "bytes": 2792,
+      "sha256": "73c8f9da9214399ecb88b7e478943ff311464db791abf5625b3b31be479c9da4"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/ios-arm64-simulator/Headers/opencv2/core/opencl/runtime/autogenerated/opencl_clblas.hpp",
+      "bytes": 64353,
+      "sha256": "02380689f8e64c9343cf995bd05a24634215cb8c5ba0d1dc8ec5f447ee0ef8e2"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/ios-arm64-simulator/Headers/opencv2/core/opencl/runtime/autogenerated/opencl_clfft.hpp",
+      "bytes": 8776,
+      "sha256": "179a73296a8eaa588efbf2ab0b1a0d181a6ea506aecc50751611c1a97b285c3d"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/ios-arm64-simulator/Headers/opencv2/core/opencl/runtime/autogenerated/opencl_core.hpp",
+      "bytes": 22931,
+      "sha256": "fb5cbda14014100c23cbd29cd7f542ce6ce6389218532aa5e5db012bab985f51"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/ios-arm64-simulator/Headers/opencv2/core/opencl/runtime/autogenerated/opencl_core_wrappers.hpp",
+      "bytes": 21759,
+      "sha256": "3176bcb1c25904ff4795c0f70ab0fee92f7d4892cbd5250c9be4ed63612647b5"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/ios-arm64-simulator/Headers/opencv2/core/opencl/runtime/autogenerated/opencl_gl.hpp",
+      "bytes": 3079,
+      "sha256": "1b496c1015cb6ee9db7068bd3a6c6da80729d7ee815a15de93dbf9cee1da5d37"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/ios-arm64-simulator/Headers/opencv2/core/opencl/runtime/autogenerated/opencl_gl_wrappers.hpp",
+      "bytes": 2802,
+      "sha256": "bc9e212a5cf9019b75e2a47683c593a10390a1f7bddcb3ab796fb2fdb609c052"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/ios-arm64-simulator/Headers/opencv2/core/opencl/runtime/opencl_clblas.hpp",
+      "bytes": 2366,
+      "sha256": "3b76c057001979ee78c6208f13c8b684c4f0e4d5a7b4a7d597495b80e65b95ed"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/ios-arm64-simulator/Headers/opencv2/core/opencl/runtime/opencl_clfft.hpp",
+      "bytes": 2360,
+      "sha256": "3a68d279e239fa325d3abf0113061727251c04a4d629b2f85ce46426ef582e99"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/ios-arm64-simulator/Headers/opencv2/core/opencl/runtime/opencl_core.hpp",
+      "bytes": 3429,
+      "sha256": "b9e8a9b925a815d26bd1ce94741581f3568027d3b93993f0372a0cc84c650115"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/ios-arm64-simulator/Headers/opencv2/core/opencl/runtime/opencl_core_wrappers.hpp",
+      "bytes": 2314,
+      "sha256": "ba119681e962a46083f2985fcb88c325a5277bf5b119e6a7b1508807ad072662"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/ios-arm64-simulator/Headers/opencv2/core/opencl/runtime/opencl_gl.hpp",
+      "bytes": 2415,
+      "sha256": "8c3699033b34fe4502a0c891217a00322a4c8f21ff023fd820a6a0107707d95c"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/ios-arm64-simulator/Headers/opencv2/core/opencl/runtime/opencl_gl_wrappers.hpp",
+      "bytes": 2321,
+      "sha256": "85bb84fc5eaf8f110c3d31c42b691cdef2e9ba6a9a296a788c3e0892a934d7b7"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/ios-arm64-simulator/Headers/opencv2/core/opencl/runtime/opencl_svm_20.hpp",
+      "bytes": 2892,
+      "sha256": "2297538b39e076d21c167fb66facc41854293a82f5d34f245083c797cd9b0ffd"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/ios-arm64-simulator/Headers/opencv2/core/opencl/runtime/opencl_svm_definitions.hpp",
+      "bytes": 1077,
+      "sha256": "56e3927d9adff9edd71c42fe675a962660527db1374901f08a8619a876bf9c6a"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/ios-arm64-simulator/Headers/opencv2/core/opencl/runtime/opencl_svm_hsa_extension.hpp",
+      "bytes": 6443,
+      "sha256": "e72f6ad28d18a825c8caff56eaca1642298aeb4af960b61ee1ef12e987c04719"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/ios-arm64-simulator/Headers/opencv2/core/opengl.hpp",
+      "bytes": 39623,
+      "sha256": "9799a8d8234c6246652deffabaf0fa47a5b3cdd0eeaaf3917536bf18bae13268"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/ios-arm64-simulator/Headers/opencv2/core/operations.hpp",
+      "bytes": 22956,
+      "sha256": "bfcbcbed1dad581f0c7e887319b9be656cb27df6479366ddea68b48bb26804a1"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/ios-arm64-simulator/Headers/opencv2/core/optim.hpp",
+      "bytes": 18374,
+      "sha256": "91f156576d5a93fb6dd310268e08b77dcb1c3faec48e7470ee6c13f793ea3496"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/ios-arm64-simulator/Headers/opencv2/core/parallel/backend/parallel_for.openmp.hpp",
+      "bytes": 1897,
+      "sha256": "903d8ba56eae3158e816522c5a816e9e9811e41c62e812a34bbf1dbfde81132e"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/ios-arm64-simulator/Headers/opencv2/core/parallel/backend/parallel_for.tbb.hpp",
+      "bytes": 4327,
+      "sha256": "bc227503d2798b6e5ceb93c1a7cfb2c64499f173f84305ab4e9d87251a102b99"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/ios-arm64-simulator/Headers/opencv2/core/parallel/parallel_backend.hpp",
+      "bytes": 3321,
+      "sha256": "79c71d6191b0931cb1db9931ca4ecaa156cfec83bc6e4e71b8407722ed3d7194"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/ios-arm64-simulator/Headers/opencv2/core/persistence.hpp",
+      "bytes": 47163,
+      "sha256": "9f26154b21c028df8f600bc3b7a21a1aaa12e97231f8b00cac049c1667117717"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/ios-arm64-simulator/Headers/opencv2/core/quaternion.hpp",
+      "bytes": 66811,
+      "sha256": "b213d77fffe8ca7aa3a266ce5754f9d3b87cf87b5ab42052716343407be40f1d"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/ios-arm64-simulator/Headers/opencv2/core/quaternion.inl.hpp",
+      "bytes": 30980,
+      "sha256": "725ae8fd180d6a40f1c7ee2a58cdb78b87e75946dab7311c5061bad3ca96e48b"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/ios-arm64-simulator/Headers/opencv2/core/saturate.hpp",
+      "bytes": 16630,
+      "sha256": "e8a2179019b2eed4df6ea019a505c5d1e4b1f6fb44f2d1b43f775a1d2c6dc4a8"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/ios-arm64-simulator/Headers/opencv2/core/simd_intrinsics.hpp",
+      "bytes": 2695,
+      "sha256": "ffd58aa9c0fd31c878b68ad3a293f7f60fe69d8e6416db954a2d3b62e8763c88"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/ios-arm64-simulator/Headers/opencv2/core/softfloat.hpp",
+      "bytes": 21181,
+      "sha256": "c300e3f8d6e93752906c90bba1bcddc409e9261abd4b3a6d89dffca12902f6e3"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/ios-arm64-simulator/Headers/opencv2/core/traits.hpp",
+      "bytes": 15234,
+      "sha256": "6b720d4bfbbaf4a9203d6f6b494cd5448363e15d6707db80e8c506eb1c80ac6c"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/ios-arm64-simulator/Headers/opencv2/core/types.hpp",
+      "bytes": 74775,
+      "sha256": "bf1fe8a89d5c034be385fe3aaa29874394895bb83535e16fe5e78c92d0e2daff"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/ios-arm64-simulator/Headers/opencv2/core/utility.hpp",
+      "bytes": 46644,
+      "sha256": "b42cf7c99624d6546e886b257168fb8fe84d0fb1d8ed49a71201b14b14c3dc9c"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/ios-arm64-simulator/Headers/opencv2/core/utils/allocator_stats.hpp",
+      "bytes": 821,
+      "sha256": "260d7dff55a04646ae7f78bfe7af249fe2bbe368add0c934cad108703dbb56c1"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/ios-arm64-simulator/Headers/opencv2/core/utils/allocator_stats.impl.hpp",
+      "bytes": 3182,
+      "sha256": "62b1f1d878926e7ce8fa323a75a5e8cdb184fd0c6261890963fd82dc9c26c874"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/ios-arm64-simulator/Headers/opencv2/core/utils/filesystem.hpp",
+      "bytes": 3193,
+      "sha256": "584606928e15cdfa0846f97a4f1922860b6f193e0bc3e9f15bd58796edb10b86"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/ios-arm64-simulator/Headers/opencv2/core/utils/fp_control_utils.hpp",
+      "bytes": 2215,
+      "sha256": "2565900dff6e97772c2cb1434b8d136df85446e4596a708d73ae14f3cae9a8d8"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/ios-arm64-simulator/Headers/opencv2/core/utils/instrumentation.hpp",
+      "bytes": 3822,
+      "sha256": "3a934961d36859de790380ad76b998d7657c1e6672bb8cf76e9ed2e7db0f7950"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/ios-arm64-simulator/Headers/opencv2/core/utils/logger.defines.hpp",
+      "bytes": 1738,
+      "sha256": "03bc3fd53608846ee3ad1b1feeeb97ac68e9758f4ceb5827ecca87c58204304c"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/ios-arm64-simulator/Headers/opencv2/core/utils/logger.hpp",
+      "bytes": 10633,
+      "sha256": "de05bb88ce641de6e1fb8b21b61cc5c4e5f3652937273a9b4697878f10ad5827"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/ios-arm64-simulator/Headers/opencv2/core/utils/logtag.hpp",
+      "bytes": 559,
+      "sha256": "1ab5f6f986e02af6aec74d7881ce0676dd82b215c4a5b33087f7e8010a1808b5"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/ios-arm64-simulator/Headers/opencv2/core/utils/tls.hpp",
+      "bytes": 6682,
+      "sha256": "3b3261c3900c2d1ab82496b6722979996cb899f3110492d7177651790b6f9aef"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/ios-arm64-simulator/Headers/opencv2/core/utils/trace.hpp",
+      "bytes": 9235,
+      "sha256": "00df59805dae2f388e243392c22ca44c980680dc3b7c3b32a24ebf22b1e427a2"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/ios-arm64-simulator/Headers/opencv2/core/va_intel.hpp",
+      "bytes": 2849,
+      "sha256": "3da1e78ac9e178d0ff6b2ef03e3cf912582139c1531142a338ba284b3906181b"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/ios-arm64-simulator/Headers/opencv2/core/version.hpp",
+      "bytes": 886,
+      "sha256": "bc436bd455e88946523bd83d441320b44ecc9cdd6e65718cd4fc78f4cd6defb7"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/ios-arm64-simulator/Headers/opencv2/core/vsx_utils.hpp",
+      "bytes": 50693,
+      "sha256": "c7341c6b7fdcaab866f1dd1da3f6cf4727d7950a144a0e619e2f848060fa9545"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/ios-arm64-simulator/Headers/opencv2/core.hpp",
+      "bytes": 166741,
+      "sha256": "97ebb5a0fc48fa2f12589e54bf97f2794d313cb95b2d47938d6afceaebbd8aa2"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/ios-arm64-simulator/Headers/opencv2/cvconfig.h",
+      "bytes": 3420,
+      "sha256": "fa7392c081700e3c1c59127419f0d2db231cb70341ceccdf0eeaf01585af3bef"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/ios-arm64-simulator/Headers/opencv2/flann/all_indices.h",
+      "bytes": 6155,
+      "sha256": "a79e2b68109d1e35dc27ff42e296a035cdd9356a8fcefa248b1a312c38349d17"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/ios-arm64-simulator/Headers/opencv2/flann/allocator.h",
+      "bytes": 6266,
+      "sha256": "df11437b7c656f2b0d653eac5c49233ef5dd6a416086ba3896ac070be3994b46"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/ios-arm64-simulator/Headers/opencv2/flann/any.h",
+      "bytes": 9292,
+      "sha256": "3b15f77754d790637d2ee5efd5ead1de2671717b87ce8d9852b1d40529040e4a"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/ios-arm64-simulator/Headers/opencv2/flann/autotuned_index.h",
+      "bytes": 21048,
+      "sha256": "f9cbef954daf806cf11300cc31e04d99fc35cd9944e3318ccdf75d6313699c65"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/ios-arm64-simulator/Headers/opencv2/flann/composite_index.h",
+      "bytes": 6094,
+      "sha256": "76d8de2871b81179a1d6a40ed300392380bf32cefaecf9c34fa987afc9bd0f2e"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/ios-arm64-simulator/Headers/opencv2/flann/config.h",
+      "bytes": 1822,
+      "sha256": "6d2592221725c766a89fa0fc006ecd70a135d5f5c396f69c3ed93243585c10e5"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/ios-arm64-simulator/Headers/opencv2/flann/defines.h",
+      "bytes": 4467,
+      "sha256": "93c8358b91f44488286b69ecb7355b3fb3c9a80e693e536f952f7c13acd2a5f1"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/ios-arm64-simulator/Headers/opencv2/flann/dist.h",
+      "bytes": 41328,
+      "sha256": "1eb42701b755c58a436c440f567c166ebe80c2cf1f4c98b134ad9aa7f361b93d"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/ios-arm64-simulator/Headers/opencv2/flann/dummy.h",
+      "bytes": 197,
+      "sha256": "751a24356b16b9016e02a33639261184c4e0ec98dfbfc91cfacf7113c25c1cc6"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/ios-arm64-simulator/Headers/opencv2/flann/dynamic_bitset.h",
+      "bytes": 4539,
+      "sha256": "bde6e9c2c6f3af5f8151c0055c4048963a077ec96e38ecfe39c37f1391314cba"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/ios-arm64-simulator/Headers/opencv2/flann/flann.hpp",
+      "bytes": 2367,
+      "sha256": "d6777a4b56eb6e146bfaea5c5b44a463fd3cabb4dea779ee1eee36b6f3dc145d"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/ios-arm64-simulator/Headers/opencv2/flann/flann_base.hpp",
+      "bytes": 9338,
+      "sha256": "b724d0593006e10b9a590056d3c57be9350d58b5386e792726a5a306fa348d53"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/ios-arm64-simulator/Headers/opencv2/flann/general.h",
+      "bytes": 2262,
+      "sha256": "c7e46e9651f0126a1d7b333705f1621a5ef5a836b13c4d8f8271c04ce05413be"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/ios-arm64-simulator/Headers/opencv2/flann/ground_truth.h",
+      "bytes": 3342,
+      "sha256": "242f2c1feb7b70a1711ed37e5521dbb1258ec8fc8c77777d1a9f6b05f0fd6d8d"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/ios-arm64-simulator/Headers/opencv2/flann/heap.h",
+      "bytes": 7200,
+      "sha256": "7ffa471b163712c0815c60d31b4dc69bf812f2c0229743b1e3ea53bd86eb22ab"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/ios-arm64-simulator/Headers/opencv2/flann/hierarchical_clustering_index.h",
+      "bytes": 26696,
+      "sha256": "b203f98b2fc71f9cf4443c8d948ab07d4bf07d7f5d4c496be20f921a6160fed9"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/ios-arm64-simulator/Headers/opencv2/flann/index_testing.h",
+      "bytes": 10806,
+      "sha256": "602a9ce7d71adec9277bcf43c320b5141e9a96979fb09d91555eccefbf139148"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/ios-arm64-simulator/Headers/opencv2/flann/kdtree_index.h",
+      "bytes": 21582,
+      "sha256": "bc621945fe2c73e0e5d2b99a7d074799a223b11b218252e5464c38b2b74fa096"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/ios-arm64-simulator/Headers/opencv2/flann/kdtree_single_index.h",
+      "bytes": 20652,
+      "sha256": "961cd81ee542a693199f60d56206d5654f2b2c766f0159fb0963a665478a6110"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/ios-arm64-simulator/Headers/opencv2/flann/kmeans_index.h",
+      "bytes": 69000,
+      "sha256": "9806b0de75c034c4cee832f9099127cfacd9f1c67dcaad97bc1d5b97ef82b267"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/ios-arm64-simulator/Headers/opencv2/flann/linear_index.h",
+      "bytes": 3821,
+      "sha256": "619ac5769c5dca9018cf5fbe435133f44bf8e2b2d3add540be1f612934d04fb3"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/ios-arm64-simulator/Headers/opencv2/flann/logger.h",
+      "bytes": 3845,
+      "sha256": "0186a1942b93317eb98ef33cd72b3d1dcdad7a45e73b99288230903fb147f167"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/ios-arm64-simulator/Headers/opencv2/flann/lsh_index.h",
+      "bytes": 15721,
+      "sha256": "483270f1b1673ca98e034b9eed651c78187d26d8330efc0cb8882b568dab16d6"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/ios-arm64-simulator/Headers/opencv2/flann/lsh_table.h",
+      "bytes": 18677,
+      "sha256": "cb2ffa12158a04fba440c1789201500b1fd54f5594be48494a9ceb496c356cde"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/ios-arm64-simulator/Headers/opencv2/flann/matrix.h",
+      "bytes": 3362,
+      "sha256": "b00618505e34831c140c2b91ec4bbe663c13b770c257dec9c7505a78ecb9b01c"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/ios-arm64-simulator/Headers/opencv2/flann/miniflann.hpp",
+      "bytes": 6832,
+      "sha256": "03781603df865272cb64fbc9d451e5e923f6662ba6638a975077f0b032905bb0"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/ios-arm64-simulator/Headers/opencv2/flann/nn_index.h",
+      "bytes": 6089,
+      "sha256": "2b2dcb8e795aec4644754f649ce1dcd278a420091a7c23e80a391a4041a31122"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/ios-arm64-simulator/Headers/opencv2/flann/object_factory.h",
+      "bytes": 2931,
+      "sha256": "e216c92a41824c593c535f0719afc8cb24e978573e73c11024a9bb9129039604"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/ios-arm64-simulator/Headers/opencv2/flann/params.h",
+      "bytes": 4375,
+      "sha256": "e625d2956c5262657a3f84a98899f426948b69c9aff168a11c1dc4e9d506fd12"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/ios-arm64-simulator/Headers/opencv2/flann/random.h",
+      "bytes": 4178,
+      "sha256": "03d2bcc144c4e2375b8f61bc84cbca67c6eb2c88f0e90f04cdc4e0ac66b54934"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/ios-arm64-simulator/Headers/opencv2/flann/result_set.h",
+      "bytes": 15297,
+      "sha256": "089af1f1fc92208170db1f4d70c2f98b1addf938eebb23691513aaeabb33a17b"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/ios-arm64-simulator/Headers/opencv2/flann/sampling.h",
+      "bytes": 2881,
+      "sha256": "4c690158f26086cb0cc022166ef4708d99574ed4a6ecac03f69edc61be5b53cc"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/ios-arm64-simulator/Headers/opencv2/flann/saving.h",
+      "bytes": 5910,
+      "sha256": "223b76574d89e3dabca55980758dfc9fa2038baf0b190a63ffa3c42a65be2452"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/ios-arm64-simulator/Headers/opencv2/flann/simplex_downhill.h",
+      "bytes": 5789,
+      "sha256": "40b4f2cc5421e6823cf6c3bebdda76d285b8023761dd47c0bb4f23ec4f824959"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/ios-arm64-simulator/Headers/opencv2/flann/timer.h",
+      "bytes": 2586,
+      "sha256": "c1ca9cc4ebe738c63bcd394b98b636aca4ba82a67139a04999db89c7d18de5b3"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/ios-arm64-simulator/Headers/opencv2/flann.hpp",
+      "bytes": 28185,
+      "sha256": "efe55efdfce96ec6bc31f9ad145562a9531b1afd3f61441ed6d577877bb91c88"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/ios-arm64-simulator/Headers/opencv2/geometry/2d.hpp",
+      "bytes": 43785,
+      "sha256": "6853c3c0fed228da9a5055b9ec1d5f5f42d32c0d6c282abab28e8718da80c901"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/ios-arm64-simulator/Headers/opencv2/geometry/3d.hpp",
+      "bytes": 138127,
+      "sha256": "3582764e934066d251d6653312c709c42c1bac1513f50ca2cb853d8eb694546e"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/ios-arm64-simulator/Headers/opencv2/geometry/detail/gcgraph.hpp",
+      "bytes": 11738,
+      "sha256": "e9e67386e93dd84a428af70e31313a0240a4df982f6c184d50180d9d6c2ea2f9"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/ios-arm64-simulator/Headers/opencv2/geometry/detail/optimizer.hpp",
+      "bytes": 3514,
+      "sha256": "bc0bdfc19af89f3bcd9a6cfa390f20b500643e2dec419219075729aebb8aedf3"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/ios-arm64-simulator/Headers/opencv2/geometry/mst.hpp",
+      "bytes": 2260,
+      "sha256": "2f6868b310b9f73dccee2833dd8764efaeb1e0e7d9c9bd7dd570353bdcb9d493"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/ios-arm64-simulator/Headers/opencv2/geometry/segment.hpp",
+      "bytes": 19174,
+      "sha256": "f98f99f34f9d0270c0c4395ee03032ddf65f20b95afe68383f216e3cc3f4a97a"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/ios-arm64-simulator/Headers/opencv2/geometry.hpp",
+      "bytes": 773,
+      "sha256": "137184223f38317c16dbc11050e125acadd9878ec8093e4a6d7dd9c12c6a82bd"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/ios-arm64-simulator/Headers/opencv2/imgproc/bindings.hpp",
+      "bytes": 1785,
+      "sha256": "c4172c2efc2a19f1eafb0746b5ccbf19482b6b444088fefef7e61e8baabfd2eb"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/ios-arm64-simulator/Headers/opencv2/imgproc/hal/hal.hpp",
+      "bytes": 13288,
+      "sha256": "efecd002537f5d66489e05401dadca222785c8bd4c69d7d70e1e131fd69a0097"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/ios-arm64-simulator/Headers/opencv2/imgproc/hal/interface.h",
+      "bytes": 1236,
+      "sha256": "27dd95facd92c6ca8e6fe4b981c51dbdb22b9dafba133cf2be0f5a03f5d8152e"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/ios-arm64-simulator/Headers/opencv2/imgproc/imgproc.hpp",
+      "bytes": 2370,
+      "sha256": "f519aaf5d2676014d46f0f29719baaa98c14c84bcf2311c10325e210a4103e70"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/ios-arm64-simulator/Headers/opencv2/imgproc.hpp",
+      "bytes": 248270,
+      "sha256": "3cd23b6fa2a312fa4120ddab0dda0b520a2ff5ee7a0fc1e1130f5e74ab3f5591"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/ios-arm64-simulator/Headers/opencv2/opencv.hpp",
+      "bytes": 3585,
+      "sha256": "e50ff7e3fcbfb994f353058c8f9d40816b73f274b6fe8a418ba72dd9b5762dda"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/ios-arm64-simulator/Headers/opencv2/opencv_modules.hpp",
+      "bytes": 452,
+      "sha256": "c97768528818f5bd44ee4568d7f0f58132e5e7cd9d58a4544b254c00426e451e"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/ios-arm64-simulator/libFolioOCRRuntime.a",
+      "bytes": 21018368,
+      "sha256": "a4359dd628143e751632fce18045be2bbeb47d5ad24e3ca30f279f37bce15ed4"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/macos-arm64/Headers/MNN/AutoTime.hpp",
+      "bytes": 1303,
+      "sha256": "d5df4db8ac56a5a2634f6632401cef2a2d2aaadfd1b0b13a8c6f04f81335f004"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/macos-arm64/Headers/MNN/ErrorCode.hpp",
+      "bytes": 877,
+      "sha256": "de7d2290e4e2f024ae51707298c30721a283367eb90a7abac113d27248d56dd0"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/macos-arm64/Headers/MNN/HalideRuntime.h",
+      "bytes": 11476,
+      "sha256": "f1d35170fa3fc1c7433ca1d18ca5d016ad230f26a0ecfba91b9a7ef9a49f7a37"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/macos-arm64/Headers/MNN/ImageProcess.hpp",
+      "bytes": 5648,
+      "sha256": "206f4ff03f84895ffc14d3b0cb498a8c91467b9198196bb42fc41fe707fbb4cb"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/macos-arm64/Headers/MNN/Interpreter.hpp",
+      "bytes": 18644,
+      "sha256": "3a8f13170819eb702eec30200d53febe908337577756601336e3782cdac0d7ad"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/macos-arm64/Headers/MNN/MNNDefine.h",
+      "bytes": 2827,
+      "sha256": "c20693fb9a7d0e13c1868a9fc436154a5d0bc73e168255a3b95a3eb25ac1b97a"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/macos-arm64/Headers/MNN/MNNForwardType.h",
+      "bytes": 5447,
+      "sha256": "7a3aa7951b4999d579c0185d9f2b50698595c80d5116ed23e735821493d57153"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/macos-arm64/Headers/MNN/MNNSharedContext.h",
+      "bytes": 1539,
+      "sha256": "8196661b135eaaa3e89903f40945f453675e2cd8d4e59707d54a95ea3f702de0"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/macos-arm64/Headers/MNN/Matrix.h",
+      "bytes": 55948,
+      "sha256": "4becb851c912f987b895b08c0b10743f107430c8552a34da9bac3c447c692d1e"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/macos-arm64/Headers/MNN/Rect.h",
+      "bytes": 18903,
+      "sha256": "cec3ec954565d2e03bb749ac9513b53dae8b2389208b490d9cfa588b2eca1ea4"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/macos-arm64/Headers/MNN/Tensor.hpp",
+      "bytes": 9381,
+      "sha256": "6f28b4d0338c6760582ed8d5632fa0c3691bdfacc421753b6d86407466a7bf5c"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/macos-arm64/Headers/MNN/expr/Executor.hpp",
+      "bytes": 6666,
+      "sha256": "64a19252e009604e705ace5e6ce7ed8804727401812389a74039831ca7d6c226"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/macos-arm64/Headers/MNN/expr/ExecutorScope.hpp",
+      "bytes": 783,
+      "sha256": "a7132e5e98cf1a5db9e5e2f22fbf2d940d484a0e73b6d30b00913c13e113e2ab"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/macos-arm64/Headers/MNN/expr/Expr.hpp",
+      "bytes": 7717,
+      "sha256": "61731668921de87770fc703c4675995c8f92103677432c78768481fa346f072b"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/macos-arm64/Headers/MNN/expr/ExprCreator.hpp",
+      "bytes": 290,
+      "sha256": "853120410621ffad5fa47bc50732674d009e40aa3b5205bd4426baa1b0835f17"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/macos-arm64/Headers/MNN/expr/MathOp.hpp",
+      "bytes": 7585,
+      "sha256": "893bce404a402d02986ee6e8d7212bc7ffc804d052c6adf0b1cd1e2032491879"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/macos-arm64/Headers/MNN/expr/Module.hpp",
+      "bytes": 5114,
+      "sha256": "259f3a72d89333107acfaef97e4fc92f421afebecb7e0e868d22fc15f595c32d"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/macos-arm64/Headers/MNN/expr/NeuralNetWorkOp.hpp",
+      "bytes": 11648,
+      "sha256": "8319e2a61ce0ce0dcca93298a34f89fde69438aa8804a2d21eed05fa02e55687"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/macos-arm64/Headers/MNN/expr/Optimizer.hpp",
+      "bytes": 1615,
+      "sha256": "88a674fe723ca80c3d5e38979178d47eb156310772ade0fcc291dd2e38a4f03b"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/macos-arm64/Headers/MNN/expr/Scope.hpp",
+      "bytes": 2692,
+      "sha256": "32556d33c702215c3185e373507b71a8087d29363326cb140cf273bedecdaa7c"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/macos-arm64/Headers/MNN/plugin/PluginContext.hpp",
+      "bytes": 4146,
+      "sha256": "2b5185ec107e4b0166d521f79510e7939108fddbe5e0280357ba378c94e45b29"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/macos-arm64/Headers/MNN/plugin/PluginKernel.hpp",
+      "bytes": 2235,
+      "sha256": "5100976ad3228dad2314b833d9f6b58761f24947d3912de544101ef9fd1a2135"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/macos-arm64/Headers/MNN/plugin/PluginShapeInference.hpp",
+      "bytes": 1555,
+      "sha256": "c6a5268384916da6be3015c33db20e1dbd5a2fa1ce4400a44e099879953f13c2"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/macos-arm64/Headers/module.modulemap",
+      "bytes": 98,
+      "sha256": "9fe6edbd8258599627fac59bac105ed6a99cd3e20113a3a01022d0fbefb7e5ae"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/macos-arm64/Headers/opencv2/core/affine.hpp",
+      "bytes": 21522,
+      "sha256": "a7c496bf930432d2a86572258f893ee1e2085ff265586aac8c3b34d99e066e80"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/macos-arm64/Headers/opencv2/core/async.hpp",
+      "bytes": 2773,
+      "sha256": "4ebd7dec356441c35e53447f548cb4c1074d93109a92716ab570d40469992313"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/macos-arm64/Headers/opencv2/core/base.hpp",
+      "bytes": 19515,
+      "sha256": "934804339a2c35451465e606879ec0448eaf39dbfffde23f9e645cf2be0b221b"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/macos-arm64/Headers/opencv2/core/bindings_utils.hpp",
+      "bytes": 7881,
+      "sha256": "7293f0b4b8278441df105eb6b232318ae01dff03b0ab1a0d08ddb9d2ec6c2bbc"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/macos-arm64/Headers/opencv2/core/bufferpool.hpp",
+      "bytes": 852,
+      "sha256": "65dd904d4f15850ec23ad7531a8f431fd023c98c429adc59e00ae346c8976667"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/macos-arm64/Headers/opencv2/core/check.hpp",
+      "bytes": 7791,
+      "sha256": "dd9eb5c2d14202e432a2455a5851721cbe70eeb176411bd07fd20ee034f4eaf3"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/macos-arm64/Headers/opencv2/core/core.hpp",
+      "bytes": 2366,
+      "sha256": "21a4ea4d80847984ef8eafe4746ecc18d5bcafd10564ce4c24e2416043d85798"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/macos-arm64/Headers/opencv2/core/cuda/block.hpp",
+      "bytes": 8327,
+      "sha256": "706494ee8db1c697ffa51541ada3ea6eace83f2c776c9fd24f755bb412bc2c6d"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/macos-arm64/Headers/opencv2/core/cuda/border_interpolate.hpp",
+      "bytes": 24756,
+      "sha256": "ec035bb5aba46f139fe841ce5b09f0f098d330378a29b39db9f2d38f19be19c2"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/macos-arm64/Headers/opencv2/core/cuda/color.hpp",
+      "bytes": 15518,
+      "sha256": "0092ae7b45369b4eb86bc3b9c2cd64331c93d3ad9c338285e7f842adc3dd3331"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/macos-arm64/Headers/opencv2/core/cuda/common.hpp",
+      "bytes": 3586,
+      "sha256": "84f888496828b11f2793692a442fcfba2a7982e86f5edf70ab2811815c5fcd9b"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/macos-arm64/Headers/opencv2/core/cuda/cuda_compat.hpp",
+      "bytes": 1154,
+      "sha256": "758a75bd0e9b2968a50f52132d83acb75c6e49eb6f04be798c627f2b756ed3b3"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/macos-arm64/Headers/opencv2/core/cuda/datamov_utils.hpp",
+      "bytes": 4720,
+      "sha256": "7f9cc05e1ba9db626bb6cdf2833b3f56c0423efa9ae8bbfac7a31ae7d4550bc4"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/macos-arm64/Headers/opencv2/core/cuda/detail/color_detail.hpp",
+      "bytes": 223992,
+      "sha256": "79d28f503115106ed34f914e73a184e7691292afa0f2bf1abce5a50e6fa9ff41"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/macos-arm64/Headers/opencv2/core/cuda/detail/reduce.hpp",
+      "bytes": 16811,
+      "sha256": "ce9c9f1286821b1ad2f31e0e8afe3c683503b8eafed0f329880d8aa573cffbfd"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/macos-arm64/Headers/opencv2/core/cuda/detail/reduce_key_val.hpp",
+      "bytes": 26708,
+      "sha256": "b781ffca5b62f64332cf62988aa18728d52abb24ffb2cb4a82fcda521d7da88a"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/macos-arm64/Headers/opencv2/core/cuda/detail/transform_detail.hpp",
+      "bytes": 17598,
+      "sha256": "72650821b8fd19a4a3b2c18a9bad2878064f41bb82206a1297c2bdbd0193aa82"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/macos-arm64/Headers/opencv2/core/cuda/detail/type_traits_detail.hpp",
+      "bytes": 8599,
+      "sha256": "cf9aa11a5c0e8a599e93ffd40d3ae45d62d1da19a4b38a00d64c14d8caae8f2a"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/macos-arm64/Headers/opencv2/core/cuda/detail/vec_distance_detail.hpp",
+      "bytes": 5219,
+      "sha256": "c6db61c660a173e05a32ba205a113b562316fdeefaf70dcf9c12bc1a22d31a9b"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/macos-arm64/Headers/opencv2/core/cuda/dynamic_smem.hpp",
+      "bytes": 3247,
+      "sha256": "6c98892ee9425c177d54d8b1f434396b87124250a575cd2bbcd410b53888c9aa"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/macos-arm64/Headers/opencv2/core/cuda/emulation.hpp",
+      "bytes": 10061,
+      "sha256": "675546d761bb50159c27b8c1afc0b7f97981bbb6a3fe80befff04e6d2ed02f82"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/macos-arm64/Headers/opencv2/core/cuda/filters.hpp",
+      "bytes": 10110,
+      "sha256": "7be49a92d1376c9be94721c15fd1a3b6005a4db6cf1bc5d6ea2476a9ee2a3bb0"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/macos-arm64/Headers/opencv2/core/cuda/funcattrib.hpp",
+      "bytes": 3238,
+      "sha256": "05038a7802c6f01d755f8bbfd78efe5d09790c3fb1722a8f24a68d4048ff38a3"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/macos-arm64/Headers/opencv2/core/cuda/functional.hpp",
+      "bytes": 32256,
+      "sha256": "8932acace59199f392c2d8404d163261a89c5e2f6a72d573b4ef24078d4205bd"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/macos-arm64/Headers/opencv2/core/cuda/limits.hpp",
+      "bytes": 4830,
+      "sha256": "ccd8bb12cc19901476bb61f5b25d62974661481f9e1126ed3af3439a85c100fa"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/macos-arm64/Headers/opencv2/core/cuda/reduce.hpp",
+      "bytes": 13435,
+      "sha256": "1a7928067702e4f2889270cca922e6c73c9e6d2cdf88cc4b4f8dab8dee7cec7c"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/macos-arm64/Headers/opencv2/core/cuda/saturate_cast.hpp",
+      "bytes": 10174,
+      "sha256": "63d7ce621e96bad38aa846b9bb001da72048f1dbcd49311606c35a238ae5b926"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/macos-arm64/Headers/opencv2/core/cuda/scan.hpp",
+      "bytes": 8996,
+      "sha256": "2c3f207fdaca653a09e9167fa3c0dec7e46469c029be17942c5fff0fe564f437"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/macos-arm64/Headers/opencv2/core/cuda/simd_functions.hpp",
+      "bytes": 31088,
+      "sha256": "5501456d3853386bfe71e11a2ab86b3e1c3122ea644d64bd1a3355bbfef48bba"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/macos-arm64/Headers/opencv2/core/cuda/transform.hpp",
+      "bytes": 3348,
+      "sha256": "a78adc46d968794a7aae8af53079d2cdc5cd500ff684d006457267bbbc5da8c6"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/macos-arm64/Headers/opencv2/core/cuda/type_traits.hpp",
+      "bytes": 4526,
+      "sha256": "4d88a91029fa59f1c37a0efb021efe332450c71e9c0194840fb01157fd193f77"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/macos-arm64/Headers/opencv2/core/cuda/utility.hpp",
+      "bytes": 7989,
+      "sha256": "8c6ab8996d00802d47194035304744ea6e81c7eddb4c7a20fa4143cb647051da"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/macos-arm64/Headers/opencv2/core/cuda/vec_distance.hpp",
+      "bytes": 7863,
+      "sha256": "f48fdf00b959c67edc38cdd107464c2901adc03dbb6c5e964267813332238195"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/macos-arm64/Headers/opencv2/core/cuda/vec_math.hpp",
+      "bytes": 50278,
+      "sha256": "272db4c607e7447d32b0e982c3e59e92bbbe61843a9fcd6dfada7e2d59f28448"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/macos-arm64/Headers/opencv2/core/cuda/vec_traits.hpp",
+      "bytes": 13443,
+      "sha256": "a610615d408722e809729b7a6f29f394263cc727bb45362a1a23153921a76026"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/macos-arm64/Headers/opencv2/core/cuda/warp.hpp",
+      "bytes": 5165,
+      "sha256": "f96ba84d3b06426b3676a1ad09e621107adaf40fc3fd388e7dcbd323cd1db55e"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/macos-arm64/Headers/opencv2/core/cuda/warp_reduce.hpp",
+      "bytes": 3086,
+      "sha256": "9ba443e97474d2a97cb8b99eb6c22f76659ba2cb8d352dffbb1c9deb9b944373"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/macos-arm64/Headers/opencv2/core/cuda/warp_shuffle.hpp",
+      "bytes": 5569,
+      "sha256": "8efd947fc7abae68bc81841a1243d49022a5328807143d3b818d82043eeeb82c"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/macos-arm64/Headers/opencv2/core/cuda.hpp",
+      "bytes": 52718,
+      "sha256": "14d6a1ee92edfdf20e500090031d4d61ebb8189911eab1453cc2fdd57f541901"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/macos-arm64/Headers/opencv2/core/cuda.inl.hpp",
+      "bytes": 16313,
+      "sha256": "8acef24447b6eb8d520310117f6db9af7737eb2fd6ae0f695cf4f7460f9517e0"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/macos-arm64/Headers/opencv2/core/cuda_stream_accessor.hpp",
+      "bytes": 3249,
+      "sha256": "e23118e9761e8eda3b9223aaf5ef040f58751a67d641953f48f29be9e354b31e"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/macos-arm64/Headers/opencv2/core/cuda_types.hpp",
+      "bytes": 6028,
+      "sha256": "008eb68741765fbdfda740f56dbb5917cd244cfcb8e4fbb1c36d98ff2d6d2a26"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/macos-arm64/Headers/opencv2/core/cv_cpu_dispatch.h",
+      "bytes": 9350,
+      "sha256": "0598f236d2667a9797cb686efc2f307c7c48e619407074554be99295ca08db5b"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/macos-arm64/Headers/opencv2/core/cv_cpu_helper.h",
+      "bytes": 36781,
+      "sha256": "8422eaedc63ae4790cdf68fd333b52136ec06018cc113806f66b5a9f23e890ab"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/macos-arm64/Headers/opencv2/core/cvdef.h",
+      "bytes": 38612,
+      "sha256": "9ff4548335a0e5ef764e39adb7487f44a413d5018995f10c286c3baa532efa73"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/macos-arm64/Headers/opencv2/core/cvstd.hpp",
+      "bytes": 6023,
+      "sha256": "f556166a0c9061f301b18c92d941d868e42bf201ca856f1fcd8eb02b87918179"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/macos-arm64/Headers/opencv2/core/cvstd.inl.hpp",
+      "bytes": 5944,
+      "sha256": "ff58b5d85dcdf242a451e52be3f07bb86f03eb9e563adb04021d7ed990478a6a"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/macos-arm64/Headers/opencv2/core/cvstd_wrapper.hpp",
+      "bytes": 5548,
+      "sha256": "715776c8097b0e42b47dbd21293349b57f0c9db19ca3ef517c923ff14c2b844e"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/macos-arm64/Headers/opencv2/core/detail/async_promise.hpp",
+      "bytes": 1678,
+      "sha256": "84920f5944b2561b0f6da3784a5fd281aba39e8544651a7ac8a889e3509982f4"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/macos-arm64/Headers/opencv2/core/detail/dispatch_helper.impl.hpp",
+      "bytes": 2206,
+      "sha256": "ed976ec32f5b5feadccd3e5c6efaa0a9e3ba6407de23d7dd32d14c492d0dbe2a"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/macos-arm64/Headers/opencv2/core/detail/exception_ptr.hpp",
+      "bytes": 745,
+      "sha256": "30ae6e20abd03cf3621bfb392e7778aff8a90635bd4679e9f2e706c8c99b0986"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/macos-arm64/Headers/opencv2/core/directx.hpp",
+      "bytes": 7248,
+      "sha256": "ef2b12df417633e49c8a7341e9f82d70eff7ff84fd944fa098947254ee491ea8"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/macos-arm64/Headers/opencv2/core/dualquaternion.hpp",
+      "bytes": 37557,
+      "sha256": "ed725cacbb20ca9b17c72256504ec74d270bcf44559952508392d7b69764f1ad"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/macos-arm64/Headers/opencv2/core/dualquaternion.inl.hpp",
+      "bytes": 14984,
+      "sha256": "1b6b478123cd15b7f24f2f3399d5c9199f7af979d9b57f0b0265a02cd4279484"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/macos-arm64/Headers/opencv2/core/eigen.hpp",
+      "bytes": 15961,
+      "sha256": "12fac6a40ef7d3762e8f16ffd5380266b1c398ee207762ece6ffb2173d8d8b43"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/macos-arm64/Headers/opencv2/core/exception.hpp",
+      "bytes": 11098,
+      "sha256": "f3bf12e40d006e40dc374f31bd337e587037d4ee89526f0450ee53cfbfd6816e"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/macos-arm64/Headers/opencv2/core/fast_math.hpp",
+      "bytes": 28041,
+      "sha256": "0ccad889b806afcfd7cac26b66807f2a38b021b5318c77aa682d62e554f27220"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/macos-arm64/Headers/opencv2/core/fwddecl.hpp",
+      "bytes": 1795,
+      "sha256": "baaa1813db79d0fef5b3ebb0b2ee184dd4787591b4d13f9b364c59b8676160a9"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/macos-arm64/Headers/opencv2/core/hal/hal.hpp",
+      "bytes": 28471,
+      "sha256": "02698c7584bb7dbb0083c117c373f76482ea96483c4385c3013e432ef3ab67ce"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/macos-arm64/Headers/opencv2/core/hal/interface.h",
+      "bytes": 6668,
+      "sha256": "16b120a738a23cb7622cf2cc6e5ea00a64e59741406f96cc917a07690eb5ecbb"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/macos-arm64/Headers/opencv2/core/hal/intrin.hpp",
+      "bytes": 44824,
+      "sha256": "7e319ba1880ef071cc521de247f36568ce50bb37ef07e72f0bf6c430d98f8eef"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/macos-arm64/Headers/opencv2/core/hal/intrin_avx.hpp",
+      "bytes": 140078,
+      "sha256": "8f9a96f628e2439f2fdcb21e8b3f854478450424e750cdd86acb380237b395d0"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/macos-arm64/Headers/opencv2/core/hal/intrin_avx512.hpp",
+      "bytes": 169480,
+      "sha256": "c45006aeebc8f70ec26c443263def049e45ea2b36adb3f9d135f5ff6f3cd9959"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/macos-arm64/Headers/opencv2/core/hal/intrin_cpp.hpp",
+      "bytes": 106438,
+      "sha256": "cfea82da39517756626412110d146162021a571e4c1179ae8555c7112b8cede4"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/macos-arm64/Headers/opencv2/core/hal/intrin_forward.hpp",
+      "bytes": 8581,
+      "sha256": "a04dd70aa104befccd6c7690f7bfc1ce21ccba4fb56f2281b6d9617228df8ac9"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/macos-arm64/Headers/opencv2/core/hal/intrin_lasx.hpp",
+      "bytes": 126989,
+      "sha256": "8d6f7e62e8f471bc8df240752acba38507e6aca7ab462c107597c3077da43a1b"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/macos-arm64/Headers/opencv2/core/hal/intrin_legacy_ops.h",
+      "bytes": 2474,
+      "sha256": "9162fd638f6523412d095dc69bc67b5d5eb0b945c185003e67b0938a79c90686"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/macos-arm64/Headers/opencv2/core/hal/intrin_lsx.hpp",
+      "bytes": 108057,
+      "sha256": "c8ffde714f536964f20e05569100e03dec27eec03d965119f37bb11d996cc72f"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/macos-arm64/Headers/opencv2/core/hal/intrin_math.hpp",
+      "bytes": 32050,
+      "sha256": "d78e12be9fa555ed13967eb8453c46a6c6a18e5991da51e117e471d203c27d92"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/macos-arm64/Headers/opencv2/core/hal/intrin_msa.hpp",
+      "bytes": 75006,
+      "sha256": "73d513f9cc8e186c87e99f905c42e76a5fbc663eb18b198e266d9ae0694a7713"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/macos-arm64/Headers/opencv2/core/hal/intrin_neon.hpp",
+      "bytes": 118415,
+      "sha256": "db25f1996cf75e9a34ea9b056da4cb5d638198bf4bcd46c931f33f83c56d6ad8"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/macos-arm64/Headers/opencv2/core/hal/intrin_rvv071.hpp",
+      "bytes": 130796,
+      "sha256": "5a0a46b8712a6bdc5081174eb8fa8619714461ca0c2eea91b58a99f3e87b3dc2"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/macos-arm64/Headers/opencv2/core/hal/intrin_rvv_scalable.hpp",
+      "bytes": 125421,
+      "sha256": "b0105c6508b29e862a1f8ef185ebc64dd84a177f73f4a26433179489037415a1"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/macos-arm64/Headers/opencv2/core/hal/intrin_sse.hpp",
+      "bytes": 138355,
+      "sha256": "f832bc4757a413982ac2a260dae145bfc21a3c26e9dab7edb30bd2495b8f6fa1"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/macos-arm64/Headers/opencv2/core/hal/intrin_sse_em.hpp",
+      "bytes": 5424,
+      "sha256": "9a8369d287ff500756fae5577f528c360f011e04e5a4a44f5af1d697b1d1442a"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/macos-arm64/Headers/opencv2/core/hal/intrin_vsx.hpp",
+      "bytes": 69619,
+      "sha256": "cf95a83d719e65fb9fb303ba7792cdf4d1e5cc20731be72e2e5051af69d20f1d"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/macos-arm64/Headers/opencv2/core/hal/intrin_wasm.hpp",
+      "bytes": 113325,
+      "sha256": "0f9477f9d1839861978b82afee679ce9a5016fc9a1c14d0bca16b69a73882ce8"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/macos-arm64/Headers/opencv2/core/hal/msa_macros.h",
+      "bytes": 82598,
+      "sha256": "b4ae3c5766b5f096e1ffe20c7b89aff4590ed10a6aea0e277cee83d76c62dff2"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/macos-arm64/Headers/opencv2/core/hal/simd_utils.impl.hpp",
+      "bytes": 9530,
+      "sha256": "a7416b4d5fc41cd2df66f4fdb36a0a85374d79de3dc5d8fb38ce40be049ff772"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/macos-arm64/Headers/opencv2/core/mat.hpp",
+      "bytes": 188123,
+      "sha256": "924ab2485b3acd6ca379d263455fe6884346bd37deed657b7d776ffbe2f8085c"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/macos-arm64/Headers/opencv2/core/mat.inl.hpp",
+      "bytes": 96570,
+      "sha256": "8b5ba322910a368be902de7728b48cf24e7942c615c9db9ef5806148c23b00f7"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/macos-arm64/Headers/opencv2/core/matx.hpp",
+      "bytes": 20579,
+      "sha256": "4c7a39944dfa6a476e42ccadd3679e573e13ada3c1eba74ccbe599aa3806b113"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/macos-arm64/Headers/opencv2/core/matx.inl.hpp",
+      "bytes": 30686,
+      "sha256": "3eb2f73a5bb20496f2a0dfa5af75831937e2556b7317999fddaabbeb232dc672"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/macos-arm64/Headers/opencv2/core/neon_utils.hpp",
+      "bytes": 4397,
+      "sha256": "ac4f537960e50684671ca6a4b95c1eb6db5ba05e8d9f42f66b930ac8702ae7f9"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/macos-arm64/Headers/opencv2/core/ocl.hpp",
+      "bytes": 32874,
+      "sha256": "59e46aee2e6cea16be8003199dc325956c22c34b1638ec879310af108ff656a0"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/macos-arm64/Headers/opencv2/core/ocl_genbase.hpp",
+      "bytes": 2508,
+      "sha256": "9744e968d9bdfea84cdee4aeae0c141e300cc90ce44329accdd535952c3c48dd"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/macos-arm64/Headers/opencv2/core/opencl/ocl_defs.hpp",
+      "bytes": 4398,
+      "sha256": "ccf21507574b76c1232a76335366d2b761e14d19f330186b4b21f1206358e955"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/macos-arm64/Headers/opencv2/core/opencl/opencl_info.hpp",
+      "bytes": 8431,
+      "sha256": "9ab1bf080b8e1438df491a3934f1fbfce154a7ad216e91a7e3f94803694402eb"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/macos-arm64/Headers/opencv2/core/opencl/opencl_svm.hpp",
+      "bytes": 2792,
+      "sha256": "73c8f9da9214399ecb88b7e478943ff311464db791abf5625b3b31be479c9da4"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/macos-arm64/Headers/opencv2/core/opencl/runtime/autogenerated/opencl_clblas.hpp",
+      "bytes": 64353,
+      "sha256": "02380689f8e64c9343cf995bd05a24634215cb8c5ba0d1dc8ec5f447ee0ef8e2"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/macos-arm64/Headers/opencv2/core/opencl/runtime/autogenerated/opencl_clfft.hpp",
+      "bytes": 8776,
+      "sha256": "179a73296a8eaa588efbf2ab0b1a0d181a6ea506aecc50751611c1a97b285c3d"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/macos-arm64/Headers/opencv2/core/opencl/runtime/autogenerated/opencl_core.hpp",
+      "bytes": 22931,
+      "sha256": "fb5cbda14014100c23cbd29cd7f542ce6ce6389218532aa5e5db012bab985f51"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/macos-arm64/Headers/opencv2/core/opencl/runtime/autogenerated/opencl_core_wrappers.hpp",
+      "bytes": 21759,
+      "sha256": "3176bcb1c25904ff4795c0f70ab0fee92f7d4892cbd5250c9be4ed63612647b5"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/macos-arm64/Headers/opencv2/core/opencl/runtime/autogenerated/opencl_gl.hpp",
+      "bytes": 3079,
+      "sha256": "1b496c1015cb6ee9db7068bd3a6c6da80729d7ee815a15de93dbf9cee1da5d37"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/macos-arm64/Headers/opencv2/core/opencl/runtime/autogenerated/opencl_gl_wrappers.hpp",
+      "bytes": 2802,
+      "sha256": "bc9e212a5cf9019b75e2a47683c593a10390a1f7bddcb3ab796fb2fdb609c052"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/macos-arm64/Headers/opencv2/core/opencl/runtime/opencl_clblas.hpp",
+      "bytes": 2366,
+      "sha256": "3b76c057001979ee78c6208f13c8b684c4f0e4d5a7b4a7d597495b80e65b95ed"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/macos-arm64/Headers/opencv2/core/opencl/runtime/opencl_clfft.hpp",
+      "bytes": 2360,
+      "sha256": "3a68d279e239fa325d3abf0113061727251c04a4d629b2f85ce46426ef582e99"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/macos-arm64/Headers/opencv2/core/opencl/runtime/opencl_core.hpp",
+      "bytes": 3429,
+      "sha256": "b9e8a9b925a815d26bd1ce94741581f3568027d3b93993f0372a0cc84c650115"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/macos-arm64/Headers/opencv2/core/opencl/runtime/opencl_core_wrappers.hpp",
+      "bytes": 2314,
+      "sha256": "ba119681e962a46083f2985fcb88c325a5277bf5b119e6a7b1508807ad072662"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/macos-arm64/Headers/opencv2/core/opencl/runtime/opencl_gl.hpp",
+      "bytes": 2415,
+      "sha256": "8c3699033b34fe4502a0c891217a00322a4c8f21ff023fd820a6a0107707d95c"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/macos-arm64/Headers/opencv2/core/opencl/runtime/opencl_gl_wrappers.hpp",
+      "bytes": 2321,
+      "sha256": "85bb84fc5eaf8f110c3d31c42b691cdef2e9ba6a9a296a788c3e0892a934d7b7"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/macos-arm64/Headers/opencv2/core/opencl/runtime/opencl_svm_20.hpp",
+      "bytes": 2892,
+      "sha256": "2297538b39e076d21c167fb66facc41854293a82f5d34f245083c797cd9b0ffd"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/macos-arm64/Headers/opencv2/core/opencl/runtime/opencl_svm_definitions.hpp",
+      "bytes": 1077,
+      "sha256": "56e3927d9adff9edd71c42fe675a962660527db1374901f08a8619a876bf9c6a"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/macos-arm64/Headers/opencv2/core/opencl/runtime/opencl_svm_hsa_extension.hpp",
+      "bytes": 6443,
+      "sha256": "e72f6ad28d18a825c8caff56eaca1642298aeb4af960b61ee1ef12e987c04719"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/macos-arm64/Headers/opencv2/core/opengl.hpp",
+      "bytes": 39623,
+      "sha256": "9799a8d8234c6246652deffabaf0fa47a5b3cdd0eeaaf3917536bf18bae13268"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/macos-arm64/Headers/opencv2/core/operations.hpp",
+      "bytes": 22956,
+      "sha256": "bfcbcbed1dad581f0c7e887319b9be656cb27df6479366ddea68b48bb26804a1"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/macos-arm64/Headers/opencv2/core/optim.hpp",
+      "bytes": 18374,
+      "sha256": "91f156576d5a93fb6dd310268e08b77dcb1c3faec48e7470ee6c13f793ea3496"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/macos-arm64/Headers/opencv2/core/parallel/backend/parallel_for.openmp.hpp",
+      "bytes": 1897,
+      "sha256": "903d8ba56eae3158e816522c5a816e9e9811e41c62e812a34bbf1dbfde81132e"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/macos-arm64/Headers/opencv2/core/parallel/backend/parallel_for.tbb.hpp",
+      "bytes": 4327,
+      "sha256": "bc227503d2798b6e5ceb93c1a7cfb2c64499f173f84305ab4e9d87251a102b99"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/macos-arm64/Headers/opencv2/core/parallel/parallel_backend.hpp",
+      "bytes": 3321,
+      "sha256": "79c71d6191b0931cb1db9931ca4ecaa156cfec83bc6e4e71b8407722ed3d7194"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/macos-arm64/Headers/opencv2/core/persistence.hpp",
+      "bytes": 47163,
+      "sha256": "9f26154b21c028df8f600bc3b7a21a1aaa12e97231f8b00cac049c1667117717"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/macos-arm64/Headers/opencv2/core/quaternion.hpp",
+      "bytes": 66811,
+      "sha256": "b213d77fffe8ca7aa3a266ce5754f9d3b87cf87b5ab42052716343407be40f1d"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/macos-arm64/Headers/opencv2/core/quaternion.inl.hpp",
+      "bytes": 30980,
+      "sha256": "725ae8fd180d6a40f1c7ee2a58cdb78b87e75946dab7311c5061bad3ca96e48b"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/macos-arm64/Headers/opencv2/core/saturate.hpp",
+      "bytes": 16630,
+      "sha256": "e8a2179019b2eed4df6ea019a505c5d1e4b1f6fb44f2d1b43f775a1d2c6dc4a8"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/macos-arm64/Headers/opencv2/core/simd_intrinsics.hpp",
+      "bytes": 2695,
+      "sha256": "ffd58aa9c0fd31c878b68ad3a293f7f60fe69d8e6416db954a2d3b62e8763c88"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/macos-arm64/Headers/opencv2/core/softfloat.hpp",
+      "bytes": 21181,
+      "sha256": "c300e3f8d6e93752906c90bba1bcddc409e9261abd4b3a6d89dffca12902f6e3"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/macos-arm64/Headers/opencv2/core/traits.hpp",
+      "bytes": 15234,
+      "sha256": "6b720d4bfbbaf4a9203d6f6b494cd5448363e15d6707db80e8c506eb1c80ac6c"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/macos-arm64/Headers/opencv2/core/types.hpp",
+      "bytes": 74775,
+      "sha256": "bf1fe8a89d5c034be385fe3aaa29874394895bb83535e16fe5e78c92d0e2daff"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/macos-arm64/Headers/opencv2/core/utility.hpp",
+      "bytes": 46644,
+      "sha256": "b42cf7c99624d6546e886b257168fb8fe84d0fb1d8ed49a71201b14b14c3dc9c"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/macos-arm64/Headers/opencv2/core/utils/allocator_stats.hpp",
+      "bytes": 821,
+      "sha256": "260d7dff55a04646ae7f78bfe7af249fe2bbe368add0c934cad108703dbb56c1"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/macos-arm64/Headers/opencv2/core/utils/allocator_stats.impl.hpp",
+      "bytes": 3182,
+      "sha256": "62b1f1d878926e7ce8fa323a75a5e8cdb184fd0c6261890963fd82dc9c26c874"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/macos-arm64/Headers/opencv2/core/utils/filesystem.hpp",
+      "bytes": 3193,
+      "sha256": "584606928e15cdfa0846f97a4f1922860b6f193e0bc3e9f15bd58796edb10b86"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/macos-arm64/Headers/opencv2/core/utils/fp_control_utils.hpp",
+      "bytes": 2215,
+      "sha256": "2565900dff6e97772c2cb1434b8d136df85446e4596a708d73ae14f3cae9a8d8"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/macos-arm64/Headers/opencv2/core/utils/instrumentation.hpp",
+      "bytes": 3822,
+      "sha256": "3a934961d36859de790380ad76b998d7657c1e6672bb8cf76e9ed2e7db0f7950"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/macos-arm64/Headers/opencv2/core/utils/logger.defines.hpp",
+      "bytes": 1738,
+      "sha256": "03bc3fd53608846ee3ad1b1feeeb97ac68e9758f4ceb5827ecca87c58204304c"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/macos-arm64/Headers/opencv2/core/utils/logger.hpp",
+      "bytes": 10633,
+      "sha256": "de05bb88ce641de6e1fb8b21b61cc5c4e5f3652937273a9b4697878f10ad5827"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/macos-arm64/Headers/opencv2/core/utils/logtag.hpp",
+      "bytes": 559,
+      "sha256": "1ab5f6f986e02af6aec74d7881ce0676dd82b215c4a5b33087f7e8010a1808b5"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/macos-arm64/Headers/opencv2/core/utils/tls.hpp",
+      "bytes": 6682,
+      "sha256": "3b3261c3900c2d1ab82496b6722979996cb899f3110492d7177651790b6f9aef"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/macos-arm64/Headers/opencv2/core/utils/trace.hpp",
+      "bytes": 9235,
+      "sha256": "00df59805dae2f388e243392c22ca44c980680dc3b7c3b32a24ebf22b1e427a2"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/macos-arm64/Headers/opencv2/core/va_intel.hpp",
+      "bytes": 2849,
+      "sha256": "3da1e78ac9e178d0ff6b2ef03e3cf912582139c1531142a338ba284b3906181b"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/macos-arm64/Headers/opencv2/core/version.hpp",
+      "bytes": 886,
+      "sha256": "bc436bd455e88946523bd83d441320b44ecc9cdd6e65718cd4fc78f4cd6defb7"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/macos-arm64/Headers/opencv2/core/vsx_utils.hpp",
+      "bytes": 50693,
+      "sha256": "c7341c6b7fdcaab866f1dd1da3f6cf4727d7950a144a0e619e2f848060fa9545"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/macos-arm64/Headers/opencv2/core.hpp",
+      "bytes": 166741,
+      "sha256": "97ebb5a0fc48fa2f12589e54bf97f2794d313cb95b2d47938d6afceaebbd8aa2"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/macos-arm64/Headers/opencv2/cvconfig.h",
+      "bytes": 3420,
+      "sha256": "fa7392c081700e3c1c59127419f0d2db231cb70341ceccdf0eeaf01585af3bef"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/macos-arm64/Headers/opencv2/flann/all_indices.h",
+      "bytes": 6155,
+      "sha256": "a79e2b68109d1e35dc27ff42e296a035cdd9356a8fcefa248b1a312c38349d17"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/macos-arm64/Headers/opencv2/flann/allocator.h",
+      "bytes": 6266,
+      "sha256": "df11437b7c656f2b0d653eac5c49233ef5dd6a416086ba3896ac070be3994b46"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/macos-arm64/Headers/opencv2/flann/any.h",
+      "bytes": 9292,
+      "sha256": "3b15f77754d790637d2ee5efd5ead1de2671717b87ce8d9852b1d40529040e4a"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/macos-arm64/Headers/opencv2/flann/autotuned_index.h",
+      "bytes": 21048,
+      "sha256": "f9cbef954daf806cf11300cc31e04d99fc35cd9944e3318ccdf75d6313699c65"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/macos-arm64/Headers/opencv2/flann/composite_index.h",
+      "bytes": 6094,
+      "sha256": "76d8de2871b81179a1d6a40ed300392380bf32cefaecf9c34fa987afc9bd0f2e"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/macos-arm64/Headers/opencv2/flann/config.h",
+      "bytes": 1822,
+      "sha256": "6d2592221725c766a89fa0fc006ecd70a135d5f5c396f69c3ed93243585c10e5"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/macos-arm64/Headers/opencv2/flann/defines.h",
+      "bytes": 4467,
+      "sha256": "93c8358b91f44488286b69ecb7355b3fb3c9a80e693e536f952f7c13acd2a5f1"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/macos-arm64/Headers/opencv2/flann/dist.h",
+      "bytes": 41328,
+      "sha256": "1eb42701b755c58a436c440f567c166ebe80c2cf1f4c98b134ad9aa7f361b93d"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/macos-arm64/Headers/opencv2/flann/dummy.h",
+      "bytes": 197,
+      "sha256": "751a24356b16b9016e02a33639261184c4e0ec98dfbfc91cfacf7113c25c1cc6"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/macos-arm64/Headers/opencv2/flann/dynamic_bitset.h",
+      "bytes": 4539,
+      "sha256": "bde6e9c2c6f3af5f8151c0055c4048963a077ec96e38ecfe39c37f1391314cba"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/macos-arm64/Headers/opencv2/flann/flann.hpp",
+      "bytes": 2367,
+      "sha256": "d6777a4b56eb6e146bfaea5c5b44a463fd3cabb4dea779ee1eee36b6f3dc145d"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/macos-arm64/Headers/opencv2/flann/flann_base.hpp",
+      "bytes": 9338,
+      "sha256": "b724d0593006e10b9a590056d3c57be9350d58b5386e792726a5a306fa348d53"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/macos-arm64/Headers/opencv2/flann/general.h",
+      "bytes": 2262,
+      "sha256": "c7e46e9651f0126a1d7b333705f1621a5ef5a836b13c4d8f8271c04ce05413be"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/macos-arm64/Headers/opencv2/flann/ground_truth.h",
+      "bytes": 3342,
+      "sha256": "242f2c1feb7b70a1711ed37e5521dbb1258ec8fc8c77777d1a9f6b05f0fd6d8d"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/macos-arm64/Headers/opencv2/flann/heap.h",
+      "bytes": 7200,
+      "sha256": "7ffa471b163712c0815c60d31b4dc69bf812f2c0229743b1e3ea53bd86eb22ab"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/macos-arm64/Headers/opencv2/flann/hierarchical_clustering_index.h",
+      "bytes": 26696,
+      "sha256": "b203f98b2fc71f9cf4443c8d948ab07d4bf07d7f5d4c496be20f921a6160fed9"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/macos-arm64/Headers/opencv2/flann/index_testing.h",
+      "bytes": 10806,
+      "sha256": "602a9ce7d71adec9277bcf43c320b5141e9a96979fb09d91555eccefbf139148"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/macos-arm64/Headers/opencv2/flann/kdtree_index.h",
+      "bytes": 21582,
+      "sha256": "bc621945fe2c73e0e5d2b99a7d074799a223b11b218252e5464c38b2b74fa096"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/macos-arm64/Headers/opencv2/flann/kdtree_single_index.h",
+      "bytes": 20652,
+      "sha256": "961cd81ee542a693199f60d56206d5654f2b2c766f0159fb0963a665478a6110"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/macos-arm64/Headers/opencv2/flann/kmeans_index.h",
+      "bytes": 69000,
+      "sha256": "9806b0de75c034c4cee832f9099127cfacd9f1c67dcaad97bc1d5b97ef82b267"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/macos-arm64/Headers/opencv2/flann/linear_index.h",
+      "bytes": 3821,
+      "sha256": "619ac5769c5dca9018cf5fbe435133f44bf8e2b2d3add540be1f612934d04fb3"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/macos-arm64/Headers/opencv2/flann/logger.h",
+      "bytes": 3845,
+      "sha256": "0186a1942b93317eb98ef33cd72b3d1dcdad7a45e73b99288230903fb147f167"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/macos-arm64/Headers/opencv2/flann/lsh_index.h",
+      "bytes": 15721,
+      "sha256": "483270f1b1673ca98e034b9eed651c78187d26d8330efc0cb8882b568dab16d6"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/macos-arm64/Headers/opencv2/flann/lsh_table.h",
+      "bytes": 18677,
+      "sha256": "cb2ffa12158a04fba440c1789201500b1fd54f5594be48494a9ceb496c356cde"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/macos-arm64/Headers/opencv2/flann/matrix.h",
+      "bytes": 3362,
+      "sha256": "b00618505e34831c140c2b91ec4bbe663c13b770c257dec9c7505a78ecb9b01c"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/macos-arm64/Headers/opencv2/flann/miniflann.hpp",
+      "bytes": 6832,
+      "sha256": "03781603df865272cb64fbc9d451e5e923f6662ba6638a975077f0b032905bb0"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/macos-arm64/Headers/opencv2/flann/nn_index.h",
+      "bytes": 6089,
+      "sha256": "2b2dcb8e795aec4644754f649ce1dcd278a420091a7c23e80a391a4041a31122"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/macos-arm64/Headers/opencv2/flann/object_factory.h",
+      "bytes": 2931,
+      "sha256": "e216c92a41824c593c535f0719afc8cb24e978573e73c11024a9bb9129039604"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/macos-arm64/Headers/opencv2/flann/params.h",
+      "bytes": 4375,
+      "sha256": "e625d2956c5262657a3f84a98899f426948b69c9aff168a11c1dc4e9d506fd12"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/macos-arm64/Headers/opencv2/flann/random.h",
+      "bytes": 4178,
+      "sha256": "03d2bcc144c4e2375b8f61bc84cbca67c6eb2c88f0e90f04cdc4e0ac66b54934"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/macos-arm64/Headers/opencv2/flann/result_set.h",
+      "bytes": 15297,
+      "sha256": "089af1f1fc92208170db1f4d70c2f98b1addf938eebb23691513aaeabb33a17b"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/macos-arm64/Headers/opencv2/flann/sampling.h",
+      "bytes": 2881,
+      "sha256": "4c690158f26086cb0cc022166ef4708d99574ed4a6ecac03f69edc61be5b53cc"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/macos-arm64/Headers/opencv2/flann/saving.h",
+      "bytes": 5910,
+      "sha256": "223b76574d89e3dabca55980758dfc9fa2038baf0b190a63ffa3c42a65be2452"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/macos-arm64/Headers/opencv2/flann/simplex_downhill.h",
+      "bytes": 5789,
+      "sha256": "40b4f2cc5421e6823cf6c3bebdda76d285b8023761dd47c0bb4f23ec4f824959"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/macos-arm64/Headers/opencv2/flann/timer.h",
+      "bytes": 2586,
+      "sha256": "c1ca9cc4ebe738c63bcd394b98b636aca4ba82a67139a04999db89c7d18de5b3"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/macos-arm64/Headers/opencv2/flann.hpp",
+      "bytes": 28185,
+      "sha256": "efe55efdfce96ec6bc31f9ad145562a9531b1afd3f61441ed6d577877bb91c88"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/macos-arm64/Headers/opencv2/geometry/2d.hpp",
+      "bytes": 43785,
+      "sha256": "6853c3c0fed228da9a5055b9ec1d5f5f42d32c0d6c282abab28e8718da80c901"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/macos-arm64/Headers/opencv2/geometry/3d.hpp",
+      "bytes": 138127,
+      "sha256": "3582764e934066d251d6653312c709c42c1bac1513f50ca2cb853d8eb694546e"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/macos-arm64/Headers/opencv2/geometry/detail/gcgraph.hpp",
+      "bytes": 11738,
+      "sha256": "e9e67386e93dd84a428af70e31313a0240a4df982f6c184d50180d9d6c2ea2f9"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/macos-arm64/Headers/opencv2/geometry/detail/optimizer.hpp",
+      "bytes": 3514,
+      "sha256": "bc0bdfc19af89f3bcd9a6cfa390f20b500643e2dec419219075729aebb8aedf3"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/macos-arm64/Headers/opencv2/geometry/mst.hpp",
+      "bytes": 2260,
+      "sha256": "2f6868b310b9f73dccee2833dd8764efaeb1e0e7d9c9bd7dd570353bdcb9d493"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/macos-arm64/Headers/opencv2/geometry/segment.hpp",
+      "bytes": 19174,
+      "sha256": "f98f99f34f9d0270c0c4395ee03032ddf65f20b95afe68383f216e3cc3f4a97a"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/macos-arm64/Headers/opencv2/geometry.hpp",
+      "bytes": 773,
+      "sha256": "137184223f38317c16dbc11050e125acadd9878ec8093e4a6d7dd9c12c6a82bd"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/macos-arm64/Headers/opencv2/imgproc/bindings.hpp",
+      "bytes": 1785,
+      "sha256": "c4172c2efc2a19f1eafb0746b5ccbf19482b6b444088fefef7e61e8baabfd2eb"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/macos-arm64/Headers/opencv2/imgproc/hal/hal.hpp",
+      "bytes": 13288,
+      "sha256": "efecd002537f5d66489e05401dadca222785c8bd4c69d7d70e1e131fd69a0097"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/macos-arm64/Headers/opencv2/imgproc/hal/interface.h",
+      "bytes": 1236,
+      "sha256": "27dd95facd92c6ca8e6fe4b981c51dbdb22b9dafba133cf2be0f5a03f5d8152e"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/macos-arm64/Headers/opencv2/imgproc/imgproc.hpp",
+      "bytes": 2370,
+      "sha256": "f519aaf5d2676014d46f0f29719baaa98c14c84bcf2311c10325e210a4103e70"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/macos-arm64/Headers/opencv2/imgproc.hpp",
+      "bytes": 248270,
+      "sha256": "3cd23b6fa2a312fa4120ddab0dda0b520a2ff5ee7a0fc1e1130f5e74ab3f5591"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/macos-arm64/Headers/opencv2/opencv.hpp",
+      "bytes": 3585,
+      "sha256": "e50ff7e3fcbfb994f353058c8f9d40816b73f274b6fe8a418ba72dd9b5762dda"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/macos-arm64/Headers/opencv2/opencv_modules.hpp",
+      "bytes": 452,
+      "sha256": "c97768528818f5bd44ee4568d7f0f58132e5e7cd9d58a4544b254c00426e451e"
+    },
+    {
+      "file": "Runtime/FolioOCRRuntime.xcframework/macos-arm64/libFolioOCRRuntime.a",
+      "bytes": 21044128,
+      "sha256": "c6db7f4bd211f2266d4a0f94311ac11f627fb9105df048cbf51285f0f4097548"
+    }
+  ],
+  "compiledRuntimeSourcesPatched": false,
+  "PaddleOCR": {
+    "commit": "dab3fe35379033fdcb2d0e9572fac0b36c9a9ebf",
+    "adaptedPipelineSources": [
+      "deploy/cpp_infer/src/modules/text_detection/processors.cc",
+      "deploy/cpp_infer/src/modules/text_recognition/processors.cc",
+      "ppocr/data/imaug/operators.py",
+      "ppocr/postprocess/db_postprocess.py",
+      "ppocr/postprocess/rec_postprocess.py",
+      "tools/infer/predict_det.py",
+      "tools/infer/predict_system.py",
+      "tools/infer/utility.py"
+    ]
+  },
+  "adapterSources": [
+    {
+      "file": "Native/CTCDecoder.cpp",
+      "bytes": 7497,
+      "sha256": "623c3baa346639e2b7f5613c5e57917d289c6e4b036ca9099de3f3af529d2176"
+    },
+    {
+      "file": "Native/CTCDecoder.hpp",
+      "bytes": 2282,
+      "sha256": "a2acd154e83a670dbf5c2aa201047ff7e80d441881455d7b3323f8d7e2ff5f84"
+    },
+    {
+      "file": "Native/Model.cpp",
+      "bytes": 4993,
+      "sha256": "c4192a00a3e2d52e9a3470c29d6a16a8c6e85070b6523a01c78f2da657b3185a"
+    },
+    {
+      "file": "Native/Model.hpp",
+      "bytes": 777,
+      "sha256": "adc2c29f24f1ab62e2ca0debd60f1c9162b822a6c657ba32a669116a78f8111f"
+    },
+    {
+      "file": "Native/PaddlePostprocess.cpp",
+      "bytes": 16475,
+      "sha256": "6c612f3e197decab207a8daae9b3330f83e4f5f09b7f803f33fa72797ece89a8"
+    },
+    {
+      "file": "Native/PaddlePostprocess.hpp",
+      "bytes": 2112,
+      "sha256": "8a0ca7725a22f77be94dd3865f7c9ede36a676e5d03d3faf98b3ada536d7f2a0"
+    },
+    {
+      "file": "Native/Pipeline.cpp",
+      "bytes": 10490,
+      "sha256": "2d12b774528aa9a1f579fd4f6864e2504039f34166fff0a243a9e5cd6f73d763"
+    },
+    {
+      "file": "Native/include/FolioPaddleOCR.h",
+      "bytes": 1523,
+      "sha256": "390e370006e2d517a4d09b7f7419dddb071cd6f5d76adc1e05497895c1950039"
+    },
+    {
+      "file": "Swift/FolioPaddleOCR.swift",
+      "bytes": 6606,
+      "sha256": "ae6eb0873262a159231be7065d81ac9a66d120354a804ed9d5ddee967444b296"
+    },
+    {
+      "file": "ThirdParty/clipper.LICENSE.txt",
+      "bytes": 1338,
+      "sha256": "c256cde3b70bdf669c850f607e80ce2ecb7e8efb13e8302fbaa7f31910bafecd"
+    },
+    {
+      "file": "ThirdParty/clipper.cpp",
+      "bytes": 137874,
+      "sha256": "711f4374ca6e80ca50d786fd53fba20db394a1bae2a8d0d71b38cff535698ec8"
+    },
+    {
+      "file": "ThirdParty/clipper.hpp",
+      "bytes": 14399,
+      "sha256": "e37c594a918940da4e5d0436c5ab91bd0f6148e6c16a5e9d362514ca8f3923e7"
+    }
+  ]
+}

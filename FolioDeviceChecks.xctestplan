@@ -23,7 +23,10 @@
         "identifier": "E2F5BB93307E4E0200AB4E24",
         "name": "FolioDeviceUITests"
       },
-      "parallelizable": false
+      "parallelizable": false,
+      "selectedTests": [
+        "FolioLocalKnowledgeFlowTests/testEvidenceSaveDismissesSearchAndReopensOriginal()"
+      ]
     }
   ],
   "version": 1

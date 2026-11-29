@@ -5,11 +5,11 @@ import FolioKnowledge
 /// quotation checks remain on WikiWorkspace; models never acquire write access.
 public actor WikiKnowledgeQuery {
   private static let markdownProducer = "folio.knowledge.v1." + WikiPDFExtractor.identifier + ".chunks.bytes800-1200.v2"
-  private static let pdfProducer = markdownProducer + ".regions.v1." + WikiPDFOCR.identifier
-    + "." + WikiPDFOCR.regionalIdentifier + "." + ProcessInfo.processInfo.operatingSystemVersionString
+  private let pdfProducer: String
   private let workspace: WikiWorkspace
   private let embedding: (any WikiSemanticEmbedding)?
   private let relevance: (any WikiSemanticRelevance)?
+  private let policy: WikiSemanticSearchPolicy?
   private var busy = false
   private var releaseWhenIdle = false
 
@@ -44,9 +44,11 @@ public actor WikiKnowledgeQuery {
   }
 
   public init(workspace: WikiWorkspace, embedding: (any WikiSemanticEmbedding)? = nil,
-    relevance: (any WikiSemanticRelevance)? = nil
+    relevance: (any WikiSemanticRelevance)? = nil, policy: WikiSemanticSearchPolicy? = nil
   ) {
-    self.workspace = workspace; self.embedding = embedding; self.relevance = relevance
+    self.workspace = workspace; self.embedding = embedding; self.relevance = relevance; self.policy = policy
+    pdfProducer = Self.markdownProducer + ".regions.v1." + workspace.pdfOCRProfile.identifier
+      + "." + ProcessInfo.processInfo.operatingSystemVersionString
   }
 
   public func prepare() async throws -> WikiKnowledgeCoverage {
@@ -72,6 +74,10 @@ public actor WikiKnowledgeQuery {
     if useSemantic, embedding == nil || relevance == nil {
       throw WikiError.unavailable("뜻으로 찾기에는 검색 모델과 관련성 검사 모델이 모두 필요합니다.")
     }
+    let searchPolicy: WikiSemanticSearchPolicy?
+    if useSemantic, let embedding, let relevance {
+      searchPolicy = try WikiSemanticSearchPolicy.resolve(policy, embedding: embedding, relevance: relevance, purpose: .retrieval)
+    } else { searchPolicy = nil }
     let prepared = try await prepareIndex(documentID: documentID)
     let coverage = try await coverage(of: prepared)
     // Even a whole-library query uses its successfully prepared sources rather
@@ -88,22 +94,14 @@ public actor WikiKnowledgeQuery {
     var diagnostics = coverage.diagnostics
     var semanticComplete = false
     let selected: [WikiKnowledgeEvidence]
-    if useSemantic, let embedding, let relevance {
-      guard (1...2_048).contains(embedding.dimensions) else {
-        throw WikiError.invalidSource("검색 벡터 크기는 1...2,048이어야 합니다.")
-      }
-      // These are the existing E5-small + mMARCO MiniLM rejection thresholds,
-      // not a model-independent probability or factual accuracy guarantee.
-      if !embedding.identifier.hasPrefix("multilingual-e5-small.") || !relevance.identifier.hasPrefix("mmarco-minilm.") {
-        diagnostics.append("의미 검색 임계값은 E5-small·mMARCO MiniLM 기준입니다. 다른 모델의 품질은 별도 보정이 필요합니다.")
-      }
+    if useSemantic, let embedding, let relevance, let searchPolicy {
       let queryVector = try await embedding.vector(for: question, role: .query)
       try await checkAdmission()
       guard let normalizedQuery = Self.normalized(queryVector), normalizedQuery.count == embedding.dimensions else {
         throw WikiError.invalidSource("검색 모델이 올바르지 않은 질문 벡터를 반환했습니다.")
       }
       let pipeline = "knowledge.vector.v1." + SourceDigest.sha256(try Self.json([
-        Self.markdownProducer, embedding.identifier, relevance.identifier, "normalized-dot.075.rerank.-3.gap2"
+        Self.markdownProducer, embedding.identifier, relevance.identifier, try searchPolicy.fingerprint
       ]))
       var candidates: [DenseCandidate] = []
       var cursor: Int64 = 0
@@ -137,7 +135,7 @@ public actor WikiKnowledgeQuery {
               modelID: pipeline, valueJSON: Self.json(Vector(vector: vector))) else { throw WikiError.changedSource }
           }
           let score = zip(normalizedQuery, vector).reduce(0.0) { $0 + $1.0 * $1.1 }
-          if score >= WikiLocalSemanticSearch.minimumCandidateSimilarity {
+          if score >= searchPolicy.minimumCandidateSimilarity {
             let anchor = Anchor(evidence)
             if let existing = candidates.firstIndex(where: { $0.anchor == anchor }) {
               let previous = candidates[existing]
@@ -161,22 +159,12 @@ public actor WikiKnowledgeQuery {
         scores = try await relevance.scores(query: question, passages: passages)
         try await checkAdmission()
       }
-      guard scores.count == pool.count, scores.compactMap({ $0 }).allSatisfy(\.isFinite) else {
-        throw WikiError.invalidSource("관련성 검사 모델이 올바르지 않은 점수를 반환했습니다.")
-      }
+      let ranked = try searchPolicy.rankedRelevanceIndices(scores, expectedCount: pool.count)
       if scores.contains(where: { $0 == nil }) {
         semanticComplete = false
         diagnostics.append("일부 후보를 관련성 검사하지 못했습니다. 검사하지 않은 후보는 결과에 포함하지 않습니다.")
       }
-      var ranked = scores.enumerated().compactMap { rank, score -> (rank: Int, score: Double)? in
-        guard let score, score >= WikiLocalSemanticSearch.minimumRelevanceScore else { return nil }
-        return (rank, score)
-      }
-      ranked.sort { $0.score == $1.score ? $0.rank < $1.rank : $0.score > $1.score }
-      if let best = ranked.first?.score {
-        ranked.removeAll { $0.score < best - WikiLocalSemanticSearch.maximumRelevanceGap }
-      }
-      selected = ranked.prefix(10).map { pool[$0.rank] }
+      selected = ranked.prefix(10).map { pool[$0] }
     } else {
       selected = Self.relevanceCandidates(lexical: lexical, dense: [], concepts: concepts.evidence).prefix(10).map { $0 }
     }
@@ -252,7 +240,7 @@ public actor WikiKnowledgeQuery {
     var retained = Set<String>()
     for source in inventory.sources {
       try Task.checkCancellation()
-      let producer = source.kind == .pdf ? Self.pdfProducer : Self.markdownProducer
+      let producer = source.kind == .pdf ? pdfProducer : Self.markdownProducer
       let envelope: Envelope?
       if let record = cached[source.id], record.revision == source.indexRevision, record.producer == producer,
         let decoded = try? JSONDecoder().decode(Envelope.self, from: Data(record.payload.utf8)),

@@ -28,21 +28,23 @@ public struct WikiSemanticSearchReport: Codable, Sendable {
 /// Opt-in multilingual retrieval. The optional provider owns the model; this
 /// actor owns source validation, derived-cache identity, budgets and rejection.
 public actor WikiLocalSemanticSearch {
-  public static let minimumSimilarity = 0.83
-  public static let maximumScoreGap = 0.015
-  public static let minimumCandidateSimilarity = 0.75
-  public static let minimumRelevanceScore = -3.0
-  public static let maximumRelevanceGap = 2.0
+  public static let minimumSimilarity = WikiSemanticSearchPolicy.folioE5MiniLM.minimumSimilarity
+  public static let maximumScoreGap = WikiSemanticSearchPolicy.folioE5MiniLM.maximumScoreGap
+  public static let minimumCandidateSimilarity = WikiSemanticSearchPolicy.folioE5MiniLM.minimumCandidateSimilarity
+  public static let minimumRelevanceScore = WikiSemanticSearchPolicy.folioE5MiniLM.minimumRelevanceScore
+  public static let maximumRelevanceGap = WikiSemanticSearchPolicy.folioE5MiniLM.maximumRelevanceGap
   public static let maximumRelevanceCandidates = 20
   public static let maximumSections = 512
   private let embedding: (any WikiSemanticEmbedding)?
   private let relevance: (any WikiSemanticRelevance)?
+  private let policy: WikiSemanticSearchPolicy?
   private var isSearching = false
   private var releaseWhenIdle = false
   private struct CachedVector: Codable { let vector: [Double] }
 
-  public init(embedding: (any WikiSemanticEmbedding)? = nil, relevance: (any WikiSemanticRelevance)? = nil) {
-    self.embedding = embedding; self.relevance = relevance
+  public init(embedding: (any WikiSemanticEmbedding)? = nil, relevance: (any WikiSemanticRelevance)? = nil,
+    policy: WikiSemanticSearchPolicy? = nil) {
+    self.embedding = embedding; self.relevance = relevance; self.policy = policy
   }
 
   public func releaseResources() async {
@@ -50,6 +52,19 @@ public actor WikiLocalSemanticSearch {
     releaseWhenIdle = false
     await embedding?.releaseResources()
     await relevance?.releaseResources()
+  }
+
+  /// Uses the same immutable models and policy as search, before source preparation.
+  package func relationSimilarityThreshold() throws -> Double {
+    guard let embedding else {
+      throw WikiError.unavailable("다국어 의미 검색 모델이 연결되지 않았습니다. 기본 검색은 계속 사용할 수 있습니다.")
+    }
+    let searchPolicy = try WikiSemanticSearchPolicy.resolve(policy, embedding: embedding,
+      relevance: relevance, purpose: .similarity)
+    guard let threshold = searchPolicy.minimumRelationSimilarity else {
+      throw WikiError.unavailable("이 모델의 관계 제안 판정 기준이 설정되지 않았습니다. 원문을 확인해 직접 연결할 수 있습니다.")
+    }
+    return threshold
   }
 
   public func search(workspace: WikiWorkspace, query: String, limit: Int = 10,
@@ -73,11 +88,12 @@ public actor WikiLocalSemanticSearch {
     if purpose == .retrieval, relevance == nil {
       throw WikiError.unavailable("관련성 검사 모델이 연결되지 않았습니다. 기본 검색을 사용해 주세요.")
     }
-    guard (1...2048).contains(embedding.dimensions) else { throw WikiError.invalidSource("Embedding dimensions exceed the supported budget.") }
+    let searchPolicy = try WikiSemanticSearchPolicy.resolve(policy, embedding: embedding, relevance: relevance, purpose: purpose)
     guard let queryVector = Self.normalized(try await embedding.vector(for: query, role: .query)),
       queryVector.count == embedding.dimensions else { throw WikiError.invalidSource("Invalid query vector.") }
     let modelID = embedding.identifier + ".source-p3." + purpose.rawValue
       + (purpose == .retrieval ? ".joint1." + (relevance?.identifier ?? "") : "")
+      + ".policy." + (try searchPolicy.fingerprint)
     let producer = Self.cacheProducer(modelID: modelID, purpose: purpose)
     let snapshot = try await workspace.refresh()
     let epoch = try WikiSearchEpoch.revision(snapshot)
@@ -117,7 +133,7 @@ public actor WikiLocalSemanticSearch {
       }
       indexed += 1; bytes += vector.count * MemoryLayout<Double>.size
       let score = zip(queryVector, vector).reduce(0.0) { $0 + $1.0 * $1.1 }
-      if score >= (purpose == .retrieval ? Self.minimumCandidateSimilarity : Self.minimumSimilarity) {
+      if score >= (purpose == .retrieval ? searchPolicy.minimumCandidateSimilarity : searchPolicy.minimumSimilarity) {
         passageTexts[section.id] = section.sourceText
         matches.append(.init(title: doc.title, excerpt: String(section.sourceText.prefix(1000)), similarity: score,
           reference: WikiEvidenceReference(workspaceID: snapshot.workspace.id, document: doc, section: section), relevanceScore: nil))
@@ -134,21 +150,16 @@ public actor WikiLocalSemanticSearch {
         return text
       }
       let scores = try await relevance.scores(query: query, passages: passages)
-      guard scores.count == candidates.count, scores.compactMap({ $0 }).allSatisfy(\.isFinite) else {
-        throw WikiError.invalidSource("Invalid relevance scores.")
-      }
+      let ranked = try searchPolicy.rankedRelevanceIndices(scores, expectedCount: candidates.count)
       checked = scores.compactMap { $0 }.count; relevanceComplete = checked == candidates.count
       if relevanceComplete == false { diagnostics.append(.init(path: "", reason: "semantic_relevance_partial: 512 pair tokens, 5 seconds scoring budget")) }
-      matches = zip(candidates, scores).compactMap { match, score in
-        guard let score, score >= Self.minimumRelevanceScore else { return nil }
+      matches = ranked.map { index in
+        let match = candidates[index]
         return .init(title: match.title, excerpt: match.excerpt, similarity: match.similarity,
-          reference: match.reference, relevanceScore: score)
+          reference: match.reference, relevanceScore: scores[index])
       }
-      matches.sort { $0.relevanceScore == $1.relevanceScore ? ($0.similarity == $1.similarity ? $0.id < $1.id : $0.similarity > $1.similarity)
-        : ($0.relevanceScore ?? -.infinity) > ($1.relevanceScore ?? -.infinity) }
-      if let best = matches.first?.relevanceScore { matches.removeAll { ($0.relevanceScore ?? -.infinity) < best - Self.maximumRelevanceGap } }
     } else if let best = matches.first?.similarity {
-      matches.removeAll { $0.similarity < best - Self.maximumScoreGap }
+      matches.removeAll { $0.similarity < best - searchPolicy.maximumScoreGap }
     }
     // Revalidate after BOTH model stages. Neither a slow relevance model nor
     // closing/changing the source may authorize stale evidence.

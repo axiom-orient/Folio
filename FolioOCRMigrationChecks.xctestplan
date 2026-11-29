@@ -1,0 +1,39 @@
+{
+  "configurations": [
+    {
+      "id": "B56C05DA-C403-41D9-BA21-046C1DF1164B",
+      "name": "OCR migration",
+      "options": {}
+    }
+  ],
+  "defaultOptions": {
+    "codeCoverage": false,
+    "performanceAntipatternCheckerEnabled": false,
+    "testInteropMode": "complete"
+  },
+  "testTargets": [
+    {
+      "target": {
+        "containerPath": "container:Folio.xcodeproj",
+        "identifier": "E2BC834530A0A86D00CE7350",
+        "name": "FolioRuntimeChecks"
+      },
+      "parallelizable": false,
+      "selectedTests": [
+        "FolioOCRCitationMigrationSetup/testCreateIsolatedLegacyCitationLibrary()"
+      ]
+    },
+    {
+      "target": {
+        "containerPath": "container:Folio.xcodeproj",
+        "identifier": "E2F5BB93307E4E0200AB4E24",
+        "name": "FolioDeviceUITests"
+      },
+      "parallelizable": false,
+      "selectedTests": [
+        "FolioOCRCitationMigrationUITests/testCompareApproveAndReopenAfterRelaunch()"
+      ]
+    }
+  ],
+  "version": 1
+}

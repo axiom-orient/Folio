@@ -13,7 +13,8 @@ import FolioKnowledgeApple
     }.joined()
     try fixture.write(source)
     let embedding = QueryEmbedding()
-    let engine = WikiKnowledgeQuery(workspace: fixture.workspace, embedding: embedding, relevance: QueryRelevance())
+    let engine = WikiKnowledgeQuery(workspace: fixture.workspace, embedding: embedding, relevance: QueryRelevance(),
+      policy: try semanticTestPolicy(embedding: embedding, relevance: QueryRelevance()))
     let coverage = try await engine.prepare()
     #expect(coverage.complete && coverage.blockCount >= 600)
     #expect(await embedding.passageCount() == 0)
@@ -39,7 +40,8 @@ import FolioKnowledgeApple
     try fixture.write(source)
     let other = fixture.root.appendingPathComponent("notes/other.md")
     try Data("---\nid: other\n---\n# Other\ntarget-evidence 다른 자료의 동시 작업.\n".utf8).write(to: other)
-    let engine = WikiKnowledgeQuery(workspace: fixture.workspace, embedding: QueryEmbedding(), relevance: QueryRelevance())
+    let engine = WikiKnowledgeQuery(workspace: fixture.workspace, embedding: QueryEmbedding(), relevance: QueryRelevance(),
+      policy: try semanticTestPolicy(embedding: QueryEmbedding(), relevance: QueryRelevance()))
     let index = try await engine.prepare()
     let answer = try await engine.answer("report parallel tasks stop", documentID: "selected", useSemantic: true)
 
@@ -55,7 +57,8 @@ import FolioKnowledgeApple
     let fixture = try QueryFixture(); defer { fixture.remove() }
     try fixture.write("---\nid: small\n---\n# One\ntarget-evidence eligible quotation.\n# Two\nunscored quotation.\n# Three\nover-budget quotation.\n")
     let engine = WikiKnowledgeQuery(workspace: fixture.workspace,
-      embedding: QueryEmbedding(allCandidates: true), relevance: QueryRelevance())
+      embedding: QueryEmbedding(allCandidates: true), relevance: QueryRelevance(),
+      policy: try semanticTestPolicy(embedding: QueryEmbedding(allCandidates: true), relevance: QueryRelevance()))
     let answer = try await engine.answer("eligible unscored", useSemantic: true)
     #expect(!answer.coverage.semanticComplete)
     #expect(answer.evidence.count == 1 && answer.evidence[0].text.contains("eligible"))
@@ -81,7 +84,8 @@ import FolioKnowledgeApple
     let fixture = try QueryFixture(); defer { fixture.remove() }
     try fixture.write("---\nid: changing\n---\n# Work\ntarget-evidence original quotation.\n")
     let embedding = GatedQueryEmbedding()
-    let engine = WikiKnowledgeQuery(workspace: fixture.workspace, embedding: embedding, relevance: QueryRelevance())
+    let engine = WikiKnowledgeQuery(workspace: fixture.workspace, embedding: embedding, relevance: QueryRelevance(),
+      policy: try semanticTestPolicy(embedding: embedding, relevance: QueryRelevance()))
     let pending = Task { try await engine.answer("parallel tasks stop", useSemantic: true) }
     await embedding.waitUntilEntered()
     await #expect(throws: WikiError.self) { try await engine.prepare() }
@@ -102,7 +106,8 @@ import FolioKnowledgeApple
     let other = fixture.root.appendingPathComponent("notes/other.md")
     try Data("---\nid: other\n---\n# Other\ntarget-evidence original quotation.\n".utf8).write(to: other)
     let embedding = QueryEmbedding()
-    let engine = WikiKnowledgeQuery(workspace: fixture.workspace, embedding: embedding, relevance: QueryRelevance())
+    let engine = WikiKnowledgeQuery(workspace: fixture.workspace, embedding: embedding, relevance: QueryRelevance(),
+      policy: try semanticTestPolicy(embedding: embedding, relevance: QueryRelevance()))
     let otherAnswer = try await engine.answer("parallel tasks stop", documentID: "other", useSemantic: true)
     let otherSource = try #require(otherAnswer.evidence.first?.source.id)
     let otherRecord = try #require(try await fixture.workspace.projection.knowledgeDocuments().first { $0.id == otherSource })

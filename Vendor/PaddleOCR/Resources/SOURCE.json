@@ -1,0 +1,25 @@
+{
+  "modelPublisher": "PaddlePaddle/PaddleOCR",
+  "distribution": "RapidAI/RapidOCR v3.10.0",
+  "modelScopeFileRevision": "1975202f1dcba8edb918378de609dabb12db7010",
+  "assets": [
+    {
+      "file": "det.mnn",
+      "url": "https://www.modelscope.cn/models/RapidAI/RapidOCR/resolve/v3.10.0/mnn/PP-OCRv5/det/ch_PP-OCRv5_det_mobile.mnn",
+      "bytes": 4739056,
+      "sha256": "945745e4ee741fca2cce057c1f900132516425120b6d62e2d76a8e7fda0d8018"
+    },
+    {
+      "file": "rec.mnn",
+      "url": "https://www.modelscope.cn/models/RapidAI/RapidOCR/resolve/v3.10.0/mnn/PP-OCRv5/rec/korean_PP-OCRv5_rec_mobile.mnn",
+      "bytes": 13440256,
+      "sha256": "c55ecd24f787a9fdcb33c3987ba220d291370c4691503a822f742d625422a830"
+    },
+    {
+      "file": "ppocrv5_korean_dict.txt",
+      "url": "https://www.modelscope.cn/models/RapidAI/RapidOCR/resolve/v3.10.0/paddle/PP-OCRv5/rec/korean_PP-OCRv5_rec_mobile/ppocrv5_korean_dict.txt",
+      "bytes": 47451,
+      "sha256": "a88071c68c01707489baa79ebe0405b7beb5cca229f4fc94cc3ef992328802d7"
+    }
+  ]
+}

@@ -8,11 +8,11 @@ struct KnowledgeFixture: Sendable {
   let root: URL
   let workspace: WikiWorkspace
 
-  init() throws {
+  init(pdfOCRProvider: (any WikiPDFOCRProvider)? = nil) throws {
     base = FileManager.default.temporaryDirectory.appendingPathComponent("FolioKnowledge-" + UUID().uuidString)
     root = base.appendingPathComponent("Source")
     try WikiWorkspace.create(at: root, name: "Knowledge verification")
-    workspace = try WikiWorkspace(root: root, localStateDirectory: base.appendingPathComponent("State"))
+    workspace = try WikiWorkspace(root: root, localStateDirectory: base.appendingPathComponent("State"), pdfOCRProvider: pdfOCRProvider)
   }
 
   func write(_ text: String, path: String) throws {

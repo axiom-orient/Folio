@@ -1,12 +1,17 @@
 import Foundation
+import FolioKnowledgeApple
 
 /// All SDK state belongs to this host. Construction performs no I/O or migration.
 public struct FolioConfiguration: Sendable {
   public let stateDirectory: URL
   public let namespace: String
   public let sourceAccess: FolioSourceAccess
+  public let knowledgeSearchProviders: FolioKnowledgeSearchProviders?
+  public let pdfOCRProvider: (any WikiPDFOCRProvider)?
 
-  public init(stateDirectory: URL, namespace: String, sourceAccess: FolioSourceAccess = FolioSourceAccess()) throws {
+  public init(stateDirectory: URL, namespace: String, sourceAccess: FolioSourceAccess = FolioSourceAccess(),
+    knowledgeSearchProviders: FolioKnowledgeSearchProviders? = nil,
+    pdfOCRProvider: (any WikiPDFOCRProvider)? = nil) throws {
     guard stateDirectory.isFileURL, stateDirectory.path.hasPrefix("/"),
       !namespace.isEmpty, namespace.utf8.count <= 200,
       namespace.utf8.allSatisfy({ (48...57).contains($0) || (65...90).contains($0) || (97...122).contains($0) || [45, 46, 95].contains($0) }) else {
@@ -15,6 +20,8 @@ public struct FolioConfiguration: Sendable {
     self.stateDirectory = try FolioStatePaths.canonicalDirectoryLocation(stateDirectory)
     self.namespace = namespace
     self.sourceAccess = sourceAccess
+    self.knowledgeSearchProviders = knowledgeSearchProviders
+    self.pdfOCRProvider = pdfOCRProvider
   }
 }
 

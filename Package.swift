@@ -29,6 +29,7 @@ let package = Package(
     .library(name: "FolioSemanticModels", targets: ["FolioSemanticModels"]),
     .library(name: "FolioCore", targets: ["FolioCore"]),
     .library(name: "FolioSDKUI", targets: ["FolioSDKUI"]),
+    .library(name: "FolioOCR", targets: ["FolioOCR"]),
     // Compatibility products for the existing Folio application and adapters.
     .library(name: "FolioUI", targets: ["FolioUI"]),
     .library(name: "FolioKnowledge", targets: ["FolioKnowledge"]),
@@ -40,6 +41,14 @@ let package = Package(
     .package(url: "https://github.com/weichsel/ZIPFoundation.git", exact: "0.9.20"),
   ],
   targets: [
+    .binaryTarget(name: "FolioOCRRuntime", path: "Vendor/PaddleOCR/Runtime/FolioOCRRuntime.xcframework"),
+    .target(name: "FolioPaddleBridge", dependencies: ["FolioOCRRuntime"],
+      path: "Vendor/PaddleOCR", exclude: ["ThirdParty/clipper.LICENSE.txt"], sources: ["Native", "ThirdParty"], publicHeadersPath: "Native/include",
+      cxxSettings: [.headerSearchPath("Native"), .headerSearchPath("ThirdParty")], linkerSettings: [.linkedLibrary("c++"), .linkedLibrary("z")]),
+    .target(name: "FolioOCR", dependencies: ["FolioKnowledge", "FolioKnowledgeApple", "FolioPaddleBridge"],
+      path: "Vendor/PaddleOCR", exclude: ["Native", "ThirdParty", "Runtime", "build-native.py", "PROVENANCE.json"],
+      sources: ["Swift"], resources: [.copy("Resources/det.mnn"), .copy("Resources/rec.mnn"),
+        .copy("Resources/ppocrv5_korean_dict.txt"), .copy("Resources/SOURCE.json"), .copy("Licenses")]),
     .systemLibrary(name: "FolioKnowledgeSQLite", path: "Vendor/KnowledgeKit/Sources/KnowledgeKitSQLite"),
     .target(name: "FolioKnowledge", dependencies: ["FolioKnowledgeSQLite",
       .product(name: "Markdown", package: "swift-markdown"), .product(name: "Yams", package: "Yams")],
@@ -59,6 +68,7 @@ let package = Package(
     .target(name: "FolioCore", dependencies: ["FolioKnowledge", "FolioKnowledgeApple"]),
     .target(name: "FolioSDKUI", dependencies: ["FolioCore"]),
     .target(name: "FolioUI", dependencies: [
+      "FolioOCR",
       "FolioSemanticModels",
       "FolioCore",
       .target(name: "FolioAgents", condition: .when(platforms: [.macOS])),
@@ -70,12 +80,13 @@ let package = Package(
     .target(name: "FolioAgents", dependencies: [.product(name: "Yams", package: "Yams")]),
     .target(name: "FolioVaultImport", dependencies: [.product(name: "Yams", package: "Yams"), "FolioKnowledge"]),
     .target(name: "FolioDevelopment"),
-    .testTarget(name: "FolioKnowledgeTests", dependencies: ["FolioKnowledge", "FolioKnowledgeApple", "FolioSemanticModels"], resources: [.copy("Fixtures")]),
+    .testTarget(name: "FolioKnowledgeTests", dependencies: ["FolioKnowledge", "FolioKnowledgeApple", "FolioSemanticModels", "FolioOCR"], resources: [.copy("Fixtures")]),
     .testTarget(name: "FolioCoreTests", dependencies: ["FolioCore", "FolioKnowledge", "FolioKnowledgeApple"]),
     .testTarget(name: "FolioUITests", dependencies: ["FolioUI", .product(name: "Markdown", package: "swift-markdown")]),
     .testTarget(name: "FolioAgentsTests", dependencies: ["FolioAgents"]),
     .testTarget(name: "FolioVaultImportTests", dependencies: ["FolioVaultImport", "FolioKnowledge"]),
     .testTarget(name: "FolioDevelopmentTests", dependencies: ["FolioDevelopment"]),
   ] + platformTargets,
-  swiftLanguageModes: [.v6]
+  swiftLanguageModes: [.v6],
+  cxxLanguageStandard: .cxx17
 )

@@ -35,29 +35,35 @@ struct WikiKnowledgeConceptBinding: Codable, Equatable, Sendable {
 enum WikiKnowledgeRecordPayload: Equatable {
   case concept(WikiKnowledgeConcept)
   case assertion(WikiKnowledgeAssertion)
+  case ocrMigration(WikiOCRCitationMigration)
 
-  var id: String { switch self { case .concept(let value): value.id; case .assertion(let value): value.id } }
-  var role: String { switch self { case .concept: "concept"; case .assertion: "assertion" } }
-  var accepted: Bool { switch self { case .concept(let value): value.state == .accepted; case .assertion(let value): value.state == .accepted } }
+  var id: String { switch self { case .concept(let value): value.id; case .assertion(let value): value.id; case .ocrMigration(let value): value.id } }
+  var role: String { switch self { case .concept: "concept"; case .assertion: "assertion"; case .ocrMigration: "ocrMigration" } }
+  var accepted: Bool { switch self { case .concept(let value): value.state == .accepted; case .assertion(let value): value.state == .accepted; case .ocrMigration: true } }
   var evidence: [WikiKnowledgeEvidence] {
-    switch self { case .concept(let value): value.mentions.map(\.evidence); case .assertion(let value): value.allEvidence }
+    switch self { case .concept(let value): value.mentions.map(\.evidence); case .assertion(let value): value.allEvidence; case .ocrMigration(let value): value.replacements }
   }
   var conceptIDs: [String] { if case .assertion(let value) = self { value.conceptIDs } else { [] } }
 
   func validate() throws {
-    switch self { case .concept(let value): _ = try value.validated(); case .assertion(let value): _ = try value.validated() }
+    switch self { case .concept(let value): _ = try value.validated(); case .assertion(let value): _ = try value.validated(); case .ocrMigration(let value): try value.validate() }
   }
   static func decode(_ record: WikiOntologyRecord) throws -> Self {
     guard record.schemaVersion == 1 else { throw WikiError.unavailable("지원하지 않는 지식 레코드 버전입니다.") }
     switch record.role {
     case "concept": return .concept(try WikiKnowledgeConcept.decode(record))
     case "assertion": return .assertion(try WikiKnowledgeAssertion.decode(record))
+    case "ocrMigration":
+      let value = try JSONDecoder().decode(WikiOCRCitationMigration.self, from: record.encoded())
+      guard value.id == record.recordID else { throw WikiError.changedSource }
+      try value.validate()
+      return .ocrMigration(value)
     default: throw WikiError.unavailable("지원하지 않는 지식 레코드 종류입니다.")
     }
   }
   func data() throws -> Data {
     let encoder = JSONEncoder(); encoder.outputFormatting = [.sortedKeys]
-    switch self { case .concept(let value): return try encoder.encode(value); case .assertion(let value): return try encoder.encode(value) }
+    switch self { case .concept(let value): return try encoder.encode(value); case .assertion(let value): return try encoder.encode(value); case .ocrMigration(let value): return try encoder.encode(value) }
   }
   func evidenceDigest() throws -> String {
     let encoder = JSONEncoder(); encoder.outputFormatting = [.sortedKeys]
@@ -65,6 +71,7 @@ enum WikiKnowledgeRecordPayload: Equatable {
     switch self {
     case .concept(let value): return SourceDigest.sha256(try encoder.encode(value.mentions))
     case .assertion(let value): return SourceDigest.sha256(try encoder.encode(value.evidence))
+    case .ocrMigration(let value): return SourceDigest.sha256(try encoder.encode(value))
     }
   }
 }
@@ -81,15 +88,17 @@ private struct KnowledgeRecordOperation: Codable {
   let resultRevision: String
   let concept: WikiKnowledgeConcept?
   let assertion: WikiKnowledgeAssertion?
+  let ocrMigration: WikiOCRCitationMigration?
   let evidenceDigest: String
   let conceptBindings: [String: WikiKnowledgeConceptBinding]?
   let extraction: KnowledgeRecordExtraction?
 
   var payload: WikiKnowledgeRecordPayload {
     get throws {
-      switch (concept, assertion) {
-      case (.some(let value), nil): return .concept(value)
-      case (nil, .some(let value)): return .assertion(value)
+      switch (concept, assertion, ocrMigration) {
+      case (.some(let value), nil, nil): return .concept(value)
+      case (nil, .some(let value), nil): return .assertion(value)
+      case (nil, nil, .some(let value)): return .ocrMigration(value)
       default: throw WikiError.changedSource
       }
     }
@@ -120,9 +129,9 @@ extension WikiWorkspace {
     guard try WikiMarkdownParser.isDerivedKnowledgeNote(bytes: bytes), document.stableID == record.recordID else {
       throw WikiError.changedSource
     }
-    if let role, record.role != role, ["concept", "assertion"].contains(record.role) { return nil }
+    if let role, record.role != role, ["concept", "assertion", "ocrMigration"].contains(record.role) { return nil }
     let payload = try WikiKnowledgeRecordPayload.decode(record)
-    if case .assertion = payload { _ = try assertionRenderedRange(payload, in: bytes, path: document.relativePath) }
+    if payload.role != "concept" { _ = try knowledgeRenderedRange(payload, in: bytes, path: document.relativePath) }
     return .init(payload: payload, relativePath: document.relativePath, revision: document.revision, record: record, bytes: bytes)
   }
 
@@ -259,9 +268,13 @@ extension WikiWorkspace {
     guard proposalOperations.insert(key).inserted else { throw WikiError.conflict("같은 지식 기록을 저장하고 있습니다.") }
     defer { proposalOperations.remove(key) }
     try requested.validate()
+    if case .ocrMigration(let value) = requested {
+      guard expectedRevision == nil, value.operationID == operationID else { throw WikiError.changedSource }
+      _ = try validateOCRCitationBinding(value.binding)
+    }
     let path = try WikiPath.validate(relativePath ?? "notes/\(requested.id).md")
     guard path.hasPrefix("notes/"), ["md", "markdown"].contains(URL(fileURLWithPath: path).pathExtension.lowercased()) else { throw WikiError.invalidPath(path) }
-    guard !["concept", "assertion"].contains(where: { FileManager.default.fileExists(atPath: knowledgeOperationURL(operationID, role: $0).path) }),
+    guard !["concept", "assertion", "ocrMigration"].contains(where: { FileManager.default.fileExists(atPath: knowledgeOperationURL(operationID, role: $0).path) }),
       try operationStatus(operationID).state == .notObserved else { throw WikiError.conflict("기존 저장 작업의 결과를 먼저 확인해 주세요.") }
     let oldBytes: Data?
     let old: WikiKnowledgeRawRecord?
@@ -284,7 +297,7 @@ extension WikiWorkspace {
     if let oldBytes, let old {
       var updated = try WikiOntologyRecord.replacingRecord(in: oldBytes, with: record)
       if case .assertion = payload {
-        let range = try assertionRenderedRange(old.payload, in: updated, path: path)
+        let range = try knowledgeRenderedRange(old.payload, in: updated, path: path)
         let newline = Self.knowledgeNewline(oldBytes)
         let replacement = try Self.knowledgeRecordBody(payload, path: path).replacingOccurrences(of: "\n", with: newline)
         updated = updated.prefix(range.lowerBound) + Data(replacement.utf8) + updated.suffix(from: range.upperBound)
@@ -309,11 +322,13 @@ extension WikiWorkspace {
       replacement: String(decoding: bytes, as: UTF8.self), operationID: operationID)
     try validateKnowledgeConceptBindings(bindings)
     _ = try readKnowledgeEvidence(payload.evidence)
+    if case .ocrMigration(let value) = payload { _ = try validateOCRCitationBinding(value.binding) }
     let operation = KnowledgeRecordOperation(version: 1, sourceScope: knowledgeScopeID, workspaceID: workspaceID,
       operationID: operationID, workspaceRevision: plan.workspaceRevision, relativePath: plan.relativePath,
       expectedRevision: plan.expectedRevision, resultRevision: plan.resultRevision,
       concept: { if case .concept(let value) = payload { value } else { nil } }(),
       assertion: { if case .assertion(let value) = payload { value } else { nil } }(),
+      ocrMigration: { if case .ocrMigration(let value) = payload { value } else { nil } }(),
       evidenceDigest: try payload.evidenceDigest(), conceptBindings: bindings, extraction: extraction)
     try storeKnowledgeOperation(operation)
     return plan
@@ -334,9 +349,10 @@ extension WikiWorkspace {
     let actual = try WikiKnowledgeRecordPayload.decode(record)
     guard actual == expected, try actual.evidenceDigest() == binding.evidenceDigest,
       try conceptBindings(in: record, ids: actual.conceptIDs) == binding.conceptBindings ?? [:] else { throw WikiError.changedSource }
-    if case .assertion = actual { _ = try assertionRenderedRange(actual, in: plan.replacementBytes, path: plan.relativePath) }
+    if actual.role != "concept" { _ = try knowledgeRenderedRange(actual, in: plan.replacementBytes, path: plan.relativePath) }
+    let migration: WikiOCRCitationMigration? = { if case .ocrMigration(let value) = actual { value } else { nil } }()
     return try await execute(plan, idempotencyKey: idempotencyKey, checkingEvidence: actual.evidence,
-      checkingConcepts: binding.conceptBindings ?? [:])
+      checkingConcepts: binding.conceptBindings ?? [:], checkingOCRMigration: migration)
   }
 
   struct KnowledgeRecordStatus {
@@ -359,6 +375,7 @@ extension WikiWorkspace {
     do {
       try validateKnowledgeConceptBindings(binding.conceptBindings ?? [:])
       _ = try readKnowledgeEvidence(payload.evidence)
+      if case .ocrMigration(let value) = payload { _ = try validateOCRCitationBinding(value.binding) }
       currentness = payload.evidence.isEmpty ? .unknown : .current
     } catch is CancellationError { throw CancellationError() }
     catch WikiError.changedSource { currentness = .changed }
@@ -369,6 +386,43 @@ extension WikiWorkspace {
 
   private func knowledgeOperationsDirectory(role: String) -> URL {
     receiptDirectory.deletingLastPathComponent().appendingPathComponent(role == "concept" ? "ConceptOperations" : "KnowledgeOperations", isDirectory: true)
+  }
+
+  /// Bounded discovery of an interrupted migration after presentation/relaunch.
+  /// It shares the existing operation ledger and never replays a prepared edit.
+  func ocrMigrationOperations(binding: WikiOCRCitationBinding) throws -> [WikiOCRCitationMigrationOperationStatus] {
+    let directory = knowledgeOperationsDirectory(role: "ocrMigration")
+    let files: [String]
+    do { files = try FileManager.default.contentsOfDirectory(atPath: directory.path).filter { $0.hasSuffix(".json") }.sorted() }
+    catch where Self.migrationMissingFile(error) { files = [] }
+    guard files.count <= 1000 else { throw WikiError.unavailable("지식 작업 기록의 조회 한도를 넘었습니다.") }
+    var result: [WikiOCRCitationMigrationOperationStatus] = []
+    var known = Set<UUID>()
+    for file in files {
+      try requireKnowledgeAccess()
+      let bytes = try CoordinatedFiles.read(root: directory, path: file, maximumBytes: 65536)
+      let operation = try JSONDecoder().decode(KnowledgeRecordOperation.self, from: bytes)
+      guard operation.version == 1 else { throw WikiError.unavailable("지원하지 않는 지식 작업 기록 버전입니다.") }
+      let payload = try operation.payload
+      guard case .ocrMigration(let migration) = payload, migration.binding == binding else { continue }
+      guard file == operation.operationID.uuidString.lowercased() + ".json" else { throw WikiError.changedSource }
+      known.insert(operation.operationID)
+      result.append(try ocrCitationMigrationOperationStatus(operationID: operation.operationID))
+    }
+    // Losing a typed binding cannot turn an existing intent/receipt into proof
+    // of absence. These small journal entries share their operation/path fields.
+    struct JournalTarget: Decodable { let operationID: UUID; let relativePath: String }
+    let target = "notes/ocr-migration-" + binding.key + ".md"
+    let journals = try FileManager.default.contentsOfDirectory(atPath: receiptDirectory.path).filter { $0.hasSuffix(".json") }
+    for file in journals {
+      try requireKnowledgeAccess()
+      let bytes = try CoordinatedFiles.read(root: receiptDirectory, path: file, maximumBytes: 65536)
+      let entry = try JSONDecoder().decode(JournalTarget.self, from: bytes)
+      if entry.relativePath == target, !known.contains(entry.operationID) {
+        throw WikiError.unavailable("이관 작업의 복구 정보를 확인할 수 없습니다. 이전 기록을 보존하고 다시 저장하지 않았습니다.")
+      }
+    }
+    return result
   }
   private func knowledgeOperationURL(_ id: UUID, role: String) -> URL {
     knowledgeOperationsDirectory(role: role).appendingPathComponent(id.uuidString.lowercased() + ".json")
@@ -382,6 +436,9 @@ extension WikiWorkspace {
       value.operationID == id, payload.role == role, try payload.evidenceDigest() == value.evidenceDigest,
       Set(value.conceptBindings?.keys.map { $0 } ?? []) == Set(payload.conceptIDs) else { throw WikiError.changedSource }
     try payload.validate()
+    if case .ocrMigration(let migration) = payload {
+      guard migration.operationID == value.operationID else { throw WikiError.changedSource }
+    }
     return value
   }
   private func storeKnowledgeOperation(_ operation: KnowledgeRecordOperation) throws {
@@ -481,17 +538,24 @@ extension WikiWorkspace {
 
   private static func knowledgeNewline(_ bytes: Data) -> String { String(decoding: bytes, as: UTF8.self).contains("\r\n") ? "\r\n" : "\n" }
 
-  private func assertionRenderedRange(_ payload: WikiKnowledgeRecordPayload, in bytes: Data, path: String) throws -> Range<Data.Index> {
+  private func knowledgeRenderedRange(_ payload: WikiKnowledgeRecordPayload, in bytes: Data, path: String) throws -> Range<Data.Index> {
     let newline = Self.knowledgeNewline(bytes)
     let expected = Data(try Self.knowledgeRecordBody(payload, path: path).replacingOccurrences(of: "\n", with: newline).utf8)
     if let range = bytes.range(of: expected), bytes.range(of: expected, in: range.upperBound..<bytes.endIndex) == nil { return range }
-    throw WikiError.invalidSource("주장 본문과 저장한 항목이 다릅니다. 원문 편집에서 내용을 검토해 주세요.")
+    throw WikiError.invalidSource("기록 본문과 저장한 항목이 다릅니다. 원문 편집에서 내용을 검토해 주세요.")
   }
 
   private static func knowledgeRecordBody(_ payload: WikiKnowledgeRecordPayload, path: String) throws -> String {
     switch payload {
     case .concept(let value):
       return "# " + WikiMarkdownEditor.literalInline(value.labels[0].preferred) + "\n\n" + (try knowledgeCitations(value.mentions.map(\.evidence), from: path))
+    case .ocrMigration(let value):
+      let old = value.original.text.split(omittingEmptySubsequences: false, whereSeparator: \.isNewline)
+        .map { "> " + WikiMarkdownEditor.literalInline(String($0)) }.joined(separator: "\n")
+      let previousLink = try WikiPath.linkFromNotesDirectory(to: value.originalNotePath)
+      return "# 이관한 인용\n\n## 이전 인용\n\n" + old
+        + "\n\n[기존 기록](" + previousLink + ")\n\n## 승인한 새 인용\n\n"
+        + (try knowledgeCitations(value.replacements, from: path))
     case .assertion(let value):
       let title = String(value.statement.text.split(whereSeparator: \.isNewline).first.map(String.init)?.prefix(100) ?? "주장")
       var parts = ["# " + WikiMarkdownEditor.literalInline(title),

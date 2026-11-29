@@ -77,7 +77,7 @@ extension WikiWorkspace {
         }
       }
     case .pdf:
-      try WikiPDFExtractor.forEachKnowledgePage(bytes) { page in
+      try WikiPDFExtractor.forEachKnowledgePage(bytes, ocr: pdfOCRProfile) { page in
         try Task.checkCancellation()
         recognitionFailed = recognitionFailed || page.recognitionFailed
         if page.recognitionFailed || page.imageScanIncomplete || (page.native.extraction == .unreadable && page.regions.isEmpty) {
@@ -115,7 +115,7 @@ extension WikiWorkspace {
   }
 
   /// Preserves request order. Each source is read once, and each requested PDF
-  /// page is extracted once within that source. Files are checked in sequence.
+  /// page is extracted once per required OCR profile. Files are checked in sequence.
   public func readKnowledgeEvidence(_ evidence: [WikiKnowledgeEvidence]) throws -> [String] {
     try requireKnowledgeAccess()
     guard evidence.count <= 1000 else {
@@ -133,22 +133,32 @@ extension WikiWorkspace {
             bytes: bytes, sourceIndexRevision: sourceIndexRevision)
         }
       case .pdf:
-        var byPage: [Int: [Int]] = [:]
-        var enhanced = Set<Int>()
-        var mixedImages: [Int: Set<Int>] = [:]
+        // Stored quotations select their own recognizer. Changing the search
+        // provider never reinterprets an older quotation through a new model.
+        var groups: [String: (profile: WikiPDFOCRProfile, offsets: [Int])] = [:]
         for offset in offsets {
-          guard case .pdf(let pageIndex, _, _, _, _) = evidence[offset].location else { throw WikiError.changedSource }
-          byPage[pageIndex, default: []].append(offset)
-          if evidence[offset].pdfRegion != nil { enhanced.insert(pageIndex) }
-          if let image = evidence[offset].pdfRegion?.imageIndex { mixedImages[pageIndex, default: []].insert(image) }
+          guard case .pdf = evidence[offset].location else { throw WikiError.changedSource }
+          let profile = try knowledgeOCRProfile(for: evidence[offset].pdfRegion)
+          groups[profile.identifier, default: (profile: profile, offsets: [])].offsets.append(offset)
         }
-        try WikiPDFExtractor.forEachKnowledgePage(bytes, pageIndices: Set(byPage.keys), enhancedPages: enhanced,
-          mixedImageIndices: mixedImages) { page in
-          let pageBytes = Data(page.native.text.utf8)
-          let pageRevision = SourceDigest.sha256(pageBytes)
-          for offset in byPage[page.native.pageIndex] ?? [] {
-            result[offset] = try knowledgeVerifiedPDFText(evidence[offset], page: page,
-              nativeBytes: pageBytes, nativeRevision: pageRevision, sourceIndexRevision: sourceIndexRevision)
+        for group in groups.values.sorted(by: { $0.offsets[0] < $1.offsets[0] }) {
+          var byPage: [Int: [Int]] = [:]
+          var enhanced = Set<Int>()
+          var mixedImages: [Int: Set<Int>] = [:]
+          for offset in group.offsets {
+            guard case .pdf(let pageIndex, _, _, _, _) = evidence[offset].location else { throw WikiError.changedSource }
+            byPage[pageIndex, default: []].append(offset)
+            if evidence[offset].pdfRegion != nil { enhanced.insert(pageIndex) }
+            if let image = evidence[offset].pdfRegion?.imageIndex { mixedImages[pageIndex, default: []].insert(image) }
+          }
+          try WikiPDFExtractor.forEachKnowledgePage(bytes, pageIndices: Set(byPage.keys), enhancedPages: enhanced,
+            mixedImageIndices: mixedImages, ocr: group.profile) { page in
+            let pageBytes = Data(page.native.text.utf8)
+            let pageRevision = SourceDigest.sha256(pageBytes)
+            for offset in byPage[page.native.pageIndex] ?? [] {
+              result[offset] = try knowledgeVerifiedPDFText(evidence[offset], page: page,
+                nativeBytes: pageBytes, nativeRevision: pageRevision, sourceIndexRevision: sourceIndexRevision)
+            }
           }
         }
       }
@@ -171,9 +181,10 @@ extension WikiWorkspace {
     guard case .pdf(let pageIndex, let label, _, _, let bounds) = evidence.location,
       evidence.source.kind == .pdf else { throw WikiError.invalidSource("PDF 근거가 아닙니다.") }
     let (_, bytes) = try knowledgeCurrentSource(evidence.source)
+    let profile = try knowledgeOCRProfile(for: evidence.pdfRegion)
     let mixedImages: [Int: Set<Int>] = evidence.pdfRegion?.imageIndex.map { [pageIndex: [$0]] } ?? [:]
     try WikiPDFExtractor.forEachKnowledgePage(bytes, pageIndices: [pageIndex],
-      enhancedPages: evidence.pdfRegion == nil ? [] : [pageIndex], mixedImageIndices: mixedImages) { page in
+      enhancedPages: evidence.pdfRegion == nil ? [] : [pageIndex], mixedImageIndices: mixedImages, ocr: profile) { page in
         let native = Data(page.native.text.utf8)
         _ = try knowledgeVerifiedPDFText(evidence, page: page, nativeBytes: native,
           nativeRevision: SourceDigest.sha256(native), sourceIndexRevision: evidence.source.indexRevision)
@@ -181,6 +192,21 @@ extension WikiWorkspace {
     try requireKnowledgeAccess()
     return WikiKnowledgePDFPreview(data: bytes, pageIndex: pageIndex, label: label, bounds: bounds,
       usesOCR: evidence.pdfRegion?.kind == .ocrUnreviewed)
+  }
+
+  private func knowledgeOCRProfile(for region: WikiPDFEvidenceRegion?) throws -> WikiPDFOCRProfile {
+    guard let region else { return .apple }
+    if region.kind == .layout {
+      guard region.producer == WikiPDFExtractor.identifier + ".layout.v1" else {
+        throw WikiError.unavailable("이 인용을 읽는 추출 방식을 사용할 수 없습니다.")
+      }
+      return .apple
+    }
+    if WikiPDFOCRProfile.apple.accepts(region) { return .apple }
+    guard pdfOCRProfile.accepts(region) else {
+      throw WikiError.unavailable("이 인용을 읽는 OCR을 사용할 수 없습니다.")
+    }
+    return pdfOCRProfile
   }
 
   /// An ordinary Markdown link keeps its existing attachment preview. A saved
@@ -224,7 +250,7 @@ extension WikiWorkspace {
     return (try previewKnowledgeMarkdown(evidence), reference.sectionID, evidence.displayLocation)
   }
 
-  private func savedKnowledgeEvidence(notePath: String, noteRevision: String) throws -> [WikiKnowledgeEvidence]? {
+  func savedKnowledgeEvidence(notePath: String, noteRevision: String) throws -> [WikiKnowledgeEvidence]? {
     try requireKnowledgeAccess()
     let note = try knowledgeRead(path: notePath, maximumBytes: 256 * 1024)
     guard SourceDigest.sha256(note) == noteRevision else { throw WikiError.changedSource }
@@ -272,17 +298,13 @@ extension WikiWorkspace {
   private func knowledgeVerifiedPDFText(_ evidence: WikiKnowledgeEvidence, page: WikiPDFKnowledgePage,
     nativeBytes: Data, nativeRevision: String, sourceIndexRevision: String
   ) throws -> String {
-    let representation: WikiPDFPage
+    let representation = try page.representation(for: evidence.pdfRegion)
     let pageBytes: Data
     let pageRevision: String
-    if let region = evidence.pdfRegion {
-      guard let matched = page.regions.first(where: { $0.identity == region }) else { throw WikiError.changedSource }
-      representation = matched.page
+    if evidence.pdfRegion != nil {
       pageBytes = Data(representation.text.utf8)
       pageRevision = SourceDigest.sha256(pageBytes)
     } else {
-      representation = page.native
-      guard representation.extraction == .textLayer else { throw WikiError.changedSource }
       pageBytes = nativeBytes
       pageRevision = nativeRevision
     }
@@ -383,7 +405,7 @@ extension WikiWorkspace {
       revision: revision, kind: kind)
   }
 
-  private func knowledgeEvidence(source: WikiKnowledgeSource, sourceIndexRevision: String, text: String,
+  func knowledgeEvidence(source: WikiKnowledgeSource, sourceIndexRevision: String, text: String,
     location: WikiKnowledgeLocation, pdfRegion: WikiPDFEvidenceRegion? = nil) throws -> WikiKnowledgeEvidence {
     let encoder = JSONEncoder(); encoder.outputFormatting = .sortedKeys
     var identity = Data(sourceIndexRevision.utf8)

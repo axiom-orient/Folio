@@ -138,7 +138,8 @@ struct SemanticWorkflowTests {
     await f.workspace.close()
   }
 
-  @Test func receiptRecoversAcceptedAndUncertainProposalsWithoutReplay() async throws {
+  @Test(arguments: [nil, 3] as [Int?])
+  func receiptRecoversAcceptedAndUncertainProposalsWithoutReplay(oldPolicy: Int?) async throws {
     let f = try await proposalFixture(); defer { f.remove() }
     let service = WikiSearchService(workspace: f.workspace, workspaceID: f.workspace.workspaceID, localSemanticEmbedding: MultilingualE5Embedding(), localSemanticRelevance: MultilingualMiniLMRelevance())
     let proposal = try #require(try await service.suggestRelations(documentID: "a", predicate: "related").first)
@@ -148,7 +149,7 @@ struct SemanticWorkflowTests {
     let receipt = try await f.workspace.executeRelationProposal(id: proposal.id, plan: plan, idempotencyKey: "approved")
     let saved = try Data(contentsOf: f.root.appendingPathComponent("notes/a.md"))
     // A model/policy migration must never hide a committed or uncertain write.
-    try removeProposalPolicy(proposal.id, fixture: f)
+    try replaceProposalPolicy(oldPolicy, id: proposal.id, fixture: f)
     let reopened = try WikiWorkspace(root: f.root, localStateDirectory: f.base.appendingPathComponent("State"))
     let status = try await reopened.relationProposalStatus(id: proposal.id)
     #expect(status.state == .accepted)
@@ -163,13 +164,14 @@ struct SemanticWorkflowTests {
     await reopened.close(); await f.workspace.close()
   }
 
-  @Test func obsoletePreparedProposalCannotApplyAfterPolicyMigration() async throws {
+  @Test(arguments: [nil, 3] as [Int?])
+  func obsoletePreparedProposalCannotApplyAfterPolicyMigration(oldPolicy: Int?) async throws {
     let f = try await proposalFixture(); defer { f.remove() }
     let service = WikiSearchService(workspace: f.workspace, workspaceID: f.workspace.workspaceID, localSemanticEmbedding: MultilingualE5Embedding(), localSemanticRelevance: MultilingualMiniLMRelevance())
     let proposal = try #require(try await service.suggestRelations(documentID: "a", predicate: "related").first)
     let before = try Data(contentsOf: f.root.appendingPathComponent("notes/a.md"))
     let plan = try await f.workspace.prepareRelationProposal(id: proposal.id, operationID: UUID())
-    try removeProposalPolicy(proposal.id, fixture: f)
+    try replaceProposalPolicy(oldPolicy, id: proposal.id, fixture: f)
     #expect(try await f.workspace.relationProposalStatus(id: proposal.id).state == .stale)
     await #expect(throws: WikiError.changedSource) { try await f.workspace.prepareRelationProposal(id: proposal.id, operationID: UUID()) }
     await #expect(throws: WikiError.changedSource) { try await f.workspace.executeRelationProposal(id: proposal.id, plan: plan) }
@@ -230,10 +232,10 @@ struct SemanticWorkflowTests {
   }
 }
 
-private func removeProposalPolicy(_ id: String, fixture f: KnowledgeFixture) throws {
+private func replaceProposalPolicy(_ policy: Int?, id: String, fixture f: KnowledgeFixture) throws {
   let url = f.base.appendingPathComponent("State/RelationProposals/\(id).json")
   var record = try #require(JSONSerialization.jsonObject(with: Data(contentsOf: url)) as? [String: Any])
-  record.removeValue(forKey: "policyVersion")
+  if let policy { record["policyVersion"] = policy } else { record.removeValue(forKey: "policyVersion") }
   try JSONSerialization.data(withJSONObject: record).write(to: url)
 }
 

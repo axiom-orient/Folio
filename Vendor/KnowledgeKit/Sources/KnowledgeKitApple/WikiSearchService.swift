@@ -14,10 +14,10 @@ public actor WikiSearchService {
     semanticSearch: (@Sendable (String, Int) async throws -> [String])? = nil,
     semanticState: (@Sendable () async -> String)? = nil,
     localSemanticEmbedding: (any WikiSemanticEmbedding)? = nil,
-    localSemanticRelevance: (any WikiSemanticRelevance)? = nil
+    localSemanticRelevance: (any WikiSemanticRelevance)? = nil, localSemanticPolicy: WikiSemanticSearchPolicy? = nil
   ) {
-    localSemantics = WikiLocalSemanticSearch(embedding: localSemanticEmbedding, relevance: localSemanticRelevance)
-    knowledge = WikiKnowledgeQuery(workspace: workspace, embedding: localSemanticEmbedding, relevance: localSemanticRelevance)
+    localSemantics = WikiLocalSemanticSearch(embedding: localSemanticEmbedding, relevance: localSemanticRelevance, policy: localSemanticPolicy)
+    knowledge = WikiKnowledgeQuery(workspace: workspace, embedding: localSemanticEmbedding, relevance: localSemanticRelevance, policy: localSemanticPolicy)
     self.workspace = workspace
     spotlight = WikiSpotlight(projection: workspace.projection, workspaceID: workspaceID)
     selectedSemanticSearch = semanticSearch; selectedSemanticState = semanticState
@@ -83,6 +83,10 @@ public actor WikiSearchService {
   }
 
   public func releaseKnowledgeResources() async { await knowledge.releaseResources() }
+
+  package func relationSimilarityThreshold() async throws -> Double {
+    try await localSemantics.relationSimilarityThreshold()
+  }
 
   /// Explicit opt-in, separate from complete lexical pagination and Spotlight.
   public func semanticSearch(_ query: String, limit: Int = 10, language: String = "auto",

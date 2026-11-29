@@ -187,6 +187,28 @@ extension WikiAppModel {
     } catch { message = error.localizedDescription; return false }
   }
 
+  @discardableResult func saveOCRCitationMigration(_ review: WikiOCRCitationMigrationReview,
+    replacementIDs: [String]) async -> Bool {
+    let chosen = review.candidates.filter { replacementIDs.contains($0.id) }
+    guard !chosen.isEmpty, chosen.count == Set(replacementIDs).count else {
+      message = "대조할 새 인용을 선택해 주세요."; return false
+    }
+    return await saveKnowledgeRecord(identity: "ocr-migration:" + review.origin.id, evidence: chosen,
+      prepare: { workspace in
+        switch try await workspace.ocrCitationMigrationState(review.origin) {
+        case .saved(let record, _):
+          guard record.migration.replacements == chosen else { throw WikiError.conflict("이미 저장한 새 인용을 먼저 확인해 주세요.") }
+          return .existing
+        case .pending:
+          throw WikiError.unavailable("이전 저장 결과를 먼저 확인해 주세요. 이관을 다시 실행하지 않았습니다.")
+        case .ready:
+          let plan = try await workspace.prepareOCRCitationMigration(review,
+            replacementIDs: replacementIDs, operationID: UUID())
+          return .edit(id: "ocr-migration-" + review.origin.id, plan: plan)
+        }
+      }, execute: { workspace, plan in try await workspace.executeOCRCitationMigration(plan) })
+  }
+
   private enum KnowledgePreparation {
     case existing
     case edit(id: String, plan: WikiPreparedEdit)

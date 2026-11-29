@@ -7,6 +7,10 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		F01100C10000000000000007 /* LegacyOCRTables.pdf in Resources */ = {isa = PBXBuildFile; fileRef = F01100C10000000000000009 /* LegacyOCRTables.pdf */; };
+		F01100C10000000000000008 /* LegacyAutoOCRQuotation.json in Resources */ = {isa = PBXBuildFile; fileRef = F01100C1000000000000000A /* LegacyAutoOCRQuotation.json */; };
+		F01100C10000000000000003 /* OfflineOCRCorpus.pdf in Resources */ = {isa = PBXBuildFile; fileRef = F01100C10000000000000005 /* OfflineOCRCorpus.pdf */; };
+		F01100C10000000000000004 /* OfflineOCRQuotation.json in Resources */ = {isa = PBXBuildFile; fileRef = F01100C10000000000000006 /* OfflineOCRQuotation.json */; };
 		149A05CC14097253100AB6DD /* Apps/Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = D4C242D5A57B70AE6D2F858A /* Apps/Assets.xcassets */; };
 		1B35511A48B3BAF9646C6525 /* FolioKnowledgeApple in Frameworks */ = {isa = PBXBuildFile; productRef = 42367575296EF3EE46E5030B /* FolioKnowledgeApple */; };
 		240641B527C53195B3995B10 /* FolioUI in Frameworks */ = {isa = PBXBuildFile; productRef = 6FEB6429CAA5A1186443441A /* FolioUI */; };
@@ -88,6 +92,10 @@
 /* End PBXCopyFilesBuildPhase section */
 
 /* Begin PBXFileReference section */
+		F01100C10000000000000009 /* LegacyOCRTables.pdf */ = {isa = PBXFileReference; lastKnownFileType = image.pdf; path = Tests/FolioKnowledgeTests/Fixtures/LegacyOCRTables.pdf; sourceTree = "<group>"; };
+		F01100C1000000000000000A /* LegacyAutoOCRQuotation.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = Tests/FolioKnowledgeTests/Fixtures/LegacyAutoOCRQuotation.json; sourceTree = "<group>"; };
+		F01100C10000000000000005 /* OfflineOCRCorpus.pdf */ = {isa = PBXFileReference; lastKnownFileType = image.pdf; path = Tests/FolioKnowledgeTests/Fixtures/OfflineOCRCorpus.pdf; sourceTree = "<group>"; };
+		F01100C10000000000000006 /* OfflineOCRQuotation.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = Tests/FolioKnowledgeTests/Fixtures/OfflineOCRQuotation.json; sourceTree = "<group>"; };
 		1C738C7686F1F5907EC1973E /* SpotlightIOS.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = SpotlightIOS.appex; sourceTree = BUILT_PRODUCTS_DIR; };
 		4774C31F61266FAB7F3515DA /* Apps/FolioIOSApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Apps/FolioIOSApp.swift; sourceTree = "<group>"; };
 		A9B2A275A13186B1C3392B93 /* MacApp/Sources/FolioMac/FolioMacApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MacApp/Sources/FolioMac/FolioMacApp.swift; sourceTree = "<group>"; };
@@ -184,6 +192,10 @@
 		C69913C7EE4DFDD011BE172F = {
 			isa = PBXGroup;
 			children = (
+				F01100C10000000000000009 /* LegacyOCRTables.pdf */,
+				F01100C1000000000000000A /* LegacyAutoOCRQuotation.json */,
+				F01100C10000000000000005 /* OfflineOCRCorpus.pdf */,
+				F01100C10000000000000006 /* OfflineOCRQuotation.json */,
 				E2E34475307E5145001E0861 /* FolioDeviceChecks.xctestplan */,
 				A9B2A275A13186B1C3392B93 /* MacApp/Sources/FolioMac/FolioMacApp.swift */,
 				4774C31F61266FAB7F3515DA /* Apps/FolioIOSApp.swift */,
@@ -425,6 +437,10 @@
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				F01100C10000000000000007 /* LegacyOCRTables.pdf in Resources */,
+				F01100C10000000000000008 /* LegacyAutoOCRQuotation.json in Resources */,
+				F01100C10000000000000003 /* OfflineOCRCorpus.pdf in Resources */,
+				F01100C10000000000000004 /* OfflineOCRQuotation.json in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -535,7 +551,7 @@
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				CODE_SIGN_ENTITLEMENTS = Apps/Mac.entitlements;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 2;
+				CURRENT_PROJECT_VERSION = 3;
 				DEVELOPMENT_TEAM = 7WR76382QB;
 				ENABLE_APP_SANDBOX = YES;
 				ENABLE_INCOMING_NETWORK_CONNECTIONS = YES;
@@ -555,7 +571,7 @@
 					"@executable_path/../Frameworks",
 				);
 				MACOSX_DEPLOYMENT_TARGET = 27.0;
-				MARKETING_VERSION = 0.2.0;
+				MARKETING_VERSION = 0.3.0;
 				PRODUCT_BUNDLE_IDENTIFIER = com.axient.Folio;
 				PRODUCT_MODULE_NAME = FolioMac;
 				PRODUCT_NAME = FolioMac;
@@ -573,7 +589,7 @@
 				APPLICATION_EXTENSION_API_ONLY = YES;
 				CODE_SIGN_ENTITLEMENTS = Extensions/Spotlight.entitlements;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 2;
+				CURRENT_PROJECT_VERSION = 3;
 				DEVELOPMENT_TEAM = 7WR76382QB;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = Extensions/Info.plist;
@@ -582,7 +598,7 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 0.2.0;
+				MARKETING_VERSION = 0.3.0;
 				PRODUCT_BUNDLE_IDENTIFIER = com.axient.Folio.Spotlight;
 				PRODUCT_MODULE_NAME = SpotlightIOS;
 				PRODUCT_NAME = SpotlightIOS;
@@ -610,7 +626,7 @@
 				APPLICATION_EXTENSION_API_ONLY = YES;
 				CODE_SIGN_ENTITLEMENTS = Extensions/SpotlightMac.entitlements;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 2;
+				CURRENT_PROJECT_VERSION = 3;
 				DEVELOPMENT_TEAM = 7WR76382QB;
 				ENABLE_APP_SANDBOX = YES;
 				GENERATE_INFOPLIST_FILE = NO;
@@ -620,7 +636,7 @@
 					"@executable_path/../Frameworks",
 				);
 				MACOSX_DEPLOYMENT_TARGET = 27.0;
-				MARKETING_VERSION = 0.2.0;
+				MARKETING_VERSION = 0.3.0;
 				PRODUCT_BUNDLE_IDENTIFIER = com.axient.Folio.Spotlight;
 				PRODUCT_MODULE_NAME = SpotlightMac;
 				PRODUCT_NAME = SpotlightMac;
@@ -639,7 +655,7 @@
 				APPLICATION_EXTENSION_API_ONLY = YES;
 				CODE_SIGN_ENTITLEMENTS = Extensions/SpotlightMac.entitlements;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 2;
+				CURRENT_PROJECT_VERSION = 3;
 				DEVELOPMENT_TEAM = 7WR76382QB;
 				ENABLE_APP_SANDBOX = YES;
 				GENERATE_INFOPLIST_FILE = NO;
@@ -649,7 +665,7 @@
 					"@executable_path/../Frameworks",
 				);
 				MACOSX_DEPLOYMENT_TARGET = 27.0;
-				MARKETING_VERSION = 0.2.0;
+				MARKETING_VERSION = 0.3.0;
 				PRODUCT_BUNDLE_IDENTIFIER = com.axient.Folio.Spotlight;
 				PRODUCT_MODULE_NAME = SpotlightMac;
 				PRODUCT_NAME = SpotlightMac;
@@ -675,7 +691,7 @@
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				CODE_SIGN_ENTITLEMENTS = Apps/Folio.entitlements;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 2;
+				CURRENT_PROJECT_VERSION = 3;
 				DEVELOPMENT_TEAM = 7WR76382QB;
 				FOLIO_IOS_INFO_PLIST = Apps/IOSInfo.plist;
 				GENERATE_INFOPLIST_FILE = NO;
@@ -685,7 +701,7 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 0.2.0;
+				MARKETING_VERSION = 0.3.0;
 				PRODUCT_BUNDLE_IDENTIFIER = com.axient.Folio;
 				PRODUCT_MODULE_NAME = FolioIOS;
 				PRODUCT_NAME = FolioIOS;
@@ -705,7 +721,7 @@
 				APPLICATION_EXTENSION_API_ONLY = YES;
 				CODE_SIGN_ENTITLEMENTS = Extensions/Spotlight.entitlements;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 2;
+				CURRENT_PROJECT_VERSION = 3;
 				DEVELOPMENT_TEAM = 7WR76382QB;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = Extensions/Info.plist;
@@ -714,7 +730,7 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 0.2.0;
+				MARKETING_VERSION = 0.3.0;
 				PRODUCT_BUNDLE_IDENTIFIER = com.axient.Folio.Spotlight;
 				PRODUCT_MODULE_NAME = SpotlightIOS;
 				PRODUCT_NAME = SpotlightIOS;
@@ -735,7 +751,7 @@
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				CODE_SIGN_ENTITLEMENTS = Apps/Folio.entitlements;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 2;
+				CURRENT_PROJECT_VERSION = 3;
 				DEVELOPMENT_TEAM = 7WR76382QB;
 				FOLIO_IOS_INFO_PLIST = Apps/IOSInfo.plist;
 				GENERATE_INFOPLIST_FILE = NO;
@@ -745,7 +761,7 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 0.2.0;
+				MARKETING_VERSION = 0.3.0;
 				PRODUCT_BUNDLE_IDENTIFIER = com.axient.Folio;
 				PRODUCT_MODULE_NAME = FolioIOS;
 				PRODUCT_NAME = FolioIOS;
@@ -1219,7 +1235,7 @@
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				CODE_SIGN_ENTITLEMENTS = Apps/Mac.entitlements;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 2;
+				CURRENT_PROJECT_VERSION = 3;
 				DEVELOPMENT_TEAM = 7WR76382QB;
 				ENABLE_APP_SANDBOX = YES;
 				ENABLE_INCOMING_NETWORK_CONNECTIONS = YES;
@@ -1239,7 +1255,7 @@
 					"@executable_path/../Frameworks",
 				);
 				MACOSX_DEPLOYMENT_TARGET = 27.0;
-				MARKETING_VERSION = 0.2.0;
+				MARKETING_VERSION = 0.3.0;
 				PRODUCT_BUNDLE_IDENTIFIER = com.axient.Folio;
 				PRODUCT_MODULE_NAME = FolioMac;
 				PRODUCT_NAME = FolioMac;
@@ -1340,6 +1356,7 @@
 /* End XCLocalSwiftPackageReference section */
 
 /* Begin XCSwiftPackageProductDependency section */
+
 		42367575296EF3EE46E5030B /* FolioKnowledgeApple */ = {
 			isa = XCSwiftPackageProductDependency;
 			package = 29F6F2C533C87DDD228742BD /* XCLocalSwiftPackageReference "." */;

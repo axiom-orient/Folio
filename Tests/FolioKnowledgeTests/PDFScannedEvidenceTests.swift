@@ -39,7 +39,7 @@ import Testing
   await #expect(throws: WikiError.changedSource) { try await fixture.workspace.previewKnowledgePDF(hit) }
 }
 
-private func makeScannedNotebook() throws -> Data {
+func makeScannedNotebook() throws -> Data {
   let raster = try #require(CGContext(data: nil, width: 1_224, height: 1_584, bitsPerComponent: 8, bytesPerRow: 0,
     space: CGColorSpaceCreateDeviceGray(), bitmapInfo: CGImageAlphaInfo.none.rawValue))
   raster.setFillColor(gray: 1, alpha: 1)

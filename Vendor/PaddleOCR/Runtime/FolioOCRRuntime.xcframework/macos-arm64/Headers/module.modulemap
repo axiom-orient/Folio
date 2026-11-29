@@ -1,0 +1,7 @@
+module FolioOCRRuntime {
+  requires cplusplus
+  umbrella "."
+  export *
+  link "c++"
+  link "z"
+}

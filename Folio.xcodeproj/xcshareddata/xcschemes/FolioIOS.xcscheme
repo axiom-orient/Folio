@@ -28,9 +28,10 @@
       selectedLauncherIdentifier = "Xcode.DebuggerFoundation.Launcher.LLDB"
       shouldUseLaunchSchemeArgsEnv = "YES">
       <TestPlans>
+         <TestPlanReference reference = "container:FolioOCRMigrationChecks.xctestplan" />
+         <TestPlanReference reference = "container:FolioOCRChecks.xctestplan" default = "YES" />
          <TestPlanReference
-            reference = "container:FolioDeviceChecks.xctestplan"
-            default = "YES">
+            reference = "container:FolioDeviceChecks.xctestplan">
          </TestPlanReference>
       </TestPlans>
    </TestAction>

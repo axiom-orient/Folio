@@ -151,7 +151,12 @@ struct FolioKnowledgeAssertionsView: View {
         let selection = try await FolioKnowledgeSourceSelection.load(evidence, in: workspace)
         guard isCurrent, !Task.isCancelled else { return }
         sheet = .source(selection)
-      } catch { if isCurrent && !Task.isCancelled { message = "원문이나 연결한 개념이 바뀌었습니다. 다시 확인해 주세요." } }
+      } catch {
+        if isCurrent && !Task.isCancelled {
+          if case WikiError.unavailable(let reason) = error { message = reason }
+          else { message = "원문이나 연결한 개념이 바뀌었습니다. 다시 확인해 주세요." }
+        }
+      }
     }
   }
   private func load() async {

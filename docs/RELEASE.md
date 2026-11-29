@@ -1,36 +1,36 @@
-# Folio v0.2.0 소스 릴리스
+# Folio v0.3.0 소스 릴리스
 
-이번 릴리스의 범위는 **자료 관리·검색·원문 확인·개념과 주장 저장·복구**다. PDF·Markdown에서 필요한 근거를 찾고, 실제 원문 페이지·영역·행을 확인한 뒤 명시적으로 저장한다. 관계 탐색의 확장(O4), 생성형 설명(O5), 기본 자동 추출 모델은 포함하지 않는다. [현재 구현과 후속 범위](ONTOLOGY_IMPLEMENTATION_PLAN.md)
+**자료 관리·검색·원문 확인·개념과 주장 저장·복구**에 로컬 CPU OCR과 기존 Apple OCR 인용의 승인 이관을 더했다. 현재 원문에서 인용을 확인하고 사용자 승인으로 저장한다. [플랫폼 구성](KNOWLEDGE_PLATFORM_IMPLEMENTATION.md) · [후속 도입 조건](ONTOLOGY_IMPLEMENTATION_PLAN.md)
 
 ## 배포 파일
 
-[GitHub Releases · v0.2.0](https://github.com/axiom-orient/Folio/releases/tag/v0.2.0)에서 다음 첨부 파일을 받는다.
+[GitHub Releases · v0.3.0](https://github.com/axiom-orient/Folio/releases/tag/v0.3.0)의 첨부 파일을 사용한다.
 
-- **Folio-0.2.0-source.tar.gz**: 태그의 공개 소스와 실제 모델·토크나이저 파일이 들어 있는 아카이브.
-- **Folio-0.2.0-SHA256SUMS.txt**: 첨부 소스 아카이브의 SHA-256 체크섬.
+- **Folio-0.3.0-source.tar.gz**: 태그의 공개 소스, 실제 검색/OCR 모델·토크나이저, arm64 OCR 네이티브 런타임·라이선스.
+- **Folio-0.3.0-SHA256SUMS.txt**: 첨부 소스 아카이브의 SHA-256.
 
-두 파일을 같은 폴더에 받은 뒤 확인한다.
+같은 폴더에서 확인하고 압축을 푼다.
 
 ```sh
-shasum -a 256 -c Folio-0.2.0-SHA256SUMS.txt
-tar -xzf Folio-0.2.0-source.tar.gz
+shasum -a 256 -c Folio-0.3.0-SHA256SUMS.txt
+tar -xzf Folio-0.3.0-source.tar.gz
 ```
 
-GitHub가 자동 생성하는 `Source code` 파일과 위 첨부 아카이브를 구별한다. Git으로 받는 경우 `v0.2.0` 태그를 선택하고 `git lfs pull`로 모델을 내려받는다. 이번 배포는 소스 배포이며 설치용 `.app`·DMG·IPA와 Apple 배포 서명·공증을 제공하지 않는다. [Git LFS 소스 아카이브 안내](https://docs.github.com/en/repositories/managing-your-repositorys-settings-and-features/managing-repository-settings/managing-git-lfs-objects-in-archives-of-your-repository)
+GitHub 자동 `Source code`와 모델을 실제로 포함한 첨부 아카이브를 구별한다. Git checkout은 `v0.3.0` 태그에서 `git lfs pull`이 필요하다. 설치 `.app`·DMG·IPA와 Apple 배포 서명·공증은 이번 소스 배포에 포함하지 않는다. [Git LFS 아카이브 안내](https://docs.github.com/en/repositories/managing-your-repositorys-settings-and-features/managing-git-lfs-objects-in-archives-of-your-repository)
 
-## 핵심 기능과 이번 정리
+## v0.2.0 이후 변경
 
-- 한국어·영어 키워드와 뜻 검색을 사용하고, 텍스트·스캔·혼합 PDF의 근거를 실제 원문 위치로 연다. 이미지 표·수식의 OCR 범위와 읽지 못한 페이지를 구별한다. [PDF·OCR 계약](PDF_EVIDENCE.md)
-- 개념명·다른 이름과 주장·조건·값·단위·판본을 원문 근거에 연결한다. 100개 뒤의 동일 주장도 정확한 내용으로 찾아 재사용하며, 읽지 못한 기록이 있으면 부재를 추정해 새 파일을 만들지 않는다.
-- 연결 개념이 바뀐 주장은 현재 내용을 명시 검토하고 같은 파일에서 다시 연결한다. 검토 뒤 다시 바뀐 개념과 변경된 원문을 보지 않은 상태로 승인하지 않는다.
-- 저장한 노트로 이동할 때 검색창이 남던 문제를 수정했다. 중복 검색창 표시 코드를 통합하고, 파생 노트의 동작하지 않는 질문 진입점과 기본 화면의 부가 진단을 정리했다.
-- 원문 writer, 명시 승인, 버전 검사, 초안, 작업 영수증과 불확실한 결과 관측은 기존 계약을 유지한다. 공개 SDK와 기존 호환 제품을 폐기하지 않는다. [SDK·승인·복구](SWIFTPM_SDK.md) · [인용 검증](EVIDENCE_VERIFICATION.md)
+- **로컬 CPU OCR:** PP-OCRv5 한국어 모바일 검출/인식과 MNN3.6.2·최소 OpenCV5.1.0을 연결했다. 필요한 이미지 영역만 처리하고 기존 텍스트와 중복되지 않게 한다. 실제 CTC 위치와 역변환을 사용한다. Python·모델 다운로드·GPU/ANE·실패 후 엔진 전환은 없다. [선정·한계](OCR_BACKENDS.md)
+- **기존 인용의 승인 이관:** 이전 문구/위치와 새 OCR 결과를 원문에서 대조해 선택한 새 인용을 별도 기록한다. 옛 PDF·소유 노트·인용 노트·descriptor를 보존한다. 재실행 후에도 승인한 새 위치를 열고 미확정 저장은 관측만 한다. [사용·계약](OCR_CITATION_MIGRATION.md)
+- **SDK 검색·정책:** 의미 검색은 embedding/관련성 모델 쌍과 정확한 모델별 정책을 명시한다. 미설정·불일치는 작업 전에 거부하고 키워드 검색은 유지한다. [SDK](SWIFTPM_SDK.md)
+- **읽기 전용 비교·구조:** 저장한 주장의 원문 표현 차이/미기재와 선택 PDF의 표·셀·좌표를 제공한다. claim·단위·수식 의미를 자동 확정하거나 수정하지 않는다.
+- **정리:** 중복된 단계별 계획과 실험 설명을 현재 기능·사용법·계약으로 통합했다. 로컬 검증/조사 이력과 개인 경로는 공개 패키지에서 제외했다. 개인 클라우드 자료함에 묶인 과거 기기 점검/관리 스크립트8개를 보관하고 테스트 대상에서 제거했다. 기본 계획은 독립 OCR 검사로 지정했다. 공개 SDK·옛 reader·원문 writer·승인·영수증·복구 형식은 유지했다.
 
-이 소스 배포 자체는 사용자 자료함을 변경하거나 자동 마이그레이션하지 않는다. 원문 ZIP은 기기 내 초안·작업 기록 전체의 백업이 아니다. 이전 소스로 돌아갈 때도 원문 자료와 기기 내 복구 상태를 구별해 보존하며, 불확실한 작업을 새 작업으로 재실행하지 않는다. 별도의 복구 절차를 추가하지 않았다. [자료함·상태·복구 계약](SWIFTPM_SDK.md) · [문서 관리](DOCUMENT_MANAGEMENT.md)
+O4 다중 관계 탐색과 O5 생성형 설명은 필요성이 확인될 때만 도입한다. 기본 생성 backend·자동 승인·그래프 서버를 추가하지 않았다.
 
 ## 빌드
 
-Xcode 27 이상, macOS 27 및 iOS·iPadOS 27 이상을 대상으로 한다. 압축을 푼 소스의 루트에서 실행한다.
+Xcode27.2에서 확인했다. macOS27 / iOS·iPadOS27 이상, 앱과 선택형 OCR의 네이티브 slice는 Apple Silicon Mac·iOS arm64·Simulator arm64다. SDK 기본 제품은 선택형 OCR/검색 모델 제품과 분리돼 있다.
 
 ```sh
 export DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer
@@ -38,14 +38,20 @@ export DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer
 ./script/build_ios.sh --local-simulator
 ```
 
-Mac 명령은 로컬 자료함 개발 앱을 만든다. iOS 명령은 개발팀 계정 없이 임시 서명한 Simulator 앱을 빌드하며 프로비저닝·실기기 설치를 요청하지 않는다. iCloud·App Group·Spotlight를 포함한 애플리케이션은 `Folio.xcodeproj`에서 각 Apple 개발팀의 서명과 권한을 설정한다. [Mac 개발 구성](../MacApp/README.md) · [iOS 설정](IOS_IMPLEMENTATION.md)
+Mac 명령은 로컬 개발 번들, iOS 명령은 개발팀 계정 없이 임시 서명한 Simulator 빌드다. 설치·실행·프로비저닝·실기기 사용을 요청하지 않는다. iCloud·App Group·확장은 호스트 개발팀이 `Folio.xcodeproj`에서 설정한다. [Mac](../MacApp/README.md) · [iOS](IOS_IMPLEMENTATION.md)
 
 ## 검증 범위
 
-릴리스 준비 직전 핵심 소스의 **고유 26개 테스트**를 확인했다. 핵심 회귀 20개, 실제 SEMI 통합 5개, native UI 1개이며 마지막 UI 관련 4개 재실행은 중복 합산하지 않았다. 이번 문서·버전 정리에서는 제품 Swift 코드를 바꾸지 않고 이 결과를 재사용했다.
+인용 이관 최종 구현은 **Mac 핵심 회귀 고유14개 PASS**와 **iOS Simulator 실제 앱 UI1개 PASS**다. setup1개는 합성 로컬 자료함 준비이며 회귀 수에 합산하지 않는다. 앱에서 기존 인용 열기→새 OCR 대조→위치 전환→승인→종료/재실행→새 위치 열기를 수행했다. PDF·소유 노트·기존 인용 노트의 SHA는 같고 이관 기록은1개였다. 의도적으로 이전 저장값41을 둔 합성 자료에서 실제 원문/새 OCR의42와 두 기록을 구별했다.
 
-Mac 로컬 앱에서 실제 논문 PDF 추가, 한국어 별칭·뜻 검색, 무관 질의의 근거 없음, 근거 저장·원문 재열기, 정상 종료 후 초안 복구와 주장 재연결을 확인했다. 원문 PDF 해시는 전후에 같았다. iOS Simulator는 빌드·설치·실행과 검색→저장→검색창 닫힘→저장 인용의 원문·판본 재열기를 확인했다. 마지막 native UI 테스트는 1개, 실패·skip 0개, 종료 코드 0이었다.
+회귀는 원문·노트 변경, 선택/계획 바꿔치기, CAS, 이전 O2 기록, committed/uncertain 관측, 손상/유실된 복구 binding과 남아 있는 intent/영수증을 포함한다. 이관 완료 화면은 새 위치 검사가 끝난 뒤 표시하도록 보완했다. UI 통과 후 backend의 호환/복구 보완은 관련 Mac 회귀와 현재 iOS 앱 빌드로 확인했다.
 
-이번 릴리스 준비에서 실기기, 실제 iCloud 계정 전환·동기화, 전체 테스트 suite와 장시간·대규모 부하는 실행하지 않았다. 과거 기기·성능 결과를 이번 소스의 새 인증으로 합산하지 않는다. 원문 일치·현재성 검사를 객관적 진실이나 표·수식의 완전한 의미 이해로 표시하지 않는다. 로컬 원시 로그·소스 해시·화면 기록은 공개 아카이브에서 제외한다.
+앞선 CPU OCR 단계의 고유15개 Swift 회귀·8개 C++ 계약 그룹·Simulator1개는 그 단계의 결과다. 이번14개와 중복 합산하지 않는다. 모델/기능 코드 바이트가 일치하는 기존 증거를 재사용하고 배포 정리에서는 새 제품 테스트를 반복하지 않았다. 변경한 Simulator 테스트 구성은 `build-for-testing`으로 컴파일만 확인했다. 아카이브는 태그의 파일·권한·심볼릭 링크·실제 LFS 자산을 재해제해 검사한다.
 
-라이선스와 제3자 고지는 [LICENSE](../LICENSE)와 [Vendor 고지](../Vendor/README.md)를 따른다.
+실기기·실제 iCloud·전체 suite·장시간/대규모·전력 시험은 이번 배포에서 수행하지 않았다. 과거 실기기 결과를 현재 버전의 새 인증으로 승계하지 않는다. Apple Code13 자체의 제거·한국어 문서 전체·복잡한 표/2D 수식/LaTeX·객관적 진실을 인증하지 않는다.
+
+## 원문과 복구
+
+이 배포는 사용자 자료함을 자동 변경하지 않는다. 기존 인용 이관도 사용자 대조·명시 승인으로만 실행하며 기존 claim/값/단위를 자동 교체하지 않는다. source-only ZIP은 기기 내 초안·작업 기록 전체의 백업이 아니다. 이전 버전으로 돌아갈 때도 원문과 복구 상태를 함께 보존하고 불확실 작업을 새 작업으로 재실행하지 않는다. 새 role을 모르는 구버전에서도 기존 노트는 읽을 수 있는 Markdown으로 남는다. [SDK·복구](SWIFTPM_SDK.md) · [문서 관리](DOCUMENT_MANAGEMENT.md)
+
+Folio는 [MIT](../LICENSE)다. 타사 코드/모델·런타임은 각 고지를 따른다. [Vendor](../Vendor/README.md) · [OCR 라이선스](../Vendor/PaddleOCR/Licenses)

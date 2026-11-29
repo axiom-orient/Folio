@@ -336,8 +336,9 @@ struct FolioKnowledgeQueryView: View {
         case WikiError.changedSource:
           answer = nil
           message = "원문이 바뀌었습니다. 다시 찾아 주세요."
-        case WikiError.invalidSource(let reason) where next == .finding,
-          WikiError.unavailable(let reason) where next == .finding:
+        case WikiError.invalidSource(let reason) where next == .finding:
+          message = reason
+        case WikiError.unavailable(let reason):
           message = reason
         case WikiSemanticEmbeddingError.tokenBudget:
           message = error.localizedDescription
@@ -501,7 +502,7 @@ struct FolioKnowledgePDFView: View {
   }
 }
 
-private struct FolioKnowledgePDFCanvas {
+struct FolioKnowledgePDFCanvas {
   let document: PDFDocument
   let page: PDFPage
   let bounds: [WikiPDFBounds]
