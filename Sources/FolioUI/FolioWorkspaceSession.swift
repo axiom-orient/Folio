@@ -1,5 +1,5 @@
 import Foundation
-import FolioSemanticModels
+import FolioCore
 import FolioKnowledge
 import FolioKnowledgeApple
 import FolioOCR
@@ -29,6 +29,7 @@ final class FolioWorkspaceSession {
   var protectedDataAvailable: Bool { storageAccess.protectedDataAvailable }
   var isRefreshing: Bool { jobs.isRefreshing }
   var canConnectProvider: Bool { connectProvider != nil }
+  var hasMeaningSearch: Bool { knowledgeSearchProviders != nil }
   var connectionMessage = "SEMI 연결 안 됨"
   let cloudLibrary = WikiCloudLibrary()
   let access = WikiWorkspaceAccess(pdfOCRProvider: FolioPaddleOCR())
@@ -43,6 +44,7 @@ final class FolioWorkspaceSession {
   @ObservationIgnored private let stateRoot: @MainActor () throws -> URL
   @ObservationIgnored private let connectProvider: ConnectProvider?
   @ObservationIgnored private let disconnectProvider: DisconnectProvider?
+  @ObservationIgnored private let knowledgeSearchProviders: FolioKnowledgeSearchProviders?
   @ObservationIgnored private let applyIndex: @MainActor (WikiSearchService) async throws -> Void
   private var requestedCloudDownloads: Set<String> = []
 
@@ -50,10 +52,12 @@ final class FolioWorkspaceSession {
     storageAccess: FolioStorageAccess = FolioStorageAccess(),
     stateRoot: @escaping @MainActor () throws -> URL = FolioWorkspaceSession.defaultStateRoot,
     connectProvider: ConnectProvider? = nil, disconnectProvider: DisconnectProvider? = nil,
+    knowledgeSearchProviders: FolioKnowledgeSearchProviders? = nil,
     applyIndex: @escaping @MainActor (WikiSearchService) async throws -> Void = { try await FolioSpotlightIndexing.applyPending($0) }
   ) {
     self.defaults = defaults; self.stateRoot = stateRoot; self.storageAccess = storageAccess
     self.connectProvider = connectProvider; self.disconnectProvider = disconnectProvider
+    self.knowledgeSearchProviders = knowledgeSearchProviders
     self.applyIndex = applyIndex
     cloudLibrary.onMaterialized = { [weak self] id in
       guard let self, self.isCloudWorkspace, self.snapshot?.workspace.id == id else { return }
@@ -136,7 +140,8 @@ final class FolioWorkspaceSession {
       openedSourceRoot = workspace.root
       guard try await refreshPendingAttachments(from: workspace, generation: current) else { return nil }
       let service = WikiSearchService(workspace: workspace, workspaceID: snapshot.workspace.id,
-        localSemanticEmbedding: MultilingualE5Embedding(), localSemanticRelevance: MultilingualMiniLMRelevance())
+        localSemanticEmbedding: knowledgeSearchProviders?.embedding,
+        localSemanticRelevance: knowledgeSearchProviders?.relevance, localSemanticPolicy: knowledgeSearchProviders?.policy)
       self.service = service
       try didLoad(snapshot)
       isSuspended = false

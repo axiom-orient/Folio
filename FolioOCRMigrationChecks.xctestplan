@@ -32,7 +32,8 @@
       "parallelizable": false,
       "selectedTests": [
         "FolioOCRCitationMigrationUITests/testCompareApproveAndReopenAfterRelaunch()",
-        "FolioSimpleKnowledgeFlowTests/testDirectSearchOriginalAndSingleCitationSave()"
+        "FolioSimpleKnowledgeFlowTests/testDirectSearchOriginalAndSingleCitationSave()",
+        "FolioSimpleKnowledgeFlowTests/testSavedClaimAppearsInTheSameSearchAndOpensItsOriginal()"
       ]
     }
   ],

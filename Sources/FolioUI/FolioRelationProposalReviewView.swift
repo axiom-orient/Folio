@@ -39,13 +39,14 @@ struct FolioRelationProposalReviewView: View {
     NavigationStack {
       ScrollView {
         LazyVStack(alignment: .leading, spacing: 20) {
-          if predicates.count > 1 {
+          if model.session.hasMeaningSearch, predicates.count > 1 {
             Picker("관계", selection: $predicate) {
               Text("관계 선택").tag("")
               ForEach(predicates, id: \.self) { Text(FolioRelationLabel.title($0)).tag($0) }
             }.accessibilityIdentifier("semantic-predicate").disabled(busy)
           }
-          if predicates.isEmpty { Text("이 문서에 사용할 연결 규칙이 없습니다.").foregroundStyle(.secondary) }
+          if !model.session.hasMeaningSearch { Text("이 구성에서는 이전 연결 제안과 작업 결과만 확인할 수 있습니다.").foregroundStyle(.secondary) }
+          else if predicates.isEmpty { Text("이 문서에 사용할 연결 규칙이 없습니다.").foregroundStyle(.secondary) }
           else {
             Button("다시 찾기", systemImage: "arrow.clockwise") { generate(document) }
               .accessibilityIdentifier("semantic-generate").disabled(predicate.isEmpty || busy)
@@ -83,7 +84,7 @@ struct FolioRelationProposalReviewView: View {
       .interactiveDismissDisabled(writing)
       .onAppear {
         guard !started else { return }; started = true
-        if predicates.count == 1 { predicate = predicates[0]; generate(document) }
+        if model.session.hasMeaningSearch, predicates.count == 1 { predicate = predicates[0]; generate(document) }
       }
       .onChange(of: model.workspaceGeneration) { _, _ in
         task?.cancel(); releaseResources()

@@ -46,6 +46,9 @@ import FolioKnowledgeApple
     #expect(try await session.readKnowledgeAssertion(id: assertion.id).revision == assertionReceipt.sourceRevision)
     let assertions = try await session.knowledgeAssertions(conceptID: concept.id, documentID: "research", query: "빛 에너지")
     #expect(assertions.complete && assertions.records.map(\.assertion.id) == [assertion.id])
+    let lookup = try await session.knowledgeLookup("photosynthesis", documentID: "research")
+    #expect(lookup.answer.concepts?.selectedConceptID == concept.id && !lookup.answer.semanticUsed)
+    #expect(lookup.assertions?.records.map(\.assertion.id) == [assertion.id])
     let comparison = try await session.compareKnowledgeAssertions(conceptID: concept.id, documentID: "research")
     #expect(comparison.records.map(\.assertion.id) == [assertion.id] && !comparison.atomicSnapshot)
     #expect(try await session.knowledgeEvidenceContext(evidence).focus == evidence)
@@ -69,6 +72,7 @@ import FolioKnowledgeApple
     access.revoke()
     await #expect(throws: (any Error).self) { try await session.readKnowledgeEvidence(evidence) }
     await #expect(throws: (any Error).self) { try await session.knowledgeAnswer("광합성") }
+    await #expect(throws: FolioError.accountUnavailable) { try await session.knowledgeLookup("광합성") }
     await #expect(throws: (any Error).self) { try await session.readKnowledgeConcept(id: concept.id) }
     await #expect(throws: (any Error).self) { try await session.knowledgeConceptOperationStatus(operationID: operationID) }
     await #expect(throws: (any Error).self) { try await session.executeKnowledgeConcept(plan) }

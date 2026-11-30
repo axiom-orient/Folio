@@ -80,6 +80,19 @@ extension WikiWorkspace {
     let inventory = try await knowledgeAssertionInventory(conceptID: conceptID,
       documentID: documentID, query: query, limit: limit)
     let comparison = WikiKnowledgeAssertionComparison(conceptID: conceptID, documentID: documentID, inventory: inventory)
+    try validateKnowledgeAssertions(inventory)
+    guard SourceDigest.sha256(try knowledgeRead(path: concept.relativePath, maximumBytes: 256 * 1024)) == concept.revision else {
+      throw WikiError.changedSource
+    }
+    try requireKnowledgeAccess()
+    try Task.checkCancellation()
+    return comparison
+  }
+
+  /// Shared publication check for read-only comparison and unified lookup.
+  /// Rechecks exact records, bindings and a deduplicated batch of original locations.
+  func validateKnowledgeAssertions(_ inventory: WikiKnowledgeAssertionInventory) throws {
+    try requireKnowledgeAccess()
     var seen = Set<WikiKnowledgeEvidence>()
     var originals: [WikiKnowledgeEvidence] = []
     for row in inventory.records {
@@ -97,11 +110,7 @@ extension WikiWorkspace {
         throw WikiError.changedSource
       }
     }
-    guard SourceDigest.sha256(try knowledgeRead(path: concept.relativePath, maximumBytes: 256 * 1024)) == concept.revision else {
-      throw WikiError.changedSource
-    }
     try requireKnowledgeAccess()
     try Task.checkCancellation()
-    return comparison
   }
 }

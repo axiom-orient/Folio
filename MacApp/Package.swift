@@ -7,5 +7,6 @@ let package = Package(name: "FolioMacApplication", platforms: [.macOS("27.0")],
   dependencies: [.package(name: "Folio", path: ".."), .package(path: "../MacIntegration")],
   targets: [.executableTarget(name: "FolioMac", dependencies: [
     .product(name: "FolioUI", package: "Folio"),
+    .product(name: "FolioSemanticModels", package: "Folio"),
     .product(name: "FolioProvider", package: "MacIntegration"),
   ])], swiftLanguageModes: [.v6])

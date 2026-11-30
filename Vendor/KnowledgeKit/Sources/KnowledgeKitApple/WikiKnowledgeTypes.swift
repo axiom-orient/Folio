@@ -110,6 +110,16 @@ public struct WikiKnowledgeAnswer: Codable, Sendable {
   }
 }
 
+/// One read request, with primary quotations kept separate from caller-reviewed
+/// assertions. Nil assertions means a Concept choice is still required. Literal
+/// assertion matching is not natural-language inference or a factual answer.
+public struct WikiKnowledgeLookup: Sendable {
+  public let answer: WikiKnowledgeAnswer
+  public let assertions: WikiKnowledgeAssertionInventory?
+  /// Sources and records are checked sequentially, not in a multi-file transaction.
+  public var atomicSnapshot: Bool { false }
+}
+
 public struct WikiKnowledgePDFPreview: Sendable {
   public let data: Data
   public let pageIndex: Int

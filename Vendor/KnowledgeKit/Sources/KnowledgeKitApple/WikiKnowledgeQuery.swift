@@ -65,6 +65,24 @@ public actor WikiKnowledgeQuery {
   ) async throws -> WikiKnowledgeAnswer {
     try begin()
     defer { finish() }
+    return try await read(question, documentID: documentID, useSemantic: useSemantic,
+      conceptID: conceptID, includeAssertions: false).answer
+  }
+
+  /// Reuses admitted source search and the current accepted-record reader. No
+  /// generated claim, implicit write, embedding of stored claims or new index.
+  public func lookup(_ question: String, documentID: String? = nil,
+    useSemantic: Bool = false, conceptID: String? = nil
+  ) async throws -> WikiKnowledgeLookup {
+    try begin()
+    defer { finish() }
+    return try await read(question, documentID: documentID, useSemantic: useSemantic,
+      conceptID: conceptID, includeAssertions: true)
+  }
+
+  private func read(_ question: String, documentID: String?, useSemantic: Bool,
+    conceptID: String?, includeAssertions: Bool
+  ) async throws -> WikiKnowledgeLookup {
     guard !question.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
       question.utf8.count <= 8_192, !question.contains("\0"),
       documentID.map({ !$0.isEmpty && $0.utf8.count <= 512 && !$0.contains("\0") }) ?? true,
@@ -91,6 +109,15 @@ public actor WikiKnowledgeQuery {
     }
     let concepts = try await WikiKnowledgeConceptLookup.prepare(workspace: workspace, query: question,
       sources: prepared.records.mapValues(\.source), conceptID: conceptID)
+    // A reviewed alias resolves through its stable Concept ID, even when the
+    // assertion wording does not contain that alias. Do not expand an ambiguous
+    // name into unrelated assertions or broaden a selected document's scope.
+    let assertions: WikiKnowledgeAssertionInventory?
+    if includeAssertions, !concepts.resolution.isAmbiguous {
+      let selectedID = concepts.resolution.selectedConceptID
+      assertions = try await workspace.knowledgeAssertionInventory(conceptID: selectedID,
+        documentID: documentID, query: selectedID == nil ? question : nil, limit: 20)
+    } else { assertions = nil }
     var diagnostics = coverage.diagnostics
     var semanticComplete = false
     let selected: [WikiKnowledgeEvidence]
@@ -175,11 +202,14 @@ public actor WikiKnowledgeQuery {
     // the entire admitted corpus before publishing, including unrelated files.
     try await validate(prepared)
     try await concepts.validate(in: workspace)
+    if let assertions { try await workspace.validateKnowledgeAssertions(assertions) }
+    try await checkAdmission()
     let resultCoverage = WikiKnowledgeCoverage(sourceCount: coverage.sourceCount,
       blockCount: coverage.blockCount, unreadablePages: coverage.unreadablePages,
       complete: coverage.complete, semanticComplete: semanticComplete, diagnostics: diagnostics)
-    return WikiKnowledgeAnswer(question: question, evidence: selected, coverage: resultCoverage,
+    let answer = WikiKnowledgeAnswer(question: question, evidence: selected, coverage: resultCoverage,
       semanticUsed: useSemantic, documentID: documentID, concepts: concepts.resolution)
+    return WikiKnowledgeLookup(answer: answer, assertions: assertions)
   }
 
   /// Compare rank positions rather than mixing incomparable BM25 and cosine

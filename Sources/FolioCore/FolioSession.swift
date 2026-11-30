@@ -281,6 +281,20 @@ public final class FolioSession {
     return result
   }
 
+  /// Source quotations and accepted assertions in one read, with identical
+  /// scope, terminology resolution and currentness checks for apps and agents.
+  /// Unknown/ambiguous terminology is never silently merged or inferred.
+  public func knowledgeLookup(_ question: String, documentID: String? = nil,
+    useSemantic: Bool = false, conceptID: String? = nil) async throws -> WikiKnowledgeLookup {
+    try beginOperation(); defer { isBusy = false }
+    guard let knowledge else { throw FolioError.noWorkspace }
+    try admission?.validate()
+    let result = try await knowledge.lookup(question, documentID: documentID,
+      useSemantic: useSemantic, conceptID: conceptID)
+    try admission?.validate(); try Task.checkCancellation()
+    return result
+  }
+
   /// Direct knowledge lookup needs no embedding model or repeated source search.
   public func readKnowledgeConcept(id: String) async throws -> WikiKnowledgeConceptRecord {
     try beginOperation(); defer { isBusy = false }

@@ -5,7 +5,7 @@ Mac·iPhone·iPad에서 책·문제집·논문·노트를 보관하고, 필요�
 ## 사용
 
 1. **자료 추가**에서 PDF·Markdown을 가져오거나 노트를 만듭니다.
-2. **자료에서 검색**을 열고 찾을 내용을 입력합니다. 키워드가 기본이며 **검색 옵션 → 뜻으로 찾기**에서 기기 내 한국어·영어 의미 검색을 선택할 수 있습니다.
+2. **자료에서 검색**을 열고 찾을 내용을 입력합니다. 원문 인용과 일치하는 저장 주장을 함께 읽습니다. 키워드가 기본이며 **검색 옵션 → 뜻으로 찾기**에서 기기 내 한국어·영어 의미 검색을 선택할 수 있습니다.
 3. 인용의 출처를 눌러 원문 페이지·영역·행을 확인하고 **이 인용을 노트로 저장**으로 바로 보관합니다. 저장 노트의 출처를 누르면 같은 원문 위치를 다시 엽니다. **용어 연결**·**주장 저장**은 인용의 더 보기에서 실행합니다.
 
 텍스트·스캔 PDF와 본문에 이미지 표·수식이 섞인 PDF를 지원합니다. 읽지 못한 페이지와 OCR의 한계도 표시합니다. 개념·주장에는 다른 이름, 조건·값·단위·판본을 연결할 수 있습니다. 원문 일치와 사용자의 채택을 객관적 진실의 인증으로 표시하지 않습니다. [PDF·OCR 지원 범위](docs/PDF_EVIDENCE.md) · [현재 구현과 후속 범위](docs/ONTOLOGY_IMPLEMENTATION_PLAN.md)
@@ -18,12 +18,12 @@ Mac·iPhone·iPad에서 책·문제집·논문·노트를 보관하고, 필요�
 
 ## 소스 배포와 빌드
 
-[GitHub Releases · v0.4.0](https://github.com/axiom-orient/Folio/releases/tag/v0.4.0)에서 **Folio-0.4.0-source.tar.gz**와 **Folio-0.4.0-SHA256SUMS.txt**를 받습니다. 첨부한 소스 아카이브에는 검색/OCR 모델·토크나이저와 OCR 네이티브 런타임이 포함됩니다. 이번 배포에는 설치용 앱·DMG·IPA가 없습니다. [배포 범위·체크섬·검증](docs/RELEASE.md) · [화면과 사용 흐름](docs/FOLIO_REDESIGN.md)
+[GitHub Releases · v0.5.0](https://github.com/axiom-orient/Folio/releases/tag/v0.5.0)에서 **Folio-0.5.0-source.tar.gz**와 **Folio-0.5.0-SHA256SUMS.txt**를 받습니다. 통합 지식 조회와 앱 모델 구성 분리를 포함하며, 소스 아카이브에는 검색/OCR 모델·토크나이저와 OCR 네이티브 런타임이 들어 있습니다. 설치용 앱·DMG·IPA는 제공하지 않습니다. [배포 범위·체크섬·검증](docs/RELEASE.md) · [화면과 사용 흐름](docs/FOLIO_REDESIGN.md)
 
 Xcode 27.2에서 확인했으며 macOS 27 / iOS·iPadOS 27 이상을 대상으로 합니다. 앱과 선택형 OCR 런타임은 Apple Silicon Mac·iOS arm64·Simulator arm64를 제공합니다. Git으로 받으면 Git LFS를 설치한 뒤 모델을 내려받습니다.
 
 ```sh
-git clone --branch v0.4.0 https://github.com/axiom-orient/Folio.git
+git clone --branch v0.5.0 https://github.com/axiom-orient/Folio.git
 cd Folio
 git lfs pull
 export DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer

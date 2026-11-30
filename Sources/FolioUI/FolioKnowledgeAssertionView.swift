@@ -9,6 +9,7 @@ struct FolioKnowledgeAssertionView: View {
   let focus: WikiKnowledgeEvidence
   let existing: WikiKnowledgeAssertionRecord?
   let review: WikiKnowledgeAssertionReview?
+  let onSaved: (() -> Void)?
   private let generation: Int
   private let recordID: String
   @Environment(\.dismiss) private var dismiss
@@ -37,8 +38,9 @@ struct FolioKnowledgeAssertionView: View {
 
   init(model: WikiAppModel, focus: WikiKnowledgeEvidence, candidates: [WikiKnowledgeEvidence] = [],
     conceptID: String? = nil, existing: WikiKnowledgeAssertionRecord? = nil,
-    review: WikiKnowledgeAssertionReview? = nil) {
+    review: WikiKnowledgeAssertionReview? = nil, onSaved: (() -> Void)? = nil) {
     self.model = model; self.focus = focus; self.existing = existing; self.review = review
+    self.onSaved = onSaved
     generation = model.workspaceGeneration; recordID = existing?.assertion.id ?? UUID().uuidString.lowercased()
     let old = existing?.assertion
     _statement = State(initialValue: old?.statement.text ?? Self.initialStatement(focus.text))
@@ -144,9 +146,14 @@ struct FolioKnowledgeAssertionView: View {
           if concepts.isEmpty { Text("개념을 먼저 만들 필요 없이 저장할 수 있습니다.").foregroundStyle(.secondary) }
         }
         if saving { ProgressView("저장 중…") }
-        if let message { Text(message).foregroundStyle(.secondary) }
       }
       .disabled(saving)
+      .safeAreaInset(edge: .top, spacing: 0) {
+        if let message {
+          Text(message).font(.callout).frame(maxWidth: .infinity, alignment: .leading)
+            .padding(12).background(.background).accessibilityIdentifier("assertion-message")
+        }
+      }
       .navigationTitle(existing == nil ? "주장 저장" : "주장 수정")
       .toolbar {
         ToolbarItem(placement: .cancellationAction) { Button("닫기") { dismiss() }.disabled(saving) }
@@ -248,7 +255,7 @@ struct FolioKnowledgeAssertionView: View {
         let saved = await model.saveKnowledgeAssertion(assertion, existing: existing,
           expectedConceptRevisions: expectedConcepts)
         guard isCurrent, !Task.isCancelled else { return }
-        if saved { dismiss() } else { message = model.message ?? "지금은 주장을 저장할 수 없습니다." }
+        if saved { onSaved?(); dismiss() } else { message = model.message ?? "지금은 주장을 저장할 수 없습니다." }
       }
     } catch { message = error.localizedDescription }
   }

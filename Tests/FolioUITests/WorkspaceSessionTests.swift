@@ -441,6 +441,50 @@ private enum WorkspaceJobTestError: Error, LocalizedError {
     history: FolioLibraryHistory(defaults: fixture.defaults), nearbyEnabled: false, migrateLegacyStorage: false)
   #expect(!standaloneModel.canConnectProvider)
   #expect(integratedModel.canConnectProvider)
+  #expect(!standalone.hasMeaningSearch)
+}
+
+@Test @MainActor func workspaceSearchUsesTheHostModelsAndPolicyWithoutLoadingThemForKeywords() async throws {
+  let fixture = try SessionFixture(); defer { fixture.cleanup() }
+  let bytes = Data("---\nid: book\n---\n# 연구\n광합성은 빛 에너지를 이용한다.\n".utf8)
+  let note = fixture.root.appendingPathComponent("notes/book.md")
+  try bytes.write(to: note)
+  let embedding = WorkspaceSearchEmbedding()
+  let relevance = WorkspaceSearchRelevance()
+  let policy = try WikiSemanticSearchPolicy(identifier: "test.workspace.policy",
+    embeddingIdentifier: embedding.identifier, relevanceIdentifier: relevance.identifier, dimensions: 2,
+    minimumCandidateSimilarity: 0.75, minimumRelevanceScore: 0, maximumRelevanceGap: 1,
+    minimumSimilarity: 0.8, maximumScoreGap: 0.1)
+  let session = FolioWorkspaceSession(defaults: fixture.defaults, stateRoot: { fixture.state },
+    knowledgeSearchProviders: .init(embedding: embedding, relevance: relevance, policy: policy), applyIndex: { _ in })
+  #expect(session.hasMeaningSearch)
+  for _ in 0..<2 {
+    _ = try await openSession(session, fixture: fixture)
+    let service = try #require(session.service)
+    let before = await embedding.calls
+    let keyword = try await service.knowledgeLookup("광합성", documentID: "book")
+    #expect(!keyword.answer.evidence.isEmpty && !keyword.answer.semanticUsed)
+    #expect(await embedding.calls == before)
+    let meaning = try await service.knowledgeLookup("식물이 빛을 이용하는 과정", documentID: "book", useSemantic: true)
+    #expect(meaning.answer.semanticUsed && !meaning.answer.evidence.isEmpty)
+    #expect(await embedding.calls > before)
+    await session.close {}
+  }
+  #expect(await embedding.releases > 0)
+  #expect(try Data(contentsOf: note) == bytes)
+}
+
+private actor WorkspaceSearchEmbedding: WikiSemanticEmbedding {
+  nonisolated let identifier = "test.workspace.embedding"
+  nonisolated let dimensions = 2
+  private(set) var calls = 0
+  private(set) var releases = 0
+  func vector(for text: String, role: WikiSemanticRole) async throws -> [Double] { calls += 1; return [1, 0] }
+  func releaseResources() { releases += 1 }
+}
+private struct WorkspaceSearchRelevance: WikiSemanticRelevance {
+  let identifier = "test.workspace.relevance"
+  func scores(query: String, passages: [String]) async throws -> [Double?] { passages.map { _ in 1 } }
 }
 
 @Test @MainActor func failedDraftRecoveryBindingBlocksSourceAdmissionAndProviderConnection() async throws {

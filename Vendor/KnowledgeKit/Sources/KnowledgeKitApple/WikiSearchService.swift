@@ -84,6 +84,11 @@ public actor WikiSearchService {
 
   public func releaseKnowledgeResources() async { await knowledge.releaseResources() }
 
+  public func knowledgeLookup(_ question: String, documentID: String? = nil,
+    useSemantic: Bool = false, conceptID: String? = nil) async throws -> WikiKnowledgeLookup {
+    try await knowledge.lookup(question, documentID: documentID, useSemantic: useSemantic, conceptID: conceptID)
+  }
+
   package func relationSimilarityThreshold() async throws -> Double {
     try await localSemantics.relationSimilarityThreshold()
   }

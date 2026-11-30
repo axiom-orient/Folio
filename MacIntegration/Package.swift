@@ -12,6 +12,7 @@ if includeSEMI, let sdkPath {
   dependencies.append(.package(name: "SEMIProviderSDK", path: sdkPath))
   targets.append(.target(name: "FolioProvider", dependencies: [
     .product(name: "FolioUI", package: "Folio"),
+    .product(name: "FolioCore", package: "Folio"),
     .product(name: "FolioKnowledge", package: "Folio"),
     .product(name: "FolioKnowledgeApple", package: "Folio"),
     .product(name: "SEMIAppIntegration", package: "SEMIProviderSDK"),
@@ -26,6 +27,7 @@ if includeSEMI, let sdkPath {
 } else {
   targets.append(.target(name: "FolioProvider", dependencies: [
     .product(name: "FolioUI", package: "Folio"),
+    .product(name: "FolioCore", package: "Folio"),
   ], path: "Sources/FolioStandalone"))
 }
 let package = Package(name: "FolioMacIntegration", platforms: [.macOS("27.0")],

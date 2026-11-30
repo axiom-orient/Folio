@@ -62,7 +62,7 @@ flowchart LR
 
 모델별 [E5 manifest](../Sources/FolioSemanticModels/Resources/MODEL_SOURCE.json), [관련성 manifest](../Sources/FolioSemanticModels/Resources/Relevance/MODEL_SOURCE.json), [tokenizer manifest](../Sources/FolioSemanticModels/Resources/TOKENIZER_SOURCE.json)에 revision·SHA-256·라이선스와 출처를 남겼다. 앱 자산 테스트는 모델·라이선스·컴파일 tokenizer의 해시를 검사한다. 원본 tokenizer JSON과 설정 4개는 `Tools/SemanticAssets/ReferenceTokenizers`에서 재현에 사용하고 배포 번들에서 제외한다. `compile_tokenizer.py --check`는 원본 해시와 컴파일 산출물을 대조한다. 두 weight와 공유 tokenizer 표는 [Git LFS](../.gitattributes)를 사용한다. 개발 빌드 전 `git lfs pull`이 필요하다. 기존 공개 소스 배포와 이번 로컬 개발 변경은 [릴리스 문서](RELEASE.md)의 배포 범위와 구별한다.
 
-`FolioSemanticModels`는 선택형 제품이다. `FolioCore`·`FolioSDKUI`는 이 모델을 링크하지 않는다. SwiftPM resolver는 패키지에 선언한 의존성을 해석할 수 있다. 호스트는 SDK의 `FolioConfiguration.knowledgeSearchProviders` 또는 기존 `WikiSearchService`에 embedding·relevance 쌍을 주입한다. 기본 SDK 세션을 생성하거나 키워드 검색하는 것만으로 모델을 읽거나 추론하지 않는다. [SDK 검색 옵션](SWIFTPM_SDK.md#검색)
+`FolioSemanticModels`는 선택형 제품이다. `FolioCore`·`FolioSDKUI`·`FolioUI`는 이 모델을 링크하지 않는다. SwiftPM resolver는 패키지에 선언한 의존성을 해석할 수 있다. 호스트는 SDK의 `FolioConfiguration.knowledgeSearchProviders`, 앱의 `WikiAppModel(knowledgeSearchProviders:)` 또는 `WikiSearchService`에 embedding·relevance 쌍과 정책을 주입한다. 기존 Mac·iOS 앱 진입점은 같은 E5·MiniLM을 명시 연결한다. 기본 SDK 세션 생성이나 키워드 검색만으로 모델을 읽거나 추론하지 않는다. [SDK 검색 옵션](SWIFTPM_SDK.md#검색)
 
 2026-11-29부터 두 의미 검색 경로는 `WikiSemanticSearchPolicy`의 모델별 판정 기준을 공유한다. 내장 preset은 정확한 전체 모델 ID·384차원과 기존 기준(`.75 / -3 / gap 2`, 관계 유사도 `.83 / gap .015`)에 묶인다. 다른 모델은 명시적 정책을 제공해야 한다. 정책이 없거나 ID·차원이 다르면 색인 준비·OCR·모델 호출 전에 거부하고, 키워드 검색은 계속 사용할 수 있다. 공통 순위 helper는 점수 shape·유한 수치·nil·거절 기준·동점 순서를 처리하며 RRF와 원문 검증은 기존 구현을 재사용한다. 정책 전체 fingerprint가 캐시 identity에 포함된다. 후보 20개·구간 512개·기존 결과 한도는 바꾸지 않았다.
 
@@ -87,7 +87,7 @@ flowchart LR
 | [FolioWorkspaceSession](../Sources/FolioUI/FolioWorkspaceSession.swift), [자료 검색](../Sources/FolioUI/FolioKnowledgeQueryView.swift)·[관계 승인](../Sources/FolioUI/FolioRelationProposalReviewView.swift) | 앱의 지연 모델 주입·명시적 실행·원문 이동·취소·별도 승인·화면 종료 시 자원 해제 |
 | [SemanticEvaluation](../Tools/SearchEvaluation/SemanticEvaluation.swift) | 테스트와 하나의 corpus 공유, 집합별 품질·raw score·지연·메모리·선택형 trace |
 
-큰 모델과 tokenizer는 첫 실행 때 로드한다. 검색 결과에서 원문을 열 때는 사용한 service의 모델 해제 완료를 기다린 후 generation·취소·현재 reference를 재검증한다. 검토 화면 종료·자료함 변경 시에도 사용한 service에 해제를 요청한다. 검색 중이면 종료 뒤 해제하며 다른 자료함의 service로 잘못 요청하지 않는다. source·vector DB·proposal·receipt는 지우지 않는다. 임시 compiled model은 같은 service에서 재사용하고 수명 종료 때 정리한다. OS가 임시 파일을 지웠으면 다시 compile한다. 외부 주입 provider의 기본 해제는 no-op이며 호스트가 구현할 수 있다.
+큰 모델과 tokenizer는 첫 실행 때 로드한다. 관계 제안의 승인 화면을 준비할 때 사용한 service의 의미 검색 자원 해제를 기다린 뒤 generation·취소를 재검사한다. 자료 검색의 원문 열기는 기존 preview reader가 현재 원문을 검증하며, 검색 화면 종료에는 그 service의 knowledge 자원 해제를 요청한다. 자료함 변경에도 기존 service의 자원을 반환한다. 검색 중인 해제 요청은 작업 종료 뒤 처리하며 다른 자료함의 service로 잘못 요청하지 않는다. source·vector DB·proposal·receipt는 지우지 않는다. 임시 compiled model은 같은 service에서 재사용하고 수명 종료 때 정리한다. OS가 임시 파일을 지웠으면 다시 compile한다. 외부 주입 provider의 기본 해제는 no-op이며 호스트가 구현할 수 있다.
 
 ## 6. 예산·부분 결과·캐시
 

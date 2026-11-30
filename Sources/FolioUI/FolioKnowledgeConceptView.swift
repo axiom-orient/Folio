@@ -6,6 +6,7 @@ import SwiftUI
 struct FolioKnowledgeConceptView: View {
   let model: WikiAppModel
   let evidence: WikiKnowledgeEvidence
+  let onSaved: (() -> Void)?
   private let generation: Int
   @Environment(\.dismiss) private var dismiss
   @State private var name: String
@@ -17,8 +18,9 @@ struct FolioKnowledgeConceptView: View {
   @State private var records: [WikiKnowledgeConceptRecord] = []
   @State private var existingID: String?
 
-  init(model: WikiAppModel, evidence: WikiKnowledgeEvidence, initialName: String) {
+  init(model: WikiAppModel, evidence: WikiKnowledgeEvidence, initialName: String, onSaved: (() -> Void)? = nil) {
     self.model = model; self.evidence = evidence; generation = model.workspaceGeneration
+    self.onSaved = onSaved
     _name = State(initialValue: initialName.count <= 80 ? initialName : "")
   }
 
@@ -100,7 +102,7 @@ struct FolioKnowledgeConceptView: View {
         domain: domain.trimmingCharacters(in: .whitespacesAndNewlines), evidence: evidence,
         existing: records.first { $0.concept.id == existingID })
       guard generation == model.workspaceGeneration, !Task.isCancelled else { return }
-      if saved { dismiss() }
+      if saved { onSaved?(); dismiss() }
       else { message = model.message ?? "지금은 용어를 저장할 수 없습니다." }
     }
   }

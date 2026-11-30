@@ -9,6 +9,7 @@ Folio SDK는 Apple 앱이 자신에게 허용된 Markdown 원문을 열고, 검�
 | `FolioCore` | 명시적인 호스트 설정, 자료함 세션, 검색·읽기, 원문 버전을 확인하는 저장, 초안·미확정 저장 결과 복구 |
 | `FolioSDKUI` | 호스트가 만든 세션을 표시하는 선택형 SwiftUI 문서 목록·검색·편집 화면 |
 | `FolioOCR` | 호스트가 명시적으로 추가하는 로컬 한국어·영어 모바일 OCR. CPU 실행·고정 모델·원문 위치 관측 |
+| `FolioSemanticModels` | 명시적으로 추가하는 한국어·영어 임베딩·관련성 모델과 자산 |
 | `FolioUI` | 기존 Folio 앱 셸의 호환 제품. 기존 앱의 자료함 카탈로그·이관·전송·연동 흐름을 포함 |
 | `FolioKnowledge`·`FolioKnowledgeApple` | 기존 앱과 어댑터가 사용하는 이름이 분리된 원문 처리 기반 모듈. SDK의 원문 writer도 이 구현을 사용 |
 
@@ -18,9 +19,13 @@ Folio SDK는 Apple 앱이 자신에게 허용된 Markdown 원문을 열고, 검�
 
 Mac의 SEMI 연결은 `MacIntegration` 어댑터에 남습니다. `MacApp` 개발 패키지와 `Folio.xcodeproj`가 이를 앱에 조합합니다. SDK 소비 앱은 `FOLIO_SEMI_SDK_PATH`나 SEMI checkout이 필요하지 않습니다.
 
+v0.5.0부터 `FolioUI`도 검색 모델 제품에 의존하지 않습니다. `WikiAppModel(knowledgeSearchProviders:)`와 Mac composition은 SDK와 같은 provider 계약을 받습니다. 기본값은 모델 없음이며 지원하지 않는 뜻 검색 선택은 표시하지 않습니다. 기존 Mac·iOS 앱 진입점은 E5·MiniLM을 명시 주입해 기존 기능을 유지합니다. OCR 의존성과 모델 번들 제거는 별개의 문제입니다. 이 경계 분리만으로 배포 앱 크기나 실행 메모리가 줄었다고 해석하지 않습니다.
+
+기존에 `WikiAppModel()`만 생성하던 별도 호스트에서 뜻 검색을 유지하려면 `FolioSemanticModels` 제품을 앱에 추가하고 `knowledgeSearchProviders`로 모델 쌍과 필요한 정책을 전달합니다. `FolioCore`의 기본 모델 없음 계약은 이전과 같습니다.
+
 ## 소비 방법
 
-Xcode의 Add Package Dependencies에서 배포된 Folio 저장소 URL과 버전 요구사항을 지정하고 `FolioCore`, 필요한 경우 `FolioSDKUI`를 앱 타깃에 추가합니다. 이 로컬 작업은 외부 저장소 게시·버전 태그·새 라이선스를 만들지 않습니다. 배포 전에는 실제 저장소의 라이선스와 semantic version tag를 확정해야 합니다.
+Xcode의 Add Package Dependencies에서 배포된 Folio 저장소 URL과 버전 요구사항을 지정하고 `FolioCore`, 필요한 경우 `FolioSDKUI`를 앱 타깃에 추가합니다. 통합 조회와 앱 모델 구성 주입은 v0.5.0부터 제공합니다. 공개 배포 파일과 빌드는 [릴리스 안내](RELEASE.md)를 따릅니다.
 
 개발 중에는 한 Folio checkout만 local package로 추가해도 됩니다. [독립 예제](../Examples/FolioSDKHost/README.md)의 `.package(path: "../..")`는 이 개발 소비를 보여 주며 루트 SDK가 예제에 의존하는 것은 아닙니다. 버전 기반 소비를 위해 루트 SDK 그래프에는 filesystem package dependency가 없습니다.
 
@@ -78,6 +83,24 @@ provider는 호스트 소유이며 원문 읽기·쓰기·승인 권한을 받�
 뜻 검색의 `WikiSemanticSearchPolicy`는 모델 전체 ID·벡터 차원·관련성 모델 ID와 거절 기준을 함께 고정합니다. 정확히 일치하는 내장 E5·MiniLM 조합은 기존 `.folioE5MiniLM` 정책을 사용합니다. 다른 모델은 `FolioKnowledgeSearchProviders(..., policy:)`에 해당 모델의 명시적 정책을 제공해야 하며, 없거나 ID·차원이 다르면 색인 준비·OCR·모델 호출 전에 거부합니다. 키워드 요청에는 이 정책 검사를 강제하지 않습니다. 새 정책은 기존 벡터와 혼합하지 않도록 전체 설정 fingerprint를 캐시 identity에 포함합니다. 사용자 지정 기준은 호스트의 보정 결과이며 Folio의 정확도 인증이 아닙니다.
 
 `WikiKnowledgeAnswer.evidence`는 원문 기반의 검색 결과입니다. `pdfRegion?.kind == .ocrUnreviewed`인 항목에는 스캔 인식 표시를 붙이고 `coverage`의 추출 누락·검색 범위를 함께 표시합니다. `readKnowledgeEvidence(_:)`와 `previewKnowledgePDF(_:)`는 원문 권한과 revision을 다시 검사합니다. PDF 미리보기는 검증된 Data snapshot과 페이지·영역 좌표를 제공합니다. 원문 폴더 변경·계정 접근 상실·세션 닫힘 뒤 기존 인용으로 새 원문 읽기를 수행할 수 없습니다. 여러 자료는 순서대로 검사합니다. [PDF 추출과 원문 확인](PDF_EVIDENCE.md)
+
+### 원문과 저장한 주장 한 번에 찾기
+
+`knowledgeLookup(_:documentID:useSemantic:conceptID:)`는 같은 요청으로 `WikiKnowledgeLookup`을 반환합니다. `answer`는 기존 `WikiKnowledgeAnswer`이고 `assertions`는 현재 원문·개념 binding을 확인한 accepted 기록 목록입니다. 검토한 별칭이 하나의 개념으로 해소되면 그 ID에 연결한 주장을 최대 20개 읽습니다. 개념이 해소되지 않으면 주장·조건·값·단위·판본의 대소문자 무시 literal substring으로 찾습니다. 주장 전체에 대한 임의 자연어 의미 검색이나 논리 추론은 아닙니다. 상세 단위·판본 필터는 기존 `knowledgeAssertions`를 사용합니다.
+
+```swift
+let found = try await session.knowledgeLookup("thermal conductivity", documentID: bookID)
+if found.answer.concepts?.isAmbiguous == true {
+  // choices를 구별해 보여 주고, 선택한 conceptID로 같은 요청을 실행한다.
+}
+for record in found.assertions?.records ?? [] {
+  // statement.origin, conditions/value/unit/edition과 각 sourceEvidence를 보존해 표시한다.
+  let originals = try record.assertion.sourceEvidence(for: record.assertion.statement)
+  // originals의 PDF/Markdown preview를 기존 reader로 연다.
+}
+```
+
+동명 개념이 미선택이면 `assertions == nil`이며 주장을 자동 통합하지 않습니다. 빈 목록과 읽기 불완전 상태는 `assertions.complete`·`diagnostics`로 구별합니다. 자료를 지정하면 모든 근거가 그 자료에 속한 주장만 반환합니다. 임베딩 대기 중 기록/근거가 바뀌면 기존 결과를 채택하지 않습니다. 원문 발췌와 작성한 해석, 사용자 채택과 사실의 진위를 구별하며 `atomicSnapshot`은 false입니다. 조회는 새 note·proposal·receipt·쓰기 승인을 만들지 않습니다. 기존 source-only `knowledgeAnswer`의 의미와 Codable 형식은 유지합니다.
 
 ### 선택 PDF의 읽기 전용 구조
 

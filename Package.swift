@@ -69,7 +69,6 @@ let package = Package(
     .target(name: "FolioSDKUI", dependencies: ["FolioCore"]),
     .target(name: "FolioUI", dependencies: [
       "FolioOCR",
-      "FolioSemanticModels",
       "FolioCore",
       .target(name: "FolioAgents", condition: .when(platforms: [.macOS])),
       "FolioNearbyTransport",

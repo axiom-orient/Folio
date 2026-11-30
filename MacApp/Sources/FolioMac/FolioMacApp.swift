@@ -1,5 +1,6 @@
 import AppKit
 import FolioUI
+import FolioSemanticModels
 import FolioProvider
 import SwiftUI
 
@@ -10,7 +11,8 @@ struct FolioMacApp: App {
   init() {
     let model = FolioMacComposition.makeModel(
       nearbyEnabled: Bundle.main.object(forInfoDictionaryKey: "FolioNearbyEnabled") as? Bool ?? true,
-      migrateLegacyStorage: Bundle.main.object(forInfoDictionaryKey: "FolioMigrateLegacyStorage") as? Bool ?? true)
+      migrateLegacyStorage: Bundle.main.object(forInfoDictionaryKey: "FolioMigrateLegacyStorage") as? Bool ?? true,
+      knowledgeSearchProviders: .init(embedding: MultilingualE5Embedding(), relevance: MultilingualMiniLMRelevance()))
     _model = State(initialValue: model); delegate.model = model
   }
   var body: some Scene {

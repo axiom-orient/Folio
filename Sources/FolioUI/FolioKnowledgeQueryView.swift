@@ -1,6 +1,5 @@
 import FolioKnowledge
 import FolioKnowledgeApple
-import FolioSemanticModels
 import Foundation
 import PDFKit
 import SwiftUI
@@ -18,7 +17,7 @@ struct FolioKnowledgeQueryView: View {
   @State private var question: String
   @State private var searchMode = SearchMode.keyword
   @State private var phase = Phase.ready
-  @State private var answer: WikiKnowledgeAnswer?
+  @State private var result: QueryResult?
   @State private var message: String?
   @State private var detail: String?
   @State private var writing = false
@@ -27,12 +26,23 @@ struct FolioKnowledgeQueryView: View {
   @State private var operation = UUID()
   @State private var sheet: Sheet?
   @State private var completedSourceSave = false
+  @State private var knowledgeChanged = false
 
   private enum Phase: Equatable {
     case ready, finding, opening, unavailable
     var isBusy: Bool { self == .finding || self == .opening }
   }
   private enum SearchMode: Hashable { case keyword, meaning }
+  private enum QueryResult {
+    case sources(WikiKnowledgeAnswer), knowledge(WikiKnowledgeLookup)
+    var answer: WikiKnowledgeAnswer {
+      switch self { case .sources(let answer): answer; case .knowledge(let lookup): lookup.answer }
+    }
+    var assertions: WikiKnowledgeAssertionInventory? {
+      if case .knowledge(let lookup) = self { lookup.assertions } else { nil }
+    }
+  }
+  private var answer: WikiKnowledgeAnswer? { result?.answer }
   private struct Session {
     let service: WikiSearchService
     let generation: Int
@@ -40,14 +50,14 @@ struct FolioKnowledgeQueryView: View {
   }
   private enum Sheet: Identifiable {
     case information, source(FolioKnowledgeSourceSelection), concept(WikiKnowledgeEvidence)
-    case assertion(WikiKnowledgeEvidence), assertions(documentID: String?, conceptID: String?)
+    case assertion(WikiKnowledgeEvidence), assertions
     var id: String {
       switch self {
       case .information: "information"
       case .source(let source): source.id.uuidString
       case .concept(let evidence): "concept:" + evidence.id
       case .assertion(let evidence): "assertion:" + evidence.id
-      case .assertions(let documentID, let conceptID): "assertions:" + (documentID ?? "all") + (conceptID ?? "")
+      case .assertions: "assertions"
       }
     }
   }
@@ -104,13 +114,16 @@ struct FolioKnowledgeQueryView: View {
         }
         ToolbarItem(placement: .primaryAction) {
           Menu("검색 옵션", systemImage: "ellipsis") {
-            Picker("검색 방식", selection: $searchMode) {
-              Text("키워드로 찾기").tag(SearchMode.keyword)
-              Text("뜻으로 찾기").tag(SearchMode.meaning)
+            if model.session.hasMeaningSearch {
+              Picker("검색 방식", selection: $searchMode) {
+                Text("키워드로 찾기").tag(SearchMode.keyword)
+                Text("뜻으로 찾기").tag(SearchMode.meaning)
+              }
             }
-            Button("저장한 주장", systemImage: "text.book.closed") {
-              sheet = .assertions(documentID: documentID, conceptID: nil)
-            }.accessibilityIdentifier("knowledge-saved-assertions")
+            if onSelectEvidence == nil {
+              Button("저장한 주장 모두 보기", systemImage: "text.book.closed") { sheet = .assertions }
+                .accessibilityIdentifier("knowledge-saved-assertions")
+            }
             Button("검색 정보", systemImage: "info.circle") { sheet = .information }
           }.labelStyle(.iconOnly).accessibilityIdentifier("knowledge-options")
             .disabled(phase.isBusy || writing)
@@ -128,12 +141,14 @@ struct FolioKnowledgeQueryView: View {
         switch destination {
         case .information: informationView
         case .concept(let evidence):
-          FolioKnowledgeConceptView(model: model, evidence: evidence, initialName: question)
+          FolioKnowledgeConceptView(model: model, evidence: evidence, initialName: question,
+            onSaved: { knowledgeChanged = true })
         case .assertion(let evidence):
           FolioKnowledgeAssertionView(model: model, focus: evidence, candidates: answer?.evidence ?? [evidence],
-            conceptID: answer?.concepts?.selectedConceptID)
-        case .assertions(let documentID, let conceptID):
-          FolioKnowledgeAssertionsView(model: model, documentID: documentID, conceptID: conceptID)
+            conceptID: answer?.concepts?.selectedConceptID, onSaved: { knowledgeChanged = true })
+        case .assertions:
+          FolioKnowledgeAssertionsView(model: model, documentID: documentID,
+            onSaved: { knowledgeChanged = true })
         case .source(let selection):
           if let session, workspaceIsCurrent(session) {
             FolioKnowledgeSourceView(selection: selection,
@@ -197,17 +212,37 @@ struct FolioKnowledgeQueryView: View {
         }
       }.padding(.vertical, 12)
     }
-    if !coverage.complete || (answer.semanticUsed && !coverage.semanticComplete) {
-      Label(coverage.unreadablePages > 0 ? "읽지 못한 PDF 페이지가 있습니다." : "일부 자료만 확인했습니다.",
+    if let concepts = answer.concepts, concepts.choices.count > 1,
+      let selected = concepts.choices.first(where: { $0.id == concepts.selectedConceptID }) {
+      HStack {
+        Text(selected.name + (selected.domain.isEmpty ? "" : " · " + selected.domain))
+        Spacer()
+        Button("다른 뜻 선택") { find(conceptID: nil) }
+      }.font(.subheadline).padding(.vertical, 12)
+    }
+    if !coverage.complete || (answer.semanticUsed && !coverage.semanticComplete)
+      || answer.concepts?.complete == false || result?.assertions?.complete == false {
+      Label(coverage.unreadablePages > 0 ? "읽지 못한 PDF 페이지가 있습니다." : "일부 자료나 지식 연결만 확인했습니다.",
         systemImage: "exclamationmark.circle")
         .font(.callout).foregroundStyle(.secondary).padding(.vertical, 12)
     }
+    if let assertions = result?.assertions {
+      if !assertions.records.isEmpty {
+        Text("저장한 주장").font(.subheadline).foregroundStyle(.secondary).padding(.vertical, 10)
+        ForEach(assertions.records, id: \.assertion.id) { record in
+          FolioKnowledgeAssertionRow(assertion: record.assertion, onOpen: open)
+            .padding(.vertical, 10).accessibilityIdentifier("knowledge-assertion-" + record.assertion.id)
+            .disabled(phase.isBusy || writing)
+        }
+      }
+    }
     let visible = answer.evidence.filter { selectionSource == nil || $0.source == selectionSource }
-    if visible.isEmpty {
+    if visible.isEmpty, result?.assertions?.records.isEmpty != false, answer.concepts?.isAmbiguous != true {
       ContentUnavailableView("관련 근거를 찾지 못했습니다", systemImage: "text.magnifyingglass",
-        description: Text("검색어를 바꾸거나 검색 옵션에서 ‘뜻으로 찾기’를 선택하세요."))
-    } else {
-      Text("근거 \(visible.count)개").font(.subheadline).foregroundStyle(.secondary).padding(.vertical, 10)
+        description: Text(model.session.hasMeaningSearch
+          ? "검색어를 바꾸거나 검색 옵션에서 ‘뜻으로 찾기’를 선택하세요." : "검색어를 바꿔 주세요."))
+    } else if !visible.isEmpty {
+      Text("원문 근거 \(visible.count)개").font(.subheadline).foregroundStyle(.secondary).padding(.vertical, 10)
       Divider()
       ForEach(visible) { evidence in evidenceRow(evidence) }
     }
@@ -215,7 +250,7 @@ struct FolioKnowledgeQueryView: View {
 
   private func saveButton(_ answer: WikiKnowledgeAnswer) -> some View {
     Button { save(answer) } label: {
-      Label(answer.evidence.count == 1 ? "이 인용을 노트로 저장" : "결과 \(answer.evidence.count)개를 노트로 저장", systemImage: "square.and.pencil")
+      Label(answer.evidence.count == 1 ? "이 인용을 노트로 저장" : "인용 \(answer.evidence.count)개를 노트로 저장", systemImage: "square.and.pencil")
         .frame(maxWidth: 656, minHeight: 32)
     }
       .disabled(phase.isBusy || writing || model.isBusy)
@@ -251,9 +286,6 @@ struct FolioKnowledgeQueryView: View {
           }
           Menu {
           Button("주장 저장", systemImage: "text.quote") { sheet = .assertion(evidence) }
-          Button("저장한 주장", systemImage: "text.book.closed") {
-            sheet = .assertions(documentID: evidence.source.documentID, conceptID: answer?.concepts?.selectedConceptID)
-          }
           Button("용어 연결", systemImage: "link") { sheet = .concept(evidence) }
         } label: {
           Image(systemName: "ellipsis").frame(minWidth: 44, minHeight: 44)
@@ -272,8 +304,10 @@ struct FolioKnowledgeQueryView: View {
     NavigationStack {
       ScrollView {
         VStack(alignment: .leading, spacing: 16) {
-          Text("결과는 저장한 원문에서 가져온 인용입니다. 출처를 열어 문맥을 확인할 수 있습니다.")
-          Text("키워드는 입력한 단어를, 뜻은 비슷한 한국어·영어 표현을 찾습니다.")
+          Text("원문 근거는 자료에서 가져온 인용입니다. 저장한 주장은 사용자가 채택한 기록이며, 작성한 해석은 별도로 표시합니다. 어느 쪽도 사실의 자동 인증은 아닙니다.")
+          Text(model.session.hasMeaningSearch
+            ? "키워드는 입력한 단어를, 뜻은 비슷한 한국어·영어 표현을 찾습니다."
+            : "입력한 단어와 연결한 용어로 찾습니다.")
           Text("‘스캔 인식’은 이미지에서 읽은 글자입니다. 수치와 수식 기호는 원문에서 확인할 수 있습니다.")
           if let answer {
             let coverage = answer.coverage
@@ -289,6 +323,13 @@ struct FolioKnowledgeQueryView: View {
               Text("일부 용어 연결을 확인하지 못했습니다. 원문 검색 결과는 유지됩니다.")
               ForEach(Array(concepts.diagnostics.enumerated()), id: \.offset) { item in
                 Text(item.element).font(.callout).textSelection(.enabled)
+              }
+            }
+          }
+          if let assertions = result?.assertions, !assertions.diagnostics.isEmpty {
+            DisclosureGroup("확인하지 못한 주장") {
+              ForEach(Array(assertions.diagnostics.enumerated()), id: \.offset) { item in
+                Text(item.element).font(.callout).textSelection(.enabled).padding(.vertical, 4)
               }
             }
           }
@@ -325,10 +366,16 @@ struct FolioKnowledgeQueryView: View {
     questionFocused = false
     clearResult()
     run(.finding) { captured in
-      let result = try await captured.service.knowledgeAnswer(submitted, documentID: documentID,
-        useSemantic: useSemantic, conceptID: conceptID)
+      let found: QueryResult
+      if onSelectEvidence != nil {
+        found = .sources(try await captured.service.knowledgeAnswer(submitted, documentID: documentID,
+          useSemantic: useSemantic, conceptID: conceptID))
+      } else {
+        found = .knowledge(try await captured.service.knowledgeLookup(submitted, documentID: documentID,
+          useSemantic: useSemantic, conceptID: conceptID))
+      }
       guard isCurrent(captured) else { return }
-      answer = result
+      result = found
     }
   }
 
@@ -350,7 +397,7 @@ struct FolioKnowledgeQueryView: View {
         guard operation == intent, isCurrent(captured) else { return }
         switch error {
         case WikiError.changedSource:
-          answer = nil
+          result = nil
           message = "원문이 바뀌었습니다. 다시 찾아 주세요."
         case WikiError.invalidSource(let reason) where next == .finding:
           message = reason
@@ -358,8 +405,8 @@ struct FolioKnowledgeQueryView: View {
           message = reason
         case WikiSemanticEmbeddingError.tokenBudget:
           message = error.localizedDescription
-        case SemanticResourceError.systemPressure:
-          message = "기기의 메모리 부담이 줄어든 뒤 다시 시도하거나 키워드로 찾아 주세요."
+        case let failure as any LocalizedError:
+          message = failure.errorDescription ?? "자료를 확인하지 못했습니다. 다시 찾아 주세요."
         default:
           message = "자료를 확인하지 못했습니다. 다시 찾아 주세요."
         }
@@ -392,19 +439,23 @@ struct FolioKnowledgeQueryView: View {
 
   private func invalidate() {
     task?.cancel(); task = nil; operation = UUID(); releaseResources()
-    completedSourceSave = false
-    answer = nil; sheet = nil; session = nil
+    completedSourceSave = false; knowledgeChanged = false
+    result = nil; sheet = nil; session = nil
     phase = .unavailable; message = "자료함이 닫혔거나 바뀌었습니다. 다시 열어 주세요."; detail = nil
   }
 
   private func clearResult() {
-    answer = nil; message = nil; detail = nil
+    result = nil; message = nil; detail = nil
   }
 
   private func finishSourceSave() {
-    guard completedSourceSave else { return }
-    completedSourceSave = false
-    dismiss()
+    if completedSourceSave {
+      completedSourceSave = false
+      dismiss()
+    } else if knowledgeChanged {
+      knowledgeChanged = false
+      find(conceptID: answer?.concepts?.selectedConceptID)
+    }
   }
 
   private func releaseResources() {

@@ -3,6 +3,7 @@ import Observation
 import FolioNearbyTransport
 import FolioKnowledge
 import FolioKnowledgeApple
+import FolioCore
 
 /// Coordinates shared services with windows and application-wide presentation.
 /// Each service retains its own mutable state and asynchronous work.
@@ -77,11 +78,13 @@ public final class WikiAppModel {
 
   public convenience init(connectProvider: (@MainActor (WikiSearchService, @escaping @MainActor (String) -> Void) async -> Void)? = nil,
     disconnectProvider: (@MainActor () async -> Void)? = nil,
-    nearbyEnabled: Bool = true, migrateLegacyStorage: Bool = true
+    nearbyEnabled: Bool = true, migrateLegacyStorage: Bool = true,
+    knowledgeSearchProviders: FolioKnowledgeSearchProviders? = nil
   ) {
     let storageAccess = FolioStorageAccess()
     let session = FolioWorkspaceSession(storageAccess: storageAccess,
-      connectProvider: connectProvider, disconnectProvider: disconnectProvider)
+      connectProvider: connectProvider, disconnectProvider: disconnectProvider,
+      knowledgeSearchProviders: knowledgeSearchProviders)
     self.init(session: session, storageAccess: storageAccess, history: FolioLibraryHistory(),
       nearbyEnabled: nearbyEnabled, migrateLegacyStorage: migrateLegacyStorage,
       cloudToken: FileManager.default.ubiquityIdentityToken)
