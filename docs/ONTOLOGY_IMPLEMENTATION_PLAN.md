@@ -22,6 +22,10 @@ v0.5.0은 O1–O3 reader를 `knowledgeLookup`으로 조합한다. 한 번 검색
 - Concept·Assertion은 공통 writer·정확한 payload 승인·CAS·영수증을 사용한다. 바뀐 개념 연결은 현재 revision을 명시 검토한 후 다시 저장한다.
 - 기존 Apple 인용 이관도 같은 writer를 사용한다. 이전 descriptor와 노트를 보존하고 새 인용을 별도 채택한다. 기존 주장·값·단위를 자동 수정하지 않는다.
 
+v0.5.1은 조회에서 해소한 개념 ID를 연결 폼까지 전달한다. 같은 근거 재연결의 정의 표시 해제와 불필요한 revision 변경을 막으며, 실제 개념 변경 시의 주장 재검토는 유지한다. 신규 용어는 목록 확인·필요한 대상 선택 후 명시 생성한다. 원문 화면에서 기존 저장 폼으로 직접 이어지고 읽기 전용 저장 인용은 쓰기 메뉴를 받지 않는다. [현재 사용 흐름](FOLIO_REDESIGN.md)을 따르며 이전 v0.5.0에 소급 반영하지 않는다.
+
+v0.5.1의 선택형 SEMI 어댑터는 기존 검색 도구의 `include_assertions` 옵션으로 같은 통합 reader를 사용한다. 기존 source-only 응답과 승인 경로를 보존하며 새 도구·병합기·의미 추론을 추가하지 않는다. [호출·한도](SWIFTPM_SDK.md#원문과-저장한-주장-한-번에-찾기)
+
 타입과 API의 정본은 [SDK 계약](SWIFTPM_SDK.md), [원문 검사](EVIDENCE_VERIFICATION.md), [PDF·OCR](PDF_EVIDENCE.md), [인용 이관](OCR_CITATION_MIGRATION.md)이다.
 
 ## O4 관계 탐색의 도입 조건

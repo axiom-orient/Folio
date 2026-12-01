@@ -32,7 +32,7 @@ public struct WikiRootView: View {
       }.frame(minWidth: 0, maxWidth: .infinity).frame(height: viewport.height)
     }
     .background {
-      Button("자료 검색") { model.openKnowledgeSearch(in: window) }
+      Button("자료 검색") { model.openKnowledgeSearch(in: window, question: window.query) }
         .keyboardShortcut("f", modifiers: .command).disabled(window.isEditing || !model.hasOpenWorkspace).hidden()
       Button("새 문서") { Task { await model.quickCreateDocument(in: window) } }
         .keyboardShortcut("n", modifiers: .command).disabled(!model.hasOpenWorkspace).hidden()
@@ -112,7 +112,7 @@ public struct WikiRootView: View {
       }.buttonStyle(.plain).accessibilityLabel("자료함 선택").accessibilityIdentifier("library-picker")
         .accessibilityValue(model.snapshot?.workspace.name ?? "")
       Button("자료에서 검색", systemImage: "magnifyingglass") {
-        model.openKnowledgeSearch(in: window)
+        model.openKnowledgeSearch(in: window, question: window.query)
       }.labelStyle(.iconOnly).accessibilityIdentifier("knowledge-search-open")
       WikiLibraryAddMenu(model: model, window: window, importTarget: $documentImportTarget) {
         showNewDocument = true

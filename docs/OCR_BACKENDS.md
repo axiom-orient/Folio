@@ -39,3 +39,11 @@ Folio 앱의 새 검색은 **PP-OCRv5 모바일 검출기 + 한국어 인식기,
 옛 revision·언어·래스터·producer는 유지한다. 성공적으로 재추출한 인용의 UTF-8·SHA·범위·좌표·ID를 정확히 대조하며 실패/빈 관측은 확인 불가로 구별한다. CPU 지정은 실제 ANE 실행을 막지 못해 제거했다. [preferBackgroundProcessing](https://developer.apple.com/documentation/vision/vnrequest/preferbackgroundprocessing)은 자원/시간 hint이며 Code13 해결 근거가 아니다.
 
 기존 인용을 새 모델로 조용히 재검사하지 않는다. 사용자가 원문·위치를 대조하고 명시 승인한 경우에만 [별도 이관 기록](OCR_CITATION_MIGRATION.md)을 만든다. 원문·옛 인용·승인·복구 계약을 유지한다.
+
+## 한계 해결책 재검토 · 2026-12-01
+
+Apple의 현재 문서는 백그라운드 Neural Engine 접근에 `com.apple.developer.background-tasks.continued-processing.inference` 권한이 필요하다고 명시한다. 이는 추가로 확인할 실행 조건이며 Folio에서 관측한 Code13의 공통 원인이나 해결을 입증하지 않는다. 권한을 추가하면 기존 OCR이 고쳐진다고 가정하지 않았다. [Apple Background Inference](https://developer.apple.com/documentation/bundleresources/entitlements/com.apple.developer.background-tasks.continued-processing.inference), [macOS 27 변경 기록](https://developer.apple.com/documentation/macos-release-notes/macos-27-release-notes)
+
+외부 앱에도 같은 E5RT 오류와 빈 결과 보고가 있지만, `.fast` 전환·재시도 제안은 Folio의 역사적 인용 재검사와 양립하지 않는다. 보고자의 원인 추정은 Apple의 수정 확인과 구별한다. Folio는 고정 CPU OCR의 새 근거와 기존 인용의 명시 이관을 유지하며, v0.5.1에서는 이전 저장 관측 뒤 첫 대조를 자동 준비해 한 단계를 줄였다. [원 보고](https://github.com/tisfeng/Easydict/issues/1376)
+
+전용 수식 모델인 PP-FormulaNet 계열도 검토했다. 현재 공식 문서는 LaTeX/MathML 계열 출력을 설명하고 S 모델 저장 크기를 224 MB로 제시한다. 모델 크기·벤치마크 점수는 iPhone 메모리·한국어 책 전체·정확한 원문 글리프 위치의 보장이 아니다. Folio의 작은 CPU OCR에 그대로 넣거나 생성한 수식을 기존 인용으로 바꾸지 않았다. 현재는 원문 페이지·영역 확인을 유지하며 복잡한 2D 수식의 완전한 전사를 지원 완료로 표시하지 않는다. [공식 수식 모듈](https://www.paddleocr.ai/latest/en/version3.x/module_usage/formula_recognition.html), [공식 코드·모델 설명](https://github.com/PaddlePaddle/PaddleOCR/blob/main/docs/version3.x/module_usage/formula_recognition.en.md)

@@ -33,7 +33,9 @@
       "selectedTests": [
         "FolioOCRCitationMigrationUITests/testCompareApproveAndReopenAfterRelaunch()",
         "FolioSimpleKnowledgeFlowTests/testDirectSearchOriginalAndSingleCitationSave()",
-        "FolioSimpleKnowledgeFlowTests/testSavedClaimAppearsInTheSameSearchAndOpensItsOriginal()"
+        "FolioSimpleKnowledgeFlowTests/testSavedClaimAppearsInTheSameSearchAndOpensItsOriginal()",
+        "FolioSimpleKnowledgeFlowTests/testOriginalConceptLinkReusesIdentityAndKeepsCitationReopeningReadOnly()",
+        "FolioSimpleKnowledgeFlowTests/testSavedClaimInventoryKeepsPartialCoverageVisibleAndDetailsCollapsed()"
       ]
     }
   ],

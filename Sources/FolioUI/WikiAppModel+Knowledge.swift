@@ -159,9 +159,23 @@ extension WikiAppModel {
       label = .init(language: current.language, preferred: current.preferred,
         aliases: Array(Set([name] + aliases)).filter { $0 != current.preferred }.sorted())
     } else { label = .init(language: "und", preferred: name, aliases: aliases) }
+    // Linking does not revoke a previously reviewed definition. The shared
+    // record writer already owns label/domain/mention merging; do not copy it here.
+    let mention = existing?.concept.mentions.first { $0.evidence.id == evidence.id }
+      ?? .init(evidence: evidence)
+    guard mention.evidence == evidence else { message = "원문 근거를 다시 확인해 주세요."; return false }
     let concept = WikiKnowledgeConcept(id: existing?.concept.id ?? UUID().uuidString.lowercased(), domain: domain,
-      labels: [label], mentions: [.init(evidence: evidence)])
+      labels: [label], mentions: [mention])
     return await saveKnowledgeRecord(identity: identity, evidence: [evidence], prepare: { workspace in
+      if let existing, existing.concept.state == .accepted,
+        existing.concept.mentions.contains(mention),
+        domain.isEmpty || domain == existing.concept.domain,
+        let first = existing.concept.labels.first,
+        Set([first.preferred] + first.aliases).isSuperset(of: [name] + aliases) {
+        let current = try await workspace.readKnowledgeConcept(id: existing.concept.id)
+        guard current.revision == existing.revision else { throw WikiError.changedSource }
+        return .existing
+      }
       if existing == nil {
         let inventory = try await workspace.knowledgeConceptInventory()
         let names = Set([name] + aliases)
@@ -172,6 +186,9 @@ extension WikiAppModel {
         }) {
           _ = try await workspace.readKnowledgeConcept(id: identical.concept.id)
           return .existing
+        }
+        guard inventory.diagnostics.isEmpty else {
+          throw WikiError.unavailable("일부 용어를 확인하지 못해 새 용어의 중복 여부를 확인할 수 없습니다. 기존 기록을 확인한 뒤 다시 연결해 주세요.")
         }
       }
       let plan = try await workspace.prepareKnowledgeConcept(concept, relativePath: existing?.relativePath,

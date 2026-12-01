@@ -6,6 +6,71 @@ import FolioKnowledgeApple
 import FolioProvider
 import Testing
 
+@Test func unifiedKnowledgeReadPreservesLegacyShapeAndFindsReviewedAliasesInOneCall() async throws {
+  let fixture = try await AssertionCapabilityFixture()
+  defer { fixture.remove() }
+  let assertion = fixture.assertion(id: "unified")
+  let plan = try await fixture.workspace.prepareKnowledgeAssertion(assertion, operationID: UUID())
+  _ = try await fixture.workspace.executeKnowledgeAssertion(plan)
+  let savedBytes = try await fixture.workspace.source(relativePath: plan.relativePath)
+
+  let descriptor = try #require(WikiCapabilityProvider.capabilities.first { $0.id == "wiki.knowledge_search" })
+  #expect(descriptor.kind == .read)
+  let schema = try #require(try JSONSerialization.jsonObject(with: Data(descriptor.schemaJSON.utf8)) as? [String: Any])
+  #expect((schema["properties"] as? [String: Any])?["include_assertions"] != nil)
+  let legacy = try await fixture.provider.read(capabilityID: descriptor.id,
+    inputJSON: #"{"question":"flux coefficient"}"#, operationID: UUID())
+  let explicitLegacy = try await fixture.provider.read(capabilityID: descriptor.id,
+    inputJSON: #"{"question":"flux coefficient","include_assertions":false}"#, operationID: UUID())
+  let oldShape = try #require(try JSONSerialization.jsonObject(with: Data(legacy.json.utf8)) as? [String: Any])
+  let falseShape = try #require(try JSONSerialization.jsonObject(with: Data(explicitLegacy.json.utf8)) as? [String: Any])
+  #expect(Set(oldShape.keys) == Set(falseShape.keys))
+  #expect(oldShape["answer"] == nil && oldShape["assertions"] == nil)
+  #expect(try JSONDecoder().decode(WikiKnowledgeAnswer.self, from: Data(legacy.json.utf8)).evidence == [fixture.quote])
+
+  let combined = try await fixture.provider.read(capabilityID: descriptor.id,
+    inputJSON: #"{"question":"열유속계수","document_id":"source","include_assertions":true}"#, operationID: UUID())
+  let result = try JSONDecoder().decode(UnifiedCapabilityResult.self, from: Data(combined.json.utf8))
+  #expect(!result.atomicSnapshot && !result.answer.semanticUsed)
+  #expect(result.answer.concepts?.selectedConceptID == "flux" && result.answer.evidence == [fixture.quote])
+  #expect(result.assertions?.complete == true && result.assertions?.assertions.map(\.assertion) == [assertion])
+  let outside = try await fixture.provider.read(capabilityID: descriptor.id,
+    inputJSON: #"{"question":"열유속계수","document_id":"outside","include_assertions":true}"#, operationID: UUID())
+  let scoped = try JSONDecoder().decode(UnifiedCapabilityResult.self, from: Data(outside.json.utf8))
+  #expect(scoped.answer.evidence.isEmpty && scoped.assertions?.assertions.isEmpty == true)
+  await #expect(throws: (any Error).self) {
+    try await fixture.provider.read(capabilityID: descriptor.id,
+      inputJSON: #"{"question":"flux","include_assertions":"true"}"#, operationID: UUID())
+  }
+  #expect(try Data(contentsOf: fixture.sourceFile) == fixture.original)
+  #expect(try await fixture.workspace.source(relativePath: plan.relativePath) == savedBytes)
+  await fixture.workspace.close()
+}
+
+@Test func unifiedKnowledgeReadBoundsWholeClaimsWithoutClippingTheirOriginalEvidence() async throws {
+  let fixture = try await AssertionCapabilityFixture()
+  defer { fixture.remove() }
+  for index in 0..<20 {
+    let plan = try await fixture.workspace.prepareKnowledgeAssertion(fixture.assertion(id: "lookup-\(index)"), operationID: UUID())
+    _ = try await fixture.workspace.executeKnowledgeAssertion(plan)
+  }
+  let response = try await fixture.provider.read(capabilityID: "wiki.knowledge_search",
+    inputJSON: #"{"question":"열유속계수","include_assertions":true}"#, operationID: UUID())
+  let result = try JSONDecoder().decode(UnifiedCapabilityResult.self, from: Data(response.json.utf8))
+  let inventory = try #require(result.assertions)
+  #expect(response.json.utf8.count <= 128 * 1024)
+  #expect(!inventory.complete && !inventory.diagnostics.isEmpty)
+  #expect(!inventory.assertions.isEmpty && inventory.assertions.count < 20)
+  #expect(result.answer.evidence == [fixture.quote])
+  for item in inventory.assertions {
+    #expect(item.assertion == fixture.assertion(id: item.assertion.id))
+    #expect(item.assertion.evidence[0].evidence == fixture.quote)
+    #expect(item.assertion.statement.citations[0].quote == fixture.quote.text)
+  }
+  #expect(try Data(contentsOf: fixture.sourceFile) == fixture.original)
+  await fixture.workspace.close()
+}
+
 @Test func assertionReadsKeepFacetsAndRejectOutOfScopeOrChangedOriginals() async throws {
   let fixture = try await AssertionCapabilityFixture()
   defer { fixture.remove() }
@@ -251,6 +316,11 @@ private struct AssertionCapabilityList: Decodable {
   let diagnostics: [String]
   let atomicSnapshot: Bool
 }
+private struct UnifiedCapabilityResult: Decodable {
+  let answer: WikiKnowledgeAnswer
+  let assertions: AssertionCapabilityList?
+  let atomicSnapshot: Bool
+}
 private struct AssertionCapabilityOperation: Decodable {
   let assertionID: String
   let operation: WikiOperationStatus
@@ -282,7 +352,7 @@ private struct AssertionCapabilityFixture {
     let service = WikiSearchService(workspace: workspace, workspaceID: workspace.workspaceID)
     quote = try #require(try await service.knowledgeAnswer("fictional", documentID: "source").evidence.first)
     outside = try #require(try await service.knowledgeAnswer("archival", documentID: "outside").evidence.first)
-    let concept = WikiKnowledgeConcept(id: "flux", labels: [.init(language: "en", preferred: "flux coefficient")],
+    let concept = WikiKnowledgeConcept(id: "flux", labels: [.init(language: "en", preferred: "flux coefficient", aliases: ["열유속계수"])],
       mentions: [.init(evidence: quote)])
     let plan = try await workspace.prepareKnowledgeConcept(concept, operationID: UUID())
     _ = try await workspace.executeKnowledgeConcept(plan)

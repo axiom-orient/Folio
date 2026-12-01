@@ -61,8 +61,24 @@ public actor WikiCapabilityProvider: AppCapabilityProvider {
       let request: Input = try contract.decode(input)
       return try encode(try await service.semanticSearch(request.query, limit: request.limit ?? 10))
     case "wiki.knowledge_search":
-      struct Input: Decodable { let question: String; let document_id: String?; let use_semantic: Bool?; let concept_id: String? }
+      struct Input: Decodable {
+        let question: String; let document_id: String?; let use_semantic: Bool?; let concept_id: String?
+        let include_assertions: Bool?
+      }
       let request: Input = try contract.decode(input)
+      if request.include_assertions == true {
+        let lookup = try await service.knowledgeLookup(request.question, documentID: request.document_id,
+          useSemantic: request.use_semantic ?? false, conceptID: request.concept_id)
+        var assertions: AssertionListResult?
+        if let inventory = lookup.assertions {
+          let placeholder = AssertionListResult(assertions: [], fingerprint: inventory.fingerprint,
+            diagnostics: [], complete: false, diagnosticsTruncated: false)
+          let envelope = KnowledgeLookupResult(answer: lookup.answer, assertions: placeholder)
+          let overhead = try json(envelope).utf8.count - json(placeholder).utf8.count
+          assertions = try boundedAssertions(inventory, maximumBytes: 128 * 1024 - overhead)
+        }
+        return try encode(KnowledgeLookupResult(answer: lookup.answer, assertions: assertions))
+      }
       return try encode(try await service.knowledgeAnswer(request.question,
         documentID: request.document_id, useSemantic: request.use_semantic ?? false, conceptID: request.concept_id))
     case "wiki.read_knowledge_evidence":
@@ -147,36 +163,7 @@ public actor WikiCapabilityProvider: AppCapabilityProvider {
       let inventory = try await service.workspace.knowledgeAssertionInventory(conceptID: request.concept_id,
         documentID: request.document_id, unit: request.unit, edition: request.edition,
         query: request.query, limit: limit)
-      struct Result: Encodable {
-        let assertions: [AssertionResult]
-        let fingerprint: String
-        let diagnostics: [String]
-        let complete: Bool
-        let diagnosticsTruncated: Bool
-        let atomicSnapshot = false
-      }
-      let budgetMessage = "일부 주장은 응답 크기 한도로 생략했습니다. 개념·문서·단위·판본으로 범위를 좁히거나 주장 ID로 조회해 주세요."
-      var diagnostics = Array(inventory.diagnostics.prefix(20))
-      var diagnosticsTruncated = diagnostics.count < inventory.diagnostics.count
-      // Keep whole diagnostics and whole assertion/evidence bundles; never trim quoted source fields.
-      while try json(diagnostics).utf8.count > 16 * 1024, !diagnostics.isEmpty {
-        diagnostics.removeLast(); diagnosticsTruncated = true
-      }
-      let header = Result(assertions: [], fingerprint: inventory.fingerprint,
-        diagnostics: diagnostics + [budgetMessage], complete: false, diagnosticsTruncated: diagnosticsTruncated)
-      var usedBytes = try json(header).utf8.count
-      var records: [AssertionResult] = []
-      for record in inventory.records {
-        let value = AssertionResult(record)
-        let additionalBytes = try json(value).utf8.count + (records.isEmpty ? 0 : 1)
-        guard usedBytes + additionalBytes <= 128 * 1024 else { break }
-        records.append(value); usedBytes += additionalBytes
-      }
-      let recordsTruncated = records.count < inventory.records.count
-      if recordsTruncated { diagnostics.append(budgetMessage) }
-      return try encode(Result(assertions: records, fingerprint: inventory.fingerprint,
-        diagnostics: diagnostics, complete: inventory.complete && !recordsTruncated && !diagnosticsTruncated,
-        diagnosticsTruncated: diagnosticsTruncated))
+      return try encode(boundedAssertions(inventory, maximumBytes: 128 * 1024))
     case "wiki.assertion_operation":
       struct Input: Decodable { let operation_id: UUID }
       let request: Input = try contract.decode(input)
@@ -374,6 +361,53 @@ public actor WikiCapabilityProvider: AppCapabilityProvider {
       assertion = record.assertion; relativePath = record.relativePath; revision = record.revision
       currentness = record.assertion.evidence.isEmpty ? "unknown" : "current"
     }
+  }
+
+  private struct AssertionListResult: Encodable {
+    let assertions: [AssertionResult]
+    let fingerprint: String
+    let diagnostics: [String]
+    let complete: Bool
+    let diagnosticsTruncated: Bool
+    let atomicSnapshot = false
+  }
+
+  private struct KnowledgeLookupResult: Encodable {
+    let answer: WikiKnowledgeAnswer
+    let assertions: AssertionListResult?
+    let atomicSnapshot = false
+  }
+
+  /// One wire budget policy for separate and unified reads. Never clip a claim,
+  /// quotation, condition or original location to make a response fit.
+  private func boundedAssertions(_ inventory: WikiKnowledgeAssertionInventory, maximumBytes: Int) throws -> AssertionListResult {
+    let budgetMessage = "일부 주장은 응답 크기 한도로 생략했습니다. 개념·문서·단위·판본으로 범위를 좁히거나 주장 ID로 조회해 주세요."
+    var diagnostics = Array(inventory.diagnostics.prefix(20))
+    var diagnosticsTruncated = diagnostics.count < inventory.diagnostics.count
+    while try json(diagnostics).utf8.count > 16 * 1024, !diagnostics.isEmpty {
+      diagnostics.removeLast(); diagnosticsTruncated = true
+    }
+    func header() -> AssertionListResult {
+      .init(assertions: [], fingerprint: inventory.fingerprint, diagnostics: diagnostics + [budgetMessage],
+        complete: false, diagnosticsTruncated: diagnosticsTruncated)
+    }
+    while try json(header()).utf8.count > maximumBytes, !diagnostics.isEmpty {
+      diagnostics.removeLast(); diagnosticsTruncated = true
+    }
+    var usedBytes = try json(header()).utf8.count
+    guard usedBytes <= maximumBytes else { throw WikiError.invalidSource("Wiki result exceeds its bounded receipt budget. Narrow the document scope.") }
+    var records: [AssertionResult] = []
+    for record in inventory.records {
+      try Task.checkCancellation()
+      let value = AssertionResult(record)
+      let additionalBytes = try json(value).utf8.count + (records.isEmpty ? 0 : 1)
+      guard usedBytes + additionalBytes <= maximumBytes else { break }
+      records.append(value); usedBytes += additionalBytes
+    }
+    let recordsTruncated = records.count < inventory.records.count
+    if recordsTruncated { diagnostics.append(budgetMessage) }
+    return .init(assertions: records, fingerprint: inventory.fingerprint, diagnostics: diagnostics,
+      complete: inventory.complete && !recordsTruncated && !diagnosticsTruncated, diagnosticsTruncated: diagnosticsTruncated)
   }
 
   public func cancel(operationID: UUID) async {

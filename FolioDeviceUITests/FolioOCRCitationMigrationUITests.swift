@@ -15,10 +15,10 @@ import XCTest
     XCTAssertTrue(app.staticTexts["기존 인용 대조"].firstMatch.waitForExistence(timeout: 10))
     XCTAssertTrue(app.staticTexts["Copper\n41\nW/(m K)"].firstMatch.exists)
     capture(app, "legacy-stored-original-position")
-    let compare = app.buttons["compare-ocr-migration"].firstMatch
-    XCTAssertTrue(compare.waitForExistence(timeout: 5)); compare.tap()
     let approve = app.buttons["approve-ocr-migration"].firstMatch
     XCTAssertTrue(approve.waitForExistence(timeout: 25))
+    XCTAssertFalse(app.buttons["compare-ocr-migration"].firstMatch.exists,
+      "Opening the admitted legacy citation prepares a read-only comparison without a second start action.")
     XCTAssertTrue(approve.isEnabled)
     XCTAssertTrue(app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Copper\n42\nW/(m K)")).firstMatch.exists)
     app.buttons["기존 위치"].firstMatch.tap()

@@ -102,6 +102,16 @@ for record in found.assertions?.records ?? [] {
 
 동명 개념이 미선택이면 `assertions == nil`이며 주장을 자동 통합하지 않습니다. 빈 목록과 읽기 불완전 상태는 `assertions.complete`·`diagnostics`로 구별합니다. 자료를 지정하면 모든 근거가 그 자료에 속한 주장만 반환합니다. 임베딩 대기 중 기록/근거가 바뀌면 기존 결과를 채택하지 않습니다. 원문 발췌와 작성한 해석, 사용자 채택과 사실의 진위를 구별하며 `atomicSnapshot`은 false입니다. 조회는 새 note·proposal·receipt·쓰기 승인을 만들지 않습니다. 기존 source-only `knowledgeAnswer`의 의미와 Codable 형식은 유지합니다.
 
+v0.5.1의 선택형 Mac SEMI 어댑터도 기존 `wiki.knowledge_search`의 `include_assertions: true`로 같은 통합 reader를 호출합니다. 새 tool을 고르거나 별도로 `wiki.assertions`를 호출할 필요가 없습니다.
+
+```json
+{"question":"열전도율","document_id":"book","include_assertions":true}
+```
+
+응답의 `answer`는 원문 조회이며, 선택 가능한 경우 `assertions`는 기존 `wiki.assertions`와 같은 inventory 형태(`assertions` 배열·fingerprint·diagnostics·complete)입니다. 동명 미선택은 inventory를 생략하고, 확정된 빈 목록과 구별합니다. 두 부분의 원문 scope·개념 binding·현재성 검사를 공유합니다. 응답 전체는 기존 128 KiB 한도이며 필요하면 주장 전체만 생략하고 `complete: false`와 진단을 반환합니다. 문구·근거·좌표를 잘라 넣지 않으며 원문과 최소 진단조차 함께 들어가지 않으면 명시 거부합니다. 이 wire 크기는 메모리 사용량 기준이 아닙니다.
+
+옵션 생략 또는 false는 기존 source-only 응답 형태를 유지합니다. 선택형 어댑터와 SEMI SDK는 기본 앱·모바일 SDK의 필수 의존성이 아닙니다. 자동 승인·원문 쓰기·새 영수증은 이 읽기 옵션에서 발생하지 않습니다.
+
 ### 선택 PDF의 읽기 전용 구조
 
 `knowledgePDFStructure(_:)`는 현재 PDF 근거를 검증한 뒤 Apple Vision의 `RecognizeDocumentsRequest`를 직접 사용합니다. 근거에 embedded image ID가 있으면 그 이미지 전체만, 지역 근거이면 그 범위만, 지역 정보가 없으면 해당 한 페이지만 인식합니다. 결과의 `scopeBounds`, 표·셀 `bounds`는 기존 인용과 같은 unrotated crop-box 정규화 좌표입니다. 셀의 `rowRange`·`columnRange`는 인식된 표 안의 인덱스와 병합 범위이며, 문서에 인쇄된 행 번호나 머리글 역할을 추정하지 않습니다.

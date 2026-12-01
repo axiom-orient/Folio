@@ -25,6 +25,7 @@ struct FolioKnowledgeQueryView: View {
   @State private var task: Task<Void, Never>?
   @State private var operation = UUID()
   @State private var sheet: Sheet?
+  @State private var sourceEditor: SourceEditor?
   @State private var completedSourceSave = false
   @State private var knowledgeChanged = false
 
@@ -43,6 +44,10 @@ struct FolioKnowledgeQueryView: View {
     }
   }
   private var answer: WikiKnowledgeAnswer? { result?.answer }
+  private enum SourceEditor: String, Identifiable {
+    case concept, assertion
+    var id: String { rawValue }
+  }
   private struct Session {
     let service: WikiSearchService
     let generation: Int
@@ -84,7 +89,9 @@ struct FolioKnowledgeQueryView: View {
   var body: some View {
     NavigationStack {
       ScrollView {
-        LazyVStack(alignment: .leading, spacing: 0) {
+        // This result is bounded (10 quotations and 20 assertions). Eager layout
+        // keeps controls' accessibility bounds current when refresh replaces rows.
+        VStack(alignment: .leading, spacing: 0) {
           if phase.isBusy || writing {
             ProgressView(writing ? "노트 저장 중…" : phase == .opening ? "원문 여는 중…" : "자료 찾는 중…")
               .padding(.vertical, 12).accessibilityIdentifier("knowledge-progress")
@@ -130,7 +137,12 @@ struct FolioKnowledgeQueryView: View {
         }
       }
       .interactiveDismissDisabled(writing)
-      .task { bindSession(); questionFocused = answer == nil && phase == .ready }
+      .task {
+        let firstBinding = session == nil
+        bindSession()
+        if firstBinding, canFind { find() }
+        else { questionFocused = answer == nil && phase == .ready }
+      }
       .onChange(of: question) { _, _ in clearResult() }
       .onChange(of: searchMode) { _, _ in clearResult() }
       .onChange(of: model.workspaceGeneration) { _, _ in invalidate() }
@@ -141,11 +153,9 @@ struct FolioKnowledgeQueryView: View {
         switch destination {
         case .information: informationView
         case .concept(let evidence):
-          FolioKnowledgeConceptView(model: model, evidence: evidence, initialName: question,
-            onSaved: { knowledgeChanged = true })
+          conceptView(evidence)
         case .assertion(let evidence):
-          FolioKnowledgeAssertionView(model: model, focus: evidence, candidates: answer?.evidence ?? [evidence],
-            conceptID: answer?.concepts?.selectedConceptID, onSaved: { knowledgeChanged = true })
+          assertionView(evidence)
         case .assertions:
           FolioKnowledgeAssertionsView(model: model, documentID: documentID,
             onSaved: { knowledgeChanged = true })
@@ -155,7 +165,21 @@ struct FolioKnowledgeQueryView: View {
               onSave: window != nil && onSelectEvidence == nil ? {
                 if let answer { save(answer, evidence: selection.evidence, fromSource: true) }
               } : nil,
+              onSaveAssertion: onSelectEvidence == nil ? { sourceEditor = .assertion } : nil,
+              onConnectConcept: onSelectEvidence == nil ? { sourceEditor = .concept } : nil,
               isSaving: writing, message: message)
+              .sheet(item: $sourceEditor, onDismiss: {
+                // Close the editor before its source presentation. Cancellation
+                // keeps the original page and view position without another read.
+                if knowledgeChanged { sheet = nil }
+              }) { editor in
+                if workspaceIsCurrent(session) {
+                  switch editor {
+                  case .concept: conceptView(selection.evidence)
+                  case .assertion: assertionView(selection.evidence)
+                  }
+                }
+              }
           } else {
             ContentUnavailableView("자료함을 다시 열어 주세요", systemImage: "doc.richtext")
           }
@@ -193,6 +217,17 @@ struct FolioKnowledgeQueryView: View {
     Button("찾기", action: find)
       .buttonStyle(.borderedProminent).disabled(!canFind).accessibilityIdentifier("knowledge-find")
       .frame(minHeight: 44)
+  }
+
+  private func conceptView(_ evidence: WikiKnowledgeEvidence) -> FolioKnowledgeConceptView {
+    FolioKnowledgeConceptView(model: model, evidence: evidence,
+      initialName: answer?.concepts?.choices.first { $0.id == answer?.concepts?.selectedConceptID }?.name ?? "",
+      initialConceptID: answer?.concepts?.selectedConceptID, onSaved: { knowledgeChanged = true })
+  }
+
+  private func assertionView(_ evidence: WikiKnowledgeEvidence) -> FolioKnowledgeAssertionView {
+    FolioKnowledgeAssertionView(model: model, focus: evidence, candidates: answer?.evidence ?? [evidence],
+      conceptID: answer?.concepts?.selectedConceptID, onSaved: { knowledgeChanged = true })
   }
 
   @ViewBuilder private func results(_ answer: WikiKnowledgeAnswer) -> some View {
@@ -440,7 +475,7 @@ struct FolioKnowledgeQueryView: View {
   private func invalidate() {
     task?.cancel(); task = nil; operation = UUID(); releaseResources()
     completedSourceSave = false; knowledgeChanged = false
-    result = nil; sheet = nil; session = nil
+    result = nil; sourceEditor = nil; sheet = nil; session = nil
     phase = .unavailable; message = "자료함이 닫혔거나 바뀌었습니다. 다시 열어 주세요."; detail = nil
   }
 
@@ -489,6 +524,8 @@ struct FolioKnowledgeSourceSelection: Identifiable {
 struct FolioKnowledgeSourceView: View {
   let selection: FolioKnowledgeSourceSelection
   var onSave: (() -> Void)? = nil
+  var onSaveAssertion: (() -> Void)? = nil
+  var onConnectConcept: (() -> Void)? = nil
   var isSaving = false
   var message: String? = nil
   @Environment(\.colorScheme) private var scheme
@@ -502,14 +539,27 @@ struct FolioKnowledgeSourceView: View {
     }
     .disabled(isSaving)
     .safeAreaInset(edge: .bottom, spacing: 0) {
-      if let onSave {
+      if onSave != nil || onSaveAssertion != nil || onConnectConcept != nil {
         VStack(alignment: .leading, spacing: 8) {
           if let message { Text(message).font(.callout).textSelection(.enabled) }
-          Button(action: onSave) {
-            Label(isSaving ? "저장 중…" : "이 인용을 노트로 저장", systemImage: "bookmark")
-              .frame(maxWidth: .infinity, minHeight: 32)
-          }.buttonStyle(.borderedProminent).disabled(isSaving)
-            .accessibilityIdentifier("knowledge-source-save")
+          HStack(spacing: 8) {
+            if let onSave {
+              Button(action: onSave) {
+                Label(isSaving ? "저장 중…" : "이 인용을 노트로 저장", systemImage: "bookmark")
+                  .frame(maxWidth: .infinity, minHeight: 32)
+              }.buttonStyle(.borderedProminent).disabled(isSaving)
+                .accessibilityIdentifier("knowledge-source-save")
+            }
+            if onSaveAssertion != nil || onConnectConcept != nil {
+              Menu {
+                if let onSaveAssertion { Button("주장 저장", systemImage: "text.quote", action: onSaveAssertion) }
+                if let onConnectConcept { Button("용어 연결", systemImage: "link", action: onConnectConcept) }
+              } label: {
+                Image(systemName: "ellipsis").frame(minWidth: 44, minHeight: 44)
+              }.accessibilityLabel("이 원문으로 저장").accessibilityIdentifier("knowledge-source-actions")
+                .disabled(isSaving)
+            }
+          }
         }.frame(maxWidth: 656).padding(.horizontal, 20).padding(.vertical, 10)
           .frame(maxWidth: .infinity).background(FolioTheme.paper(scheme))
       }

@@ -14,16 +14,16 @@ Mac·iPhone·iPad에서 책·문제집·논문·노트를 보관하고, 필요�
 
 자료함의 Markdown·PDF가 원문입니다. 검색 색인은 다시 만들 수 있고, 검색 결과나 모델 후보를 원문에 자동 반영하지 않습니다. 저장할 때 원문 버전을 검사하며, 변경된 개념 연결은 현재 내용을 다시 검토합니다. 초안과 불확실한 저장의 작업 기록을 유지하고 같은 작업의 결과를 확인합니다. 자료함 ZIP과 기기 내 초안·작업 기록의 보존 범위는 다릅니다. [저장·복구 계약](docs/SWIFTPM_SDK.md) · [문서 관리](docs/DOCUMENT_MANAGEMENT.md)
 
-기존 Apple OCR 인용은 원문과 저장 위치를 대조한 뒤 **새 OCR로 대조 → 승인**으로 이관할 수 있습니다. 기존 PDF·노트·인용은 보존합니다. [인용 이관](docs/OCR_CITATION_MIGRATION.md)
+기존 Apple OCR 인용은 원문과 저장 위치를 대조한 뒤 새 인용을 승인해 이관할 수 있습니다. 이전 저장 결과를 확인한 뒤 새 대조를 자동 준비합니다. 기존 PDF·노트·인용은 보존합니다. [인용 이관](docs/OCR_CITATION_MIGRATION.md)
 
 ## 소스 배포와 빌드
 
-[GitHub Releases · v0.5.0](https://github.com/axiom-orient/Folio/releases/tag/v0.5.0)에서 **Folio-0.5.0-source.tar.gz**와 **Folio-0.5.0-SHA256SUMS.txt**를 받습니다. 통합 지식 조회와 앱 모델 구성 분리를 포함하며, 소스 아카이브에는 검색/OCR 모델·토크나이저와 OCR 네이티브 런타임이 들어 있습니다. 설치용 앱·DMG·IPA는 제공하지 않습니다. [배포 범위·체크섬·검증](docs/RELEASE.md) · [화면과 사용 흐름](docs/FOLIO_REDESIGN.md)
+[GitHub Releases · v0.5.1](https://github.com/axiom-orient/Folio/releases/tag/v0.5.1)에서 **Folio-0.5.1-source.tar.gz**와 **Folio-0.5.1-SHA256SUMS.txt**를 받습니다. 통합 조회·개념 연결·기존 OCR 인용 대조와 상태 표시 개선을 포함하며, 소스 아카이브에는 검색/OCR 모델·토크나이저와 OCR 네이티브 런타임이 들어 있습니다. 설치용 앱·DMG·IPA는 제공하지 않습니다. [배포 범위·체크섬·검증](docs/RELEASE.md) · [화면과 사용 흐름](docs/FOLIO_REDESIGN.md)
 
 Xcode 27.2에서 확인했으며 macOS 27 / iOS·iPadOS 27 이상을 대상으로 합니다. 앱과 선택형 OCR 런타임은 Apple Silicon Mac·iOS arm64·Simulator arm64를 제공합니다. Git으로 받으면 Git LFS를 설치한 뒤 모델을 내려받습니다.
 
 ```sh
-git clone --branch v0.5.0 https://github.com/axiom-orient/Folio.git
+git clone --branch v0.5.1 https://github.com/axiom-orient/Folio.git
 cd Folio
 git lfs pull
 export DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer

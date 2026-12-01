@@ -36,7 +36,7 @@ enum DevelopmentMacBundle {
       guard resource.pathExtension == "bundle", try resource.resourceValues(forKeys: [.isDirectoryKey]).isDirectory == true else { continue }
       try manager.copyItem(at: resource, to: resources.appendingPathComponent(resource.lastPathComponent))
     }
-    let plist = try PropertyListSerialization.data(fromPropertyList: info, format: .xml, options: 0)
+    let plist = try PropertyListSerialization.data(fromPropertyList: info(root: root), format: .xml, options: 0)
     try plist.write(to: stage.appendingPathComponent("Contents/Info.plist"), options: .withoutOverwriting)
     try DevelopmentProcess.run(signCommand(request, bundle: stage))
     try commit(stage: stage, destination: destination, root: request.buildRoot) {
@@ -94,7 +94,18 @@ enum DevelopmentMacBundle {
     }
   }
 
-  private static let info: [String: any Sendable] = [
+  static func info(root: URL) throws -> [String: any Sendable] {
+    let bytes = try Data(contentsOf: root.appendingPathComponent("Apps/MacInfo.plist"))
+    guard let canonical = try PropertyListSerialization.propertyList(from: bytes, format: nil) as? [String: Any],
+      let version = canonical["CFBundleShortVersionString"] as? String, !version.isEmpty,
+      let build = canonical["CFBundleVersion"] as? String, !build.isEmpty else { throw DevelopmentError.invalidRepository }
+    var result = localInfo
+    result["CFBundleShortVersionString"] = version
+    result["CFBundleVersion"] = build
+    return result
+  }
+
+  private static let localInfo: [String: any Sendable] = [
     "CFBundleExecutable": "FolioMac", "CFBundleIdentifier": "com.axient.Folio", "CFBundleName": "Folio",
     "CFBundlePackageType": "APPL", "LSMinimumSystemVersion": "27.0", "CFBundleDisplayName": "Folio",
     "CFBundleIconFile": "FolioIcon", "NSPrincipalClass": "NSApplication",

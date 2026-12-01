@@ -20,6 +20,7 @@ struct FolioOCRCitationMigrationView: View {
   @State private var newPreview: WikiKnowledgePDFPreview?
   @State private var working = false
   @State private var error: String?
+  @State private var beganAutomaticComparison = false
 
   private var review: WikiOCRCitationMigrationReview? {
     if case .review(let value) = phase { value } else { nil }
@@ -92,7 +93,7 @@ struct FolioOCRCitationMigrationView: View {
       #endif
       .toolbar { ToolbarItem(placement: .cancellationAction) { Button("닫기") { dismiss() }.disabled(working) } }
       .interactiveDismissDisabled(working)
-      .task { await observe() }
+      .task { await observe(prepareIfReady: true) }
     }.folioSheetSize(width: 900, height: 820)
   }
 
@@ -138,13 +139,20 @@ struct FolioOCRCitationMigrationView: View {
     working = true; error = nil
     defer { working = false }
     do {
-      let value = try await workspace.reviewOCRCitationMigration(origin)
-      try Task.checkCancellation()
-      guard model.hasOpenWorkspace, generation == model.workspaceGeneration else { return }
-      phase = .review(value)
-      selected = value.candidates.count == 1 ? Set(value.candidates.map(\.id)) : []
-      showOldPosition = selected.isEmpty
-    } catch { self.error = error.localizedDescription }
+      try await prepareComparison(in: workspace, generation: generation)
+    } catch is CancellationError { }
+    catch {
+      if model.hasOpenWorkspace, generation == model.workspaceGeneration { self.error = error.localizedDescription }
+    }
+  }
+
+  private func prepareComparison(in workspace: WikiWorkspace, generation: Int) async throws {
+    let value = try await workspace.reviewOCRCitationMigration(origin)
+    try Task.checkCancellation()
+    guard model.hasOpenWorkspace, generation == model.workspaceGeneration else { throw CancellationError() }
+    phase = .review(value)
+    selected = value.candidates.count == 1 ? Set(value.candidates.map(\.id)) : []
+    showOldPosition = selected.isEmpty
   }
 
   private func approve() async {
@@ -157,7 +165,7 @@ struct FolioOCRCitationMigrationView: View {
     await observe()
   }
 
-  private func observe() async {
+  private func observe(prepareIfReady: Bool = false) async {
     guard !working, let workspace = model.workspace else { return }
     let generation = model.workspaceGeneration
     working = true
@@ -168,8 +176,14 @@ struct FolioOCRCitationMigrationView: View {
       guard model.hasOpenWorkspace, generation == model.workspaceGeneration else { return }
       switch state {
       case .ready:
-        if review == nil { phase = .stored }
         newPreview = nil
+        if review == nil {
+          phase = .stored
+          if prepareIfReady, !beganAutomaticComparison {
+            beganAutomaticComparison = true
+            try await prepareComparison(in: workspace, generation: generation)
+          }
+        }
       case .pending(let status):
         phase = .pending(status); newPreview = nil; showOldPosition = true
       case .saved(let record, let status):
@@ -181,14 +195,18 @@ struct FolioOCRCitationMigrationView: View {
           guard model.hasOpenWorkspace, generation == model.workspaceGeneration else { return }
           newPreview = preview; showOldPosition = false
           phase = .saved(record, status)
-        } catch {
+        } catch is CancellationError { throw CancellationError() }
+        catch {
           guard model.hasOpenWorkspace, generation == model.workspaceGeneration else { return }
           newPreview = nil; showOldPosition = true
           phase = .saved(record, status)
           self.error = "새 인용의 현재 원문 위치를 확인하지 못했습니다. " + error.localizedDescription
         }
       }
-    } catch { self.error = error.localizedDescription }
+    } catch is CancellationError { }
+    catch {
+      if model.hasOpenWorkspace, generation == model.workspaceGeneration { self.error = error.localizedDescription }
+    }
   }
 }
 

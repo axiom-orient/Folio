@@ -249,3 +249,22 @@ private func developmentBuildArguments(_ plan: DevelopmentPlan) -> [String] {
     }
   }
 }
+@Test func macDevelopmentBundleUsesTheCanonicalVersionWithoutImportingCloudConfiguration() throws {
+  let root = FileManager.default.temporaryDirectory.appendingPathComponent("FolioBundleVersion-" + UUID().uuidString)
+  try FileManager.default.createDirectory(at: root.appendingPathComponent("Apps"), withIntermediateDirectories: true)
+  defer { try? FileManager.default.removeItem(at: root) }
+  let source = root.appendingPathComponent("Apps/MacInfo.plist")
+  func write(_ version: String, _ build: String) throws {
+    try PropertyListSerialization.data(fromPropertyList: ["CFBundleShortVersionString": version, "CFBundleVersion": build,
+      "FolioUsesCloudWorkspace": true], format: .xml, options: 0).write(to: source)
+  }
+  try write("0.5.1", "6")
+  let info = try DevelopmentMacBundle.info(root: root)
+  #expect(info["CFBundleShortVersionString"] as? String == "0.5.1" && info["CFBundleVersion"] as? String == "6")
+  #expect(info["FolioUsesCloudWorkspace"] == nil)
+  #expect(info["CFBundleIdentifier"] as? String == "com.axient.Folio")
+  try write("0.5.2", "7")
+  #expect(try DevelopmentMacBundle.info(root: root)["CFBundleVersion"] as? String == "7")
+  try write("", "7")
+  #expect(throws: (any Error).self) { try DevelopmentMacBundle.info(root: root) }
+}

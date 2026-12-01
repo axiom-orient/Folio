@@ -388,6 +388,80 @@ import Testing
   await model.close()
 }
 
+@Test func conceptRelinkPreservesDefinitionAndClaimBindingAndNewLinksUseTheSharedMerger() async throws {
+  let fixture = try await KnowledgeNoteFixture(); defer { fixture.cleanup() }
+  let model = fixture.model
+  do {
+    let bytes = Data("---\nid: thermal\n---\n# Heat\nThermal conductivity describes heat conduction.\n# Unit\nThe measurement uses W/(m K).\n".utf8)
+    let note = fixture.root.appendingPathComponent("notes/thermal.md")
+    try bytes.write(to: note); await model.refresh()
+    let workspace = try #require(model.workspace)
+    let source = try #require(try await workspace.knowledgeInventory().sources.first { $0.documentID == "thermal" })
+    let quotes = try await workspace.knowledgeBlocks(for: source).evidence
+    let first = try #require(quotes.first { $0.text.contains("heat conduction") })
+    let second = try #require(quotes.first { $0.text.contains("measurement") })
+    let concept = WikiKnowledgeConcept(id: "conductivity", domain: "physics", labels: [
+      .init(language: "ko", preferred: "열전도율", aliases: ["열전도도"]),
+      .init(language: "en", preferred: "thermal conductivity", aliases: ["heat conductivity"])
+    ], mentions: [.init(evidence: first, isDefinition: true)])
+    let plan = try await workspace.prepareKnowledgeConcept(concept, operationID: UUID())
+    _ = try await workspace.executeKnowledgeConcept(plan)
+    let record = try await workspace.readKnowledgeConcept(id: concept.id)
+    let claim = WikiKnowledgeAssertion(id: "conduction", statement: .init(text: "재료의 열 전달에 관한 해석",
+      citations: [.init(evidenceID: first.id, quote: first.text)], origin: .interpretation),
+      conceptIDs: [concept.id], evidence: [.init(evidence: first)])
+    let claimPlan = try await workspace.prepareKnowledgeAssertion(claim, operationID: UUID())
+    _ = try await workspace.executeKnowledgeAssertion(claimPlan)
+    let claimBytes = try await workspace.source(relativePath: claimPlan.relativePath)
+
+    #expect(await model.saveKnowledgeConcept(name: "열전도율", aliases: [], domain: "", evidence: first, existing: record))
+    let unchanged = try await workspace.readKnowledgeConcept(id: concept.id)
+    #expect(unchanged.revision == record.revision && unchanged.concept == concept)
+    #expect(try await workspace.readKnowledgeAssertion(id: claim.id).assertion == claim)
+
+    #expect(await model.saveKnowledgeConcept(name: "열전도율", aliases: ["열 전달 계수"], domain: "", evidence: second, existing: unchanged))
+    let linked = try await workspace.readKnowledgeConcept(id: concept.id)
+    #expect(linked.concept.domain == "physics" && linked.concept.labels.count == 2)
+    #expect(linked.concept.labels[0].aliases == ["열전도도", "열 전달 계수"])
+    #expect(linked.concept.labels[1] == concept.labels[1])
+    #expect(linked.concept.mentions.first == concept.mentions.first)
+    #expect(Set(linked.concept.mentions.map(\.evidence.id)) == [first.id, second.id])
+    // A real Concept change still requires review of dependent assertions.
+    await #expect(throws: WikiError.changedSource) { try await workspace.readKnowledgeAssertion(id: claim.id) }
+    #expect(try await workspace.source(relativePath: claimPlan.relativePath) == claimBytes)
+    #expect(!(await model.saveKnowledgeConcept(name: "열전도율", aliases: [], domain: "", evidence: second, existing: record)))
+    #expect(try await workspace.readKnowledgeConcept(id: concept.id).revision == linked.revision)
+    #expect(try Data(contentsOf: note) == bytes)
+  } catch { await model.close(); throw error }
+  await model.close()
+}
+
+@Test func incompleteConceptInventoryCannotAuthorizeANewDuplicate() async throws {
+  let fixture = try await KnowledgeNoteFixture(); defer { fixture.cleanup() }
+  let model = fixture.model
+  do {
+    try Data("---\nid: source\n---\n# Material\nAn original material statement.\n".utf8)
+      .write(to: fixture.root.appendingPathComponent("notes/source.md"))
+    await model.refresh()
+    let workspace = try #require(model.workspace)
+    let source = try #require(try await workspace.knowledgeInventory().sources.first)
+    let quote = try #require(try await workspace.knowledgeBlocks(for: source).evidence.first)
+    let concept = WikiKnowledgeConcept(id: "unreadable", labels: [.init(language: "ko", preferred: "재료")], mentions: [.init(evidence: quote)])
+    let plan = try await workspace.prepareKnowledgeConcept(concept, operationID: UUID())
+    _ = try await workspace.executeKnowledgeConcept(plan)
+    let metadata = try #require(try WikiOntologyRecord.read(bytes: plan.replacementBytes))
+    var fields = metadata.fields; fields["schemaVersion"] = .number("99")
+    let unsupported = try WikiOntologyRecord.replacingRecord(in: plan.replacementBytes, with: WikiOntologyRecord(fields: fields))
+    try unsupported.write(to: fixture.root.appendingPathComponent(plan.relativePath))
+    #expect(try await workspace.knowledgeConceptInventory().diagnostics.isEmpty == false)
+    let files = try FileManager.default.contentsOfDirectory(atPath: fixture.root.appendingPathComponent("notes").path)
+    #expect(!(await model.saveKnowledgeConcept(name: "재료", aliases: [], domain: "", evidence: quote)))
+    #expect(try FileManager.default.contentsOfDirectory(atPath: fixture.root.appendingPathComponent("notes").path) == files)
+    #expect(try await workspace.source(relativePath: plan.relativePath) == unsupported)
+  } catch { await model.close(); throw error }
+  await model.close()
+}
+
 @Test func assertionSaveReusesIdenticalClaimAndUpdatesItsFacetsInPlace() async throws {
   let fixture = try await KnowledgeNoteFixture()
   defer { fixture.cleanup() }

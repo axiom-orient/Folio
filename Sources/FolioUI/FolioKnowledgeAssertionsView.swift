@@ -1,7 +1,59 @@
 import Foundation
 import FolioKnowledge
 import FolioKnowledgeApple
+import Observation
 import SwiftUI
+
+/// One inventory snapshot belongs to one query/review request. The view owns
+/// the loading task; this state rejects late or cancelled completions.
+@MainActor @Observable final class FolioKnowledgeAssertionList {
+  struct Request: Hashable {
+    let query: String
+    let refreshID: UUID
+  }
+  private enum State {
+    case loading, loaded(WikiKnowledgeAssertionInventory), failed(String)
+  }
+  var query = ""
+  private var refreshID = UUID()
+  private var state = State.loading
+  var request: Request { .init(query: query.trimmingCharacters(in: .whitespacesAndNewlines), refreshID: refreshID) }
+  var isLoading: Bool { if case .loading = state { true } else { false } }
+  var records: [WikiKnowledgeAssertionRecord] {
+    if case .loaded(let result) = state { result.records } else { [] }
+  }
+  var diagnostics: [String] {
+    switch state { case .loaded(let result): result.diagnostics; case .failed(let reason): [reason]; case .loading: [] }
+  }
+  var statusTitle: String? {
+    switch state {
+    case .loaded(let result) where !result.complete:
+      result.records.isEmpty ? "주장 목록을 모두 확인하지 못했습니다." : "일부 주장을 확인하지 못했습니다."
+    case .failed: "주장 목록을 확인하지 못했습니다."
+    default: nil
+    }
+  }
+  var emptyTitle: String? {
+    guard case .loaded(let result) = state, result.complete, result.records.isEmpty else { return nil }
+    return request.query.isEmpty ? "저장한 주장이 없습니다" : "일치하는 주장이 없습니다"
+  }
+  func refresh() { refreshID = UUID() }
+  func load(_ submitted: Request,
+    read: @MainActor () async throws -> WikiKnowledgeAssertionInventory
+  ) async {
+    guard !Task.isCancelled, submitted == request else { return }
+    state = .loading
+    do {
+      let result = try await read()
+      guard !Task.isCancelled, submitted == request else { return }
+      state = .loaded(result)
+    } catch is CancellationError { }
+    catch {
+      guard !Task.isCancelled, submitted == request else { return }
+      state = .failed(error.localizedDescription)
+    }
+  }
+}
 
 /// Structured records are read directly. Only source opening and explicit editing create another sheet.
 struct FolioKnowledgeAssertionsView: View {
@@ -11,11 +63,9 @@ struct FolioKnowledgeAssertionsView: View {
   let onSaved: (() -> Void)?
   private let generation: Int
   @Environment(\.dismiss) private var dismiss
-  @State private var query = ""
-  @State private var records: [WikiKnowledgeAssertionRecord] = []
-  @State private var complete = true
+  @State private var listing = FolioKnowledgeAssertionList()
   @State private var message: String?
-  @State private var loading = false
+  @State private var knowledgeChanged = false
   @State private var sheet: Sheet?
   @State private var task: Task<Void, Never>?
 
@@ -39,31 +89,44 @@ struct FolioKnowledgeAssertionsView: View {
     NavigationStack {
       ScrollView {
         LazyVStack(alignment: .leading, spacing: 20) {
-          if loading { ProgressView("주장 확인 중…") }
+          if listing.isLoading { ProgressView("주장 확인 중…") }
           if let message { Text(message).foregroundStyle(.secondary) }
-          if !complete { Text("일부 주장만 확인했습니다. 검색어를 좁히거나 원문을 다시 확인해 주세요.").foregroundStyle(.secondary) }
-          if !loading && records.isEmpty {
-            ContentUnavailableView("저장한 주장이 없습니다", systemImage: "text.book.closed")
+          if let status = listing.statusTitle {
+            DisclosureGroup(status) {
+              ForEach(Array(listing.diagnostics.enumerated()), id: \.offset) { item in
+                Text(item.element).font(.callout).textSelection(.enabled)
+              }
+            }.foregroundStyle(.secondary)
           }
-          ForEach(records, id: \.assertion.id) { record in
+          if let title = listing.emptyTitle {
+            ContentUnavailableView(title, systemImage: listing.request.query.isEmpty ? "text.book.closed" : "magnifyingglass")
+          }
+          ForEach(listing.records, id: \.assertion.id) { record in
             FolioKnowledgeAssertionRow(assertion: record.assertion, onOpen: open, onEdit: { edit(record) })
+              .accessibilityIdentifier("assertion-record-" + record.assertion.id)
           }
         }.frame(maxWidth: 660, alignment: .leading).padding(20).frame(maxWidth: .infinity)
       }
       .navigationTitle("저장한 주장")
-      .searchable(text: $query, prompt: "주장·조건에서 찾기")
+      .searchable(text: $listing.query, prompt: "주장·조건에서 찾기")
       .toolbar { ToolbarItem(placement: .cancellationAction) { Button("닫기") { dismiss() } } }
-      .task(id: query) { await load() }
+      .task(id: listing.request) { await load(listing.request) }
+      .onChange(of: listing.request) { _, _ in task?.cancel(); message = nil }
       .onChange(of: model.workspaceGeneration) { _, _ in task?.cancel(); dismiss() }
       .onDisappear { task?.cancel() }
-      .sheet(item: $sheet, onDismiss: { Task { await load() } }) { destination in
+      .sheet(item: $sheet, onDismiss: {
+        guard knowledgeChanged else { return }
+        knowledgeChanged = false
+        listing.refresh()
+      }) { destination in
         switch destination {
         case .source(let selection):
           if isCurrent { FolioKnowledgeSourceView(selection: selection) }
           else { ContentUnavailableView("자료함을 다시 열어 주세요", systemImage: "doc.richtext") }
         case .edit(let review):
           if let focus = review.record.assertion.allEvidence.first, isCurrent {
-            FolioKnowledgeAssertionView(model: model, focus: focus, existing: review.record, review: review, onSaved: onSaved)
+            FolioKnowledgeAssertionView(model: model, focus: focus, existing: review.record, review: review,
+              onSaved: { knowledgeChanged = true; onSaved?() })
           }
         }
       }
@@ -72,50 +135,44 @@ struct FolioKnowledgeAssertionsView: View {
 
   private var isCurrent: Bool { model.hasOpenWorkspace && model.workspaceGeneration == generation }
   private func edit(_ record: WikiKnowledgeAssertionRecord) {
-    guard isCurrent, let workspace = model.workspace else { return }
+    guard isCurrent, !listing.isLoading, let workspace = model.workspace else { return }
+    let captured = listing.request
     task?.cancel()
     task = Task { @MainActor in
       do {
         let review = try await workspace.reviewKnowledgeAssertion(id: record.assertion.id)
-        guard isCurrent, !Task.isCancelled else { return }
+        guard isCurrent, !Task.isCancelled, captured == listing.request else { return }
         sheet = .edit(review)
       } catch {
-        if isCurrent && !Task.isCancelled { message = folioAssertionReviewMessage(error) }
+        if isCurrent && !Task.isCancelled && captured == listing.request { message = folioAssertionReviewMessage(error) }
       }
     }
   }
   private func open(_ evidence: WikiKnowledgeEvidence) {
-    guard isCurrent, let workspace = model.workspace else { return }
+    guard isCurrent, !listing.isLoading, let workspace = model.workspace else { return }
+    let captured = listing.request
     task?.cancel()
     task = Task { @MainActor in
       do {
         let selection = try await FolioKnowledgeSourceSelection.load(evidence, in: workspace)
-        guard isCurrent, !Task.isCancelled else { return }
+        guard isCurrent, !Task.isCancelled, captured == listing.request else { return }
         sheet = .source(selection)
       } catch {
-        if isCurrent && !Task.isCancelled {
+        if isCurrent && !Task.isCancelled && captured == listing.request {
           if case WikiError.unavailable(let reason) = error { message = reason }
           else { message = "원문이나 연결한 개념이 바뀌었습니다. 다시 확인해 주세요." }
         }
       }
     }
   }
-  private func load() async {
+  private func load(_ submitted: FolioKnowledgeAssertionList.Request) async {
     guard isCurrent, let workspace = model.workspace else { return }
-    let submitted = query
-    loading = true
-    do {
-      if !submitted.isEmpty { try await Task.sleep(for: .milliseconds(200)) }
+    await listing.load(submitted) {
+      if !submitted.query.isEmpty { try await Task.sleep(for: .milliseconds(200)) }
       let result = try await workspace.knowledgeAssertionInventory(conceptID: conceptID, documentID: documentID,
-        query: submitted.isEmpty ? nil : submitted, limit: 100)
-      guard isCurrent, !Task.isCancelled, query == submitted else { return }
-      records = result.records; complete = result.complete
-      message = result.diagnostics.isEmpty ? nil : result.diagnostics.joined(separator: "\n")
-      loading = false
-    } catch is CancellationError { }
-    catch {
-      guard isCurrent, query == submitted else { return }
-      records = []; complete = false; message = error.localizedDescription; loading = false
+        query: submitted.query.isEmpty ? nil : submitted.query, limit: 100)
+      guard isCurrent else { throw CancellationError() }
+      return result
     }
   }
 }
