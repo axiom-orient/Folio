@@ -1,5 +1,9 @@
 # 인용 근거와 검색 검증
 
+## 2026-12-03 v0.5.2 배포 수정
+
+최신 v0.5.1에 checkpoint 이후 예약 쓰기 취소, 출력 전용 manifest 타입, provider 검사 완료 동기화만 반영했다. 변경한 저장 owner의 실제 inode·bytes 회귀와 provider timeout·busy·완료 회귀를 확인했다. 원문·CAS·출력 JSON·공개 API는 유지한다. 기존 빌드·화면 근거를 재사용하며 전체 suite·부하·실기기를 반복하지 않는다.
+
 새 자료 질문 경로의 `readKnowledgeEvidence(_:)`·`previewKnowledgePDF(_:)`는 Markdown 하위 구간과 PDF 페이지 인용을 검사한다. PDF는 현재 원본의 선택 페이지를 다시 추출해 대조하며 자체 cache hash만으로 인증하지 않는다. 기존 아래 Markdown 검증 API와 같은 권한·원문 우선 원칙을 유지한다. [구현과 제한](KNOWLEDGE_PLATFORM_IMPLEMENTATION.md).
 
 2026-11-28의 Concept·Assertion 조회·저장도 같은 typed evidence 검사를 사용한다. 모델 없이 한·영 명칭과 원문에 인용된 주장·조건·값·단위·판본을 연결한다. 지식 기록 자체의 복제 인용은 독립 primary source로 재집계하지 않는다. 검색 중 Concept revision·채택 상태가 바뀌면 결과를 게시하지 않는다. 원문 현재성과 사용자 채택은 의미적 진실의 인증이 아니다. [온톨로지 구현](ONTOLOGY_IMPLEMENTATION_PLAN.md)

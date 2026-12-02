@@ -132,7 +132,6 @@ final class FolioDraftStore {
       revision: SourceDigest.sha256(receivedSource))
     do { try checkpoint() }
     catch { drafts[id] = expected; throw error }
-    cancelPendingWrite()
     return true
   }
 
@@ -144,6 +143,7 @@ final class FolioDraftStore {
       return
     }
     try repository.write(drafts)
+    cancelPendingWrite()
   }
 
   func cancelPendingWrite() { writeGeneration += 1; pendingWrite?.cancel(); pendingWrite = nil }

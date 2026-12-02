@@ -11,7 +11,7 @@ actor WikiCandidateSearch {
   }
 
   private var activeID: UUID?
-  private var activeTask: Task<Void, Never>?
+  private(set) var activeTask: Task<Void, Never>?
 
   deinit { activeTask?.cancel() }
 

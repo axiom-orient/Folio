@@ -35,24 +35,24 @@ public enum VaultImportError: LocalizedError, Sendable {
   }
 }
 
-struct VaultConversion: Codable, Sendable {
+struct VaultConversion: Encodable, Sendable {
   let from: String
   let target: String
   let kind: String?
 }
 
-struct VaultIssue: Codable, Sendable {
+struct VaultIssue: Encodable, Sendable {
   let source: String
   let target: String
   let reason: String
 }
 
-struct VaultParentRelation: Codable, Sendable {
+struct VaultParentRelation: Encodable, Sendable {
   let target: String
   let basis = "original parent field"
 }
 
-struct VaultManifestEntry: Codable, Sendable {
+struct VaultManifestEntry: Encodable, Sendable {
   let originalPath: String
   let sourceSHA256: String
   let importedPath: String

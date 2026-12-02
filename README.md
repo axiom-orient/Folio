@@ -18,12 +18,12 @@ Mac·iPhone·iPad에서 책·문제집·논문·노트를 보관하고, 필요�
 
 ## 소스 배포와 빌드
 
-[GitHub Releases · v0.5.1](https://github.com/axiom-orient/Folio/releases/tag/v0.5.1)에서 **Folio-0.5.1-source.tar.gz**와 **Folio-0.5.1-SHA256SUMS.txt**를 받습니다. 통합 조회·개념 연결·기존 OCR 인용 대조와 상태 표시 개선을 포함하며, 소스 아카이브에는 검색/OCR 모델·토크나이저와 OCR 네이티브 런타임이 들어 있습니다. 설치용 앱·DMG·IPA는 제공하지 않습니다. [배포 범위·체크섬·검증](docs/RELEASE.md) · [화면과 사용 흐름](docs/FOLIO_REDESIGN.md)
+[GitHub Releases · v0.5.2](https://github.com/axiom-orient/Folio/releases/tag/v0.5.2)에서 **Folio-0.5.2-source.tar.gz**와 **Folio-0.5.2-SHA256SUMS.txt**를 받습니다. 통합 조회·개념 연결·기존 OCR 인용 대조와 상태 표시 개선을 포함하며, 소스 아카이브에는 검색/OCR 모델·토크나이저와 OCR 네이티브 런타임이 들어 있습니다. 설치용 앱·DMG·IPA는 제공하지 않습니다. [배포 범위·체크섬·검증](docs/RELEASE.md) · [화면과 사용 흐름](docs/FOLIO_REDESIGN.md)
 
 Xcode 27.2에서 확인했으며 macOS 27 / iOS·iPadOS 27 이상을 대상으로 합니다. 앱과 선택형 OCR 런타임은 Apple Silicon Mac·iOS arm64·Simulator arm64를 제공합니다. Git으로 받으면 Git LFS를 설치한 뒤 모델을 내려받습니다.
 
 ```sh
-git clone --branch v0.5.1 https://github.com/axiom-orient/Folio.git
+git clone --branch v0.5.2 https://github.com/axiom-orient/Folio.git
 cd Folio
 git lfs pull
 export DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer

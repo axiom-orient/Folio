@@ -23,15 +23,13 @@ struct KnowledgeEvidenceTests {
       #expect(busy.state == "systemSearchBusy")
       #expect(busy.ids.isEmpty)
     }
+    let active = try #require(await runner.activeTask)
     await gate.release()
-    // Wait on the provider's actual completion, rather than an arbitrary sleep.
-    var recovered = false
-    for _ in 0..<1000 {
-      let result = await runner.search(source: .semantic) { .init(ids: ["new"], state: "ready", source: .semantic) }
-      if result.state == "ready" { recovered = true; #expect(result.ids == ["new"]); break }
-      await Task.yield()
-    }
-    #expect(recovered)
+    // Completion includes the owner's slot release; yielding cannot prove it.
+    await active.value
+    let result = await runner.search(source: .semantic) { .init(ids: ["new"], state: "ready", source: .semantic) }
+    #expect(result.state == "ready")
+    #expect(result.ids == ["new"])
   }
 
   @Test func callerCancellationReturnsAndDoesNotPublishLateCandidates() async throws {

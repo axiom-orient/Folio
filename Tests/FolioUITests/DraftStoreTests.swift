@@ -4,6 +4,24 @@ import FolioKnowledgeApple
 import Testing
 @testable import FolioUI
 
+@Test @MainActor func anExplicitCheckpointRetiresTheScheduledRecoveryWrite() async throws {
+  let base = FileManager.default.temporaryDirectory.appendingPathComponent("FolioCheckpoint-" + UUID().uuidString)
+  try FileManager.default.createDirectory(at: base, withIntermediateDirectories: true)
+  let repository = FolioDraftRepository(url: base.appendingPathComponent("drafts.json"))
+  let store = FolioDraftStore()
+  defer { store.cancelPendingWrite(); try? FileManager.default.removeItem(at: base) }
+  try store.bind(repository)
+  store.load(draft(text: "Original", original: "Original"), id: "document")
+  store.edit("Private edit", id: "document")
+  try store.checkpoint()
+  let identity = try #require(FileManager.default.attributesOfItem(atPath: repository.url.path)[.systemFileNumber] as? NSNumber)
+  let bytes = try Data(contentsOf: repository.url)
+  try await Task.sleep(for: .milliseconds(650))
+  #expect(try FileManager.default.attributesOfItem(atPath: repository.url.path)[.systemFileNumber] as? NSNumber == identity)
+  #expect(try Data(contentsOf: repository.url) == bytes)
+  #expect(try repository.load()["document"]?.text == "Private edit")
+}
+
 @Test @MainActor func draftsWithTheSameWorkspaceIDRemainSeparatedByLocation() throws {
   let base = FileManager.default.temporaryDirectory.appendingPathComponent("FolioDraftLocations-" + UUID().uuidString)
   try FileManager.default.createDirectory(at: base, withIntermediateDirectories: true)

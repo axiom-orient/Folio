@@ -1,29 +1,24 @@
-# Folio v0.5.1 소스 릴리스
+# Folio v0.5.2 소스 릴리스
 
-**자료 추가 → 통합 조회 → 원문 확인 → 명시 저장**을 중심으로 불필요한 재입력과 재조회를 줄였다. 기존 자료 관리·개념/주장·한국어 의미 검색·로컬 CPU OCR·Apple OCR 인용 승인 이관을 포함하며 원문·승인·복구 계약을 유지한다. [사용 흐름](FOLIO_REDESIGN.md) · [SDK 계약](SWIFTPM_SDK.md)
+v0.5.1의 통합 조회·원문 확인·명시 저장·OCR 이관을 유지한 수정 릴리스다. 앱·확장 metadata는 **0.5.2(7)**이다.
+
+## 변경
+
+- 명시 checkpoint 뒤 예약된 복구 쓰기를 취소해 같은 내용을 다시 기록하지 않는다. 원문 저장·CAS·초안 보존 계약은 유지한다.
+- 출력 전용 Vault manifest의 불필요한 decoding을 제거한다. 출력 JSON은 같다.
+- provider 종료 검사는 반복 횟수로 완료를 추정하지 않고 실제 작업 완료를 기다린다. 공개 API와 제품 검색 동작은 같다.
+- 앱·확장 버전을 일치시킨다.
 
 ## 배포 파일
 
-[GitHub Releases · v0.5.1](https://github.com/axiom-orient/Folio/releases/tag/v0.5.1)의 첨부 파일을 사용한다.
-
-- **Folio-0.5.1-source.tar.gz**: 태그의 공개 소스, 실제 검색/OCR 모델·토크나이저, arm64 OCR 네이티브 런타임과 라이선스.
-- **Folio-0.5.1-SHA256SUMS.txt**: 첨부 소스 아카이브의 SHA-256.
+[GitHub Releases · v0.5.2](https://github.com/axiom-orient/Folio/releases/tag/v0.5.2)의 **Folio-0.5.2-source.tar.gz**와 **Folio-0.5.2-SHA256SUMS.txt**를 같은 폴더에 받는다.
 
 ```sh
-shasum -a 256 -c Folio-0.5.1-SHA256SUMS.txt
-tar -xzf Folio-0.5.1-source.tar.gz
+shasum -a 256 -c Folio-0.5.2-SHA256SUMS.txt
+tar -xzf Folio-0.5.2-source.tar.gz
 ```
 
-GitHub 자동 `Source code`와 모델을 실제로 포함한 첨부 아카이브는 다르다. Git checkout은 `v0.5.1` 태그에서 `git lfs pull`이 필요하다. 설치 `.app`·DMG·IPA와 Apple 배포 서명·공증은 제공하지 않는다. [Git LFS 아카이브 안내](https://docs.github.com/en/repositories/managing-your-repositorys-settings-and-features/managing-git-lfs-objects-in-archives-of-your-repository)
-
-## v0.5.0 이후 변경
-
-- **연결을 유지하는 조회:** 전달받은 질문은 최초 한 번 실행한다. 조회에서 해소한 개념을 같은 ID로 연결하고 기존 이름·분야를 다시 입력하지 않는다. 같은 원문 재연결은 정의 표시와 revision을 보존하며, 실제 변경의 기존 CAS와 주장 재검토는 유지한다.
-- **원문에서 바로 저장:** 원문 확인 화면에서 기존 주장 저장·용어 연결 폼을 연다. 취소하면 같은 원문으로 복귀한다. 읽기 전용 열기·취소는 불필요한 재조회를 시작하지 않는다. 저장한 인용의 재열기는 계속 읽기 전용이다.
-- **정확한 목록 상태:** 검색·저장 갱신을 하나의 요청 수명으로 묶고 늦은 성공·실패·취소가 새 결과를 덮지 않게 한다. 완전한 0건·부분 조회·전체 실패를 구별하며 상세 진단은 펼칠 때 보여 준다.
-- **OCR 대조 준비:** 기존 Apple 인용을 열면 이전 저장/미확정 결과를 먼저 관측하고 가능한 첫 대조를 자동 준비한다. 별도 시작 버튼 한 단계를 줄이고 **확인한 새 인용 저장** 승인은 유지한다. 기존 인용·producer·문구·좌표를 덮어쓰지 않는다.
-- **한 번의 에이전트 조회:** 선택형 SEMI 어댑터의 기존 `wiki.knowledge_search`가 `include_assertions: true`로 원문과 채택한 주장을 함께 읽는다. 생략/false는 기존 source-only 형식을 유지한다. 큰 응답에서는 주장 전체만 생략하고 부분 상태를 표시하며 인용을 잘라 넣지 않는다.
-- **배포 정보·문서:** Mac 개발 번들이 공통 metadata에서 버전을 읽는다. Mac·iOS 버전은0.5.1(6)이다. 이전 후보 안내·중복 릴리스 설명·오래된 메뉴 경로를 현재 계약으로 정리했다.
+첨부 소스에는 실제 검색/OCR 모델·토크나이저·arm64 OCR 런타임과 라이선스를 포함한다. GitHub 자동 Source code의 LFS 포인터와 구별한다. 설치 앱·DMG·IPA는 제공하지 않는다.
 
 ## 빌드
 
@@ -43,7 +38,7 @@ Mac 명령은 로컬 개발 번들을 만들고 실행하지 않는다. iOS 명�
 
 Simulator에서는 정상 주장 보존·부분 경고·접힌/펼친 진단·복귀와 자동 OCR 대조·명시 승인·재실행 후 새 위치 재열기를 확인했다. 합성 자료함의 기존10개 파일 SHA는 동일하고 승인한 이관 record1개만 추가됐다. 이전 문구와 새 문구·각 위치를 함께 보존했다.
 
-최종 Mac 개발 앱·arm64 iOS Simulator 앱 빌드와0.5.1(6) 버전·로컬 서명 무결성을 확인했다. 로컬 서명은 Developer ID 배포 서명·공증이나 App Store 인증이 아니다. 이번 배포 정리는 검증된 제품 소스를 대조해 증거를 재사용하며 새 제품 테스트·실기기·전체 suite를 반복하지 않는다. 첨부 아카이브는 태그의 경로·바이트·권한·심볼릭 링크·실제 LFS 자산과 모델/OCR provenance를 재해제로 확인한다.
+최종 Mac 개발 앱·arm64 iOS Simulator 앱 빌드와0.5.1(6) 버전·로컬 서명 무결성을 확인했다. 로컬 서명은 Developer ID 배포 서명·공증이나 App Store 인증이 아니다. 0.5.2는 이 빌드·화면 근거를 재사용하고 변경 owner의 저장·provider 종료 회귀만 확인한다. 전체 suite·부하·실기기를 다시 실행하지 않았다. 첨부 아카이브는 태그의 경로·바이트·권한·심볼릭 링크·실제 LFS 자산과 모델/OCR provenance를 재해제로 확인한다.
 
 이전 단계의 원문/직접 인용 저장·개념/주장 연결·한국어 검색 검증은 해당 소스의 증거로 구별해 유지한다. 실제 SEMI SDK 기반 어댑터 회귀와 실프로세스 XPC 연결은 구별하며, 후자를 새로 인증하지 않았다. 실제 iCloud·모든 화면 크기/VoiceOver·대용량/장시간·전력 검사는 수행하지 않았다. 로컬 조사·시안·원시 실행 기록·개인 자료·빌드 캐시는 공개 대상에서 제외한다.
 
