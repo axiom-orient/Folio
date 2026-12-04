@@ -256,12 +256,15 @@ private func developmentBuildArguments(_ plan: DevelopmentPlan) -> [String] {
   let source = root.appendingPathComponent("Apps/MacInfo.plist")
   func write(_ version: String, _ build: String) throws {
     try PropertyListSerialization.data(fromPropertyList: ["CFBundleShortVersionString": version, "CFBundleVersion": build,
-      "FolioUsesCloudWorkspace": true], format: .xml, options: 0).write(to: source)
+      "FolioUsesCloudWorkspace": true, "NSLocalNetworkUsageDescription": "선택한 앱에서 자료함을 사용합니다.",
+      "NSBonjourServices": ["_folio-mcp._tcp"]], format: .xml, options: 0).write(to: source)
   }
   try write("0.5.1", "6")
   let info = try DevelopmentMacBundle.info(root: root)
   #expect(info["CFBundleShortVersionString"] as? String == "0.5.1" && info["CFBundleVersion"] as? String == "6")
   #expect(info["FolioUsesCloudWorkspace"] == nil)
+  #expect(info["NSLocalNetworkUsageDescription"] as? String == "선택한 앱에서 자료함을 사용합니다.")
+  #expect(info["NSBonjourServices"] as? [String] == ["_folio-mcp._tcp"])
   #expect(info["CFBundleIdentifier"] as? String == "com.axient.Folio")
   try write("0.5.2", "7")
   #expect(try DevelopmentMacBundle.info(root: root)["CFBundleVersion"] as? String == "7")

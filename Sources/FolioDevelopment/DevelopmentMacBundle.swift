@@ -102,6 +102,12 @@ enum DevelopmentMacBundle {
     var result = localInfo
     result["CFBundleShortVersionString"] = version
     result["CFBundleVersion"] = build
+    if let description = canonical["NSLocalNetworkUsageDescription"] as? String {
+      result["NSLocalNetworkUsageDescription"] = description
+    }
+    if let services = canonical["NSBonjourServices"] as? [String] {
+      result["NSBonjourServices"] = services
+    }
     return result
   }
 

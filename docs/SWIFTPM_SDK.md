@@ -25,7 +25,7 @@ v0.5.0부터 `FolioUI`도 검색 모델 제품에 의존하지 않습니다. `Wi
 
 ## 소비 방법
 
-Xcode의 Add Package Dependencies에서 배포된 Folio 저장소 URL과 버전 요구사항을 지정하고 `FolioCore`, 필요한 경우 `FolioSDKUI`를 앱 타깃에 추가합니다. 통합 조회와 앱 모델 구성 주입은 v0.5.0부터 제공합니다. 공개 배포 파일과 빌드는 [릴리스 안내](RELEASE.md)를 따릅니다.
+Xcode의 Add Package Dependencies에서 배포된 Folio 저장소 URL과 버전 요구사항을 지정하고 `FolioCore`, 필요한 경우 `FolioSDKUI`를 앱 타깃에 추가합니다. 개인 온톨로지·공통 명령은 v0.6.0 이상을 지정합니다. 통합 조회와 앱 모델 구성 주입은 v0.5.0부터 제공합니다. 공개 배포 파일과 빌드는 [릴리스 안내](RELEASE.md)를 따릅니다.
 
 개발 중에는 한 Folio checkout만 local package로 추가해도 됩니다. [독립 예제](../Examples/FolioSDKHost/README.md)의 `.package(path: "../..")`는 이 개발 소비를 보여 주며 루트 SDK가 예제에 의존하는 것은 아닙니다. 버전 기반 소비를 위해 루트 SDK 그래프에는 filesystem package dependency가 없습니다.
 

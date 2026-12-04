@@ -2,7 +2,7 @@
 
 Mac·iPhone·iPad에서 자료와 자신의 생각을 개념·주장·관계로 연결하고, 필요한 맥락과 원문 근거를 다시 사용하는 개인 온톨로지입니다.
 
-현재 작업 트리는 자료 없는 개인 작성, 분류·관계 탐색, Mac CLI와 외부 앱 연결을 포함합니다. 앱 안 에이전트는 SDK를 직접 호출하고, 외부 앱·Mac은 같은 기능을 MCP로 사용합니다. iOS에는 CLI를 넣지 않습니다. 아래 v0.5.1 배포 아카이브의 기능 범위와 구분합니다. [구현 범위·실행 근거](docs/ONTOLOGY_IMPLEMENTATION_PLAN.md) · [CLI·앱 연결](docs/SWIFTPM_SDK.md#에이전트-도구와-mcp)
+v0.6.0은 자료 없는 개인 작성, 분류·관계 탐색, Mac CLI와 외부 앱 연결을 제공합니다. 앱 안 에이전트는 SDK를 직접 호출하고, 외부 앱·Mac은 같은 기능을 MCP로 사용합니다. iOS에는 CLI를 넣지 않습니다. [구현 범위·실행 근거](docs/ONTOLOGY_IMPLEMENTATION_PLAN.md) · [CLI·앱 연결](docs/SWIFTPM_SDK.md#에이전트-도구와-mcp)
 
 ## 사용
 
@@ -22,12 +22,12 @@ Mac·iPhone·iPad에서 자료와 자신의 생각을 개념·주장·관계로 
 
 ## 소스 배포와 빌드
 
-[GitHub Releases · v0.5.2](https://github.com/axiom-orient/Folio/releases/tag/v0.5.2)에서 **Folio-0.5.2-source.tar.gz**와 **Folio-0.5.2-SHA256SUMS.txt**를 받습니다. 통합 조회·개념 연결·기존 OCR 인용 대조와 상태 표시 개선을 포함하며, 소스 아카이브에는 검색/OCR 모델·토크나이저와 OCR 네이티브 런타임이 들어 있습니다. 설치용 앱·DMG·IPA는 제공하지 않습니다. [배포 범위·체크섬·검증](docs/RELEASE.md) · [화면과 사용 흐름](docs/FOLIO_REDESIGN.md)
+[GitHub Releases · v0.6.0](https://github.com/axiom-orient/Folio/releases/tag/v0.6.0)에서 **Folio-0.6.0-source.tar.gz**와 **Folio-0.6.0-SHA256SUMS.txt**를 받습니다. 소스 아카이브에는 검색/OCR 모델·토크나이저와 OCR 네이티브 런타임이 들어 있습니다. 설치용 앱·DMG·IPA는 제공하지 않습니다. [배포 범위·체크섬·검증](docs/RELEASE.md) · [화면과 사용 흐름](docs/FOLIO_REDESIGN.md)
 
 Xcode 27.2에서 확인했으며 macOS 27 / iOS·iPadOS 27 이상을 대상으로 합니다. 앱과 선택형 OCR 런타임은 Apple Silicon Mac·iOS arm64·Simulator arm64를 제공합니다. Git으로 받으면 Git LFS를 설치한 뒤 모델을 내려받습니다.
 
 ```sh
-git clone --branch v0.5.2 https://github.com/axiom-orient/Folio.git
+git clone --branch v0.6.0 https://github.com/axiom-orient/Folio.git
 cd Folio
 git lfs pull
 export DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer

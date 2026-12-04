@@ -78,7 +78,7 @@
       "Sources/KnowledgeKitApple/SpotlightAcknowledgement.swift": "a16ce9e085e416fc4bfaefc691ff5ff7bcaf3634060d8c8debdfc2c3d94203f3",
       "Sources/KnowledgeKitApple/SpotlightRecovery.swift": "d0788721393ec76de0d0d78b59758d91ccaa80d359ac7497187bc04974301109",
       "Sources/KnowledgeKitApple/WikiAttachmentImport.swift": "348c5f785fd8f65737e44987f13deff274576714effdee5ed2cabebffd5d7ec6",
-      "Sources/KnowledgeKitApple/WikiCandidateSearch.swift": "2959181319e478519363bb9dcfc0c9dc1b05a72c4e29c14c722d13cef6c0e939",
+      "Sources/KnowledgeKitApple/WikiCandidateSearch.swift": "5080cd6cff28c4ed34d036125fabc888daa1feb26b47fd34b317d14dc4f530bf",
       "Sources/KnowledgeKitApple/WikiCloudLibrary.swift": "78a865b4796873ab3eb8c876e7a5aaeda5c73c94219486c26cde409b6e4082db",
       "Sources/KnowledgeKitApple/WikiCloudPublication.swift": "b1d3271fa3587ea29ee0586c061d5418663c872c623adfb00107177b71c1d43e",
       "Sources/KnowledgeKitApple/WikiConflicts.swift": "8b27515a806a0697d1d2450f907e8158b4f3fc430a847c798927518d1e63a2d8",
