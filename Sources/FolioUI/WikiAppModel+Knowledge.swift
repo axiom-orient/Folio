@@ -149,6 +149,200 @@ enum FolioKnowledgeNote {
 }
 
 extension WikiAppModel {
+  func knowledgeDraft(for key: String) throws -> FolioKnowledgeDraft? {
+    try draftStore.knowledgeDraft(for: key)
+  }
+  func storeKnowledgeDraft(_ draft: FolioKnowledgeDraft, for key: String) throws {
+    try draftStore.storeKnowledgeDraft(draft, for: key)
+  }
+  func removeKnowledgeDraft(for key: String) throws {
+    try draftStore.removeKnowledgeDraft(for: key)
+  }
+
+  @discardableResult func retireKnowledgeRecord(_ reference: WikiKnowledgeNodeReference,
+    expectedRevision: String
+  ) async -> Bool {
+    let identity = "retire:" + reference.id + ":" + expectedRevision
+    return await saveKnowledgeRecord(identity: identity, evidence: [], recoveryID: reference.kind.rawValue + ":" + reference.recordID,
+      prepare: { workspace in
+        let plan = try await workspace.prepareKnowledgeRetirement(reference, expectedRevision: expectedRevision, operationID: UUID())
+        return .edit(id: reference.recordID, plan: plan)
+      }, execute: { workspace, plan in
+        switch reference.kind {
+        case .concept: try await workspace.executeKnowledgeConcept(plan)
+        case .assertion: try await workspace.executeKnowledgeAssertion(plan)
+        }
+      })
+  }
+
+  @discardableResult func savePersonalKnowledgeConcept(id: String, name: String, aliases: [String],
+    domain: String, definition: String, nodeKind: WikiKnowledgeNodeKind, expectedRevision: String? = nil
+  ) async -> Bool {
+    let concept = WikiKnowledgeConcept(id: id, domain: domain,
+      labels: [.init(language: "und", preferred: name.trimmingCharacters(in: .whitespacesAndNewlines),
+        aliases: Array(Set(aliases)).filter { !$0.isEmpty && $0 != name }.sorted())], mentions: [],
+      nodeKind: nodeKind,
+      definition: definition.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? nil
+        : .init(text: definition, citations: [], origin: .unquoted),
+      provenance: .init(origin: .userAuthored))
+    do {
+      let encoder = JSONEncoder(); encoder.outputFormatting = [.sortedKeys]
+      let identity = "personal-concept:" + SourceDigest.sha256(try encoder.encode(concept)) + ":" + (expectedRevision ?? "")
+      return await saveKnowledgeRecord(identity: identity, evidence: [], recoveryID: "concept:" + id,
+        prepare: { workspace in
+          let path: String?
+          let value: WikiKnowledgeConcept
+          if let expectedRevision {
+            let current = try await workspace.readKnowledgeConcept(id: id)
+            guard current.revision == expectedRevision, folioKnowledgeCanEditPersonalConcept(current.concept),
+              current.concept.effectiveNodeKind == nodeKind else { throw WikiError.changedSource }
+            path = current.relativePath
+            value = .init(id: id, domain: concept.domain,
+              labels: [.init(language: current.concept.labels.first?.language ?? "und",
+                preferred: concept.labels[0].preferred, aliases: concept.labels[0].aliases)],
+              mentions: [], state: current.concept.state, nodeKind: nodeKind, definition: concept.definition,
+              provenance: current.concept.provenance)
+          } else { path = nil; value = concept }
+          let plan = try await workspace.prepareKnowledgeConcept(value, relativePath: path,
+            expectedRevision: expectedRevision, operationID: UUID())
+          return .edit(id: id, plan: plan)
+        }, execute: { workspace, plan in try await workspace.executeKnowledgeConcept(plan) })
+    } catch { message = error.localizedDescription; return false }
+  }
+
+  @discardableResult func savePersonalKnowledgeAssertion(id: String, statement: String, conceptIDs: [String],
+    expectedRevision: String? = nil
+  ) async -> Bool {
+    let assertion = WikiKnowledgeAssertion(id: id,
+      statement: .init(text: statement, citations: [], origin: .unquoted), conceptIDs: conceptIDs,
+      evidence: [], form: .text, provenance: .init(origin: .userAuthored))
+    do {
+      let identity = "personal-thought:" + (try assertion.contentDigest()) + ":" + (expectedRevision ?? "")
+      return await saveKnowledgeRecord(identity: identity, evidence: [], recoveryID: "assertion:" + id,
+        prepare: { workspace in
+          let path: String?
+          let value: WikiKnowledgeAssertion
+          if let expectedRevision {
+            let current = try await workspace.readKnowledgeAssertion(id: id)
+            guard current.revision == expectedRevision, current.assertion.form == .text,
+              folioKnowledgeCanEditPersonalAssertion(current.assertion) else {
+              throw WikiError.changedSource
+            }
+            path = current.relativePath
+            value = retainingPersonalKnowledgeOrigin(assertion, from: current.assertion)
+          } else { path = nil; value = assertion }
+          let plan = try await workspace.prepareKnowledgeAssertion(value, relativePath: path,
+            expectedRevision: expectedRevision, operationID: UUID())
+          return .edit(id: id, plan: plan)
+        }, execute: { workspace, plan in try await workspace.executeKnowledgeAssertion(plan) })
+    } catch { message = error.localizedDescription; return false }
+  }
+
+  @discardableResult func saveKnowledgeBinaryRelation(id: String, subject: WikiKnowledgeNodeReference,
+    predicateID: String, object: WikiKnowledgeNodeReference, expectedConceptRevisions: [String: String],
+    schemaRevision: String?, predicateDefinition: WikiKnowledgePredicateDefinition? = nil,
+    conditions: [String] = [], evidence: [WikiKnowledgeEvidence] = [], expectedRevision: String? = nil
+  ) async -> Bool {
+    let generation = workspaceGeneration
+    let recoveryScope = draftStore.recoveryScopeURL
+    do {
+      let references = Array(Set([subject, object]))
+      guard Set(references.map(\.recordID)).count == references.count,
+        Set(expectedConceptRevisions.keys).isSuperset(of: references.map(\.recordID)) else { throw WikiError.changedSource }
+      let conceptIDs = references.filter { $0.kind == .concept }.map(\.recordID).sorted()
+      let citations = evidence.map { WikiKnowledgeAssertionCitation(evidenceID: $0.id, quote: $0.text) }
+      let label = predicateDefinition?.label ?? WikiKnowledgeProfile.personal.predicate(id: predicateID)?.label ?? "관계"
+      let assertion = WikiKnowledgeAssertion(id: id,
+        statement: .init(text: label, citations: citations, origin: evidence.isEmpty ? .unquoted : .interpretation),
+        polarity: .affirmed, conceptIDs: conceptIDs,
+        conditions: conditions.map { .init(text: $0, citations: [], origin: .unquoted) },
+        evidence: evidence.map { .init(evidence: $0) }, form: .binary(subject: subject, predicateID: predicateID, object: .node(object)),
+        provenance: .init(origin: .userAuthored))
+      let identity = "binary:" + (try assertion.contentDigest()) + ":" + (expectedRevision ?? "")
+      return await saveKnowledgeRecord(identity: identity, evidence: evidence, recoveryID: "assertion:" + id,
+        prepare: { workspace in
+          var schema = try await workspace.readKnowledgeProfile()
+          try self.requireKnowledgeSaveContext(generation: generation, recoveryScope: recoveryScope)
+          let profileRecoveryID = "profile:" + id
+          var reviewedSchemaRevision = schemaRevision
+          if let pending = try self.draftStore.knowledgeSubmission(for: profileRecoveryID) {
+            let observation = await pending.observe(in: workspace)
+            try self.requireKnowledgeSaveContext(generation: generation, recoveryScope: recoveryScope)
+            switch observation {
+            case .committed:
+              try self.draftStore.removeKnowledgeSubmission(for: profileRecoveryID)
+              guard pending.requestIdentity == identity else { throw WikiError.changedSource }
+              if schema.revision == pending.sourceRevision { reviewedSchemaRevision = pending.sourceRevision }
+            case .notObserved:
+              try self.draftStore.removeKnowledgeSubmission(for: profileRecoveryID)
+              throw WikiError.unavailable("관계 정의의 저장이 반영되지 않았습니다. 다시 저장해 주세요.")
+            case .uncertain(let diagnostic):
+              throw WikiError.unavailable("관계 정의의 이전 저장 결과를 확인하고 있습니다. " + diagnostic)
+            }
+          }
+          guard schema.revision == reviewedSchemaRevision else { throw WikiError.changedSource }
+          var profile = schema.profile ?? .personal
+          if let predicateDefinition {
+            if let existing = profile.predicate(id: predicateDefinition.id) {
+              guard try existing.semanticDigest(profileID: profile.profileID)
+                == predicateDefinition.semanticDigest(profileID: profile.profileID) else { throw WikiError.changedSource }
+            } else {
+              profile = .init(profileID: profile.profileID, predicates: profile.predicates + [predicateDefinition])
+            }
+          }
+          guard let definition = profile.predicate(id: predicateID) else { throw WikiError.changedSource }
+          // Resolve the display wording after receipt-first recovery, before
+          // validating or publishing either source commit.
+          let labeled = WikiKnowledgeAssertion(id: id,
+            statement: .init(text: definition.label, citations: assertion.statement.citations, origin: assertion.statement.origin),
+            polarity: assertion.polarity, conceptIDs: assertion.conceptIDs, conditions: assertion.conditions,
+            evidence: assertion.evidence, form: assertion.form, provenance: assertion.provenance)
+          let endpointRevisions = Dictionary(uniqueKeysWithValues: references.map { ($0.recordID, expectedConceptRevisions[$0.recordID]!) })
+          let path: String?
+          let value: WikiKnowledgeAssertion
+          if let expectedRevision {
+            let current = try await workspace.readKnowledgeAssertion(id: id)
+            guard current.revision == expectedRevision, let form = current.assertion.form,
+              case .binary = form, folioKnowledgeCanEditPersonalAssertion(current.assertion) else { throw WikiError.changedSource }
+            path = current.relativePath
+            value = retainingPersonalKnowledgeOrigin(labeled, from: current.assertion)
+          } else { path = nil; value = labeled }
+          _ = try await workspace.validateKnowledgeRelation(value, candidateProfile: profile,
+            expectedSchemaRevision: schema.revision, expectedEndpointRevisions: endpointRevisions)
+          try self.requireKnowledgeSaveContext(generation: generation, recoveryScope: recoveryScope)
+          if schema.profile == nil || schema.profile?.predicate(id: predicateID) == nil {
+            let plan = try await workspace.prepareKnowledgeProfile(profile, expectedRevision: schema.revision, operationID: UUID())
+            try self.requireKnowledgeSaveContext(generation: generation, recoveryScope: recoveryScope)
+            let submission = FolioSubmittedDocument(id: id, plan: plan, sourceRoot: workspace.root, requestIdentity: identity)
+            try self.draftStore.storeKnowledgeSubmission(submission, for: profileRecoveryID)
+            do { _ = try await workspace.executeKnowledgeProfile(plan) }
+            catch {
+              let observation = await submission.observe(in: workspace)
+              try self.requireKnowledgeSaveContext(generation: generation, recoveryScope: recoveryScope)
+              switch observation {
+              case .committed: break
+              case .notObserved:
+                try self.draftStore.removeKnowledgeSubmission(for: profileRecoveryID)
+                throw error
+              case .uncertain(let diagnostic): throw WikiError.unavailable(diagnostic)
+              }
+            }
+            schema = try await workspace.readKnowledgeProfile()
+            try self.requireKnowledgeSaveContext(generation: generation, recoveryScope: recoveryScope)
+            guard schema.revision == plan.resultRevision else { throw WikiError.changedSource }
+            try self.draftStore.removeKnowledgeSubmission(for: profileRecoveryID)
+          }
+          let review = WikiKnowledgeGraphReview(schemaRevision: schema.revision, endpointRevisions: endpointRevisions,
+            predicateSemanticDigest: try definition.semanticDigest(profileID: profile.profileID))
+          let plan = try await workspace.prepareKnowledgeAssertion(value, relativePath: path,
+            expectedRevision: expectedRevision,
+            expectedConceptRevisions: endpointRevisions.filter { conceptIDs.contains($0.key) },
+            graphReview: review, operationID: UUID())
+          return .edit(id: id, plan: plan)
+        }, execute: { workspace, plan in try await workspace.executeKnowledgeAssertion(plan) })
+    } catch { message = error.localizedDescription; return false }
+  }
+
   @discardableResult func saveKnowledgeConcept(name: String, aliases: [String], domain: String,
     evidence: WikiKnowledgeEvidence, existing: WikiKnowledgeConceptRecord? = nil) async -> Bool {
     let identity: String
@@ -241,8 +435,14 @@ extension WikiAppModel {
     case edit(id: String, plan: WikiPreparedEdit)
   }
 
-  /// One UI submission owner for sourced records. Retrying observes the same operation before fresh reads.
+  private func requireKnowledgeSaveContext(generation: Int, recoveryScope: URL?) throws {
+    guard generation == workspaceGeneration, hasOpenWorkspace,
+      recoveryScope != nil, recoveryScope == draftStore.recoveryScopeURL else { throw WikiError.changedSource }
+  }
+
+  /// One submission owner. A recovered submission is observed before any new prepare or execute.
   private func saveKnowledgeRecord(identity: String, evidence: [WikiKnowledgeEvidence],
+    recoveryID: String? = nil,
     prepare: (WikiWorkspace) async throws -> KnowledgePreparation,
     execute: (WikiWorkspace, WikiPreparedEdit) async throws -> WikiWriteReceipt
   ) async -> Bool {
@@ -256,13 +456,29 @@ extension WikiAppModel {
       knowledgeSaves.working.remove(key)
       if generation == workspaceGeneration { isBusy = false }
     }
-    if let pending = knowledgeSaves.submissions[key] {
-      switch await pending.observe(in: workspace) {
+    let pending: FolioSubmittedDocument?
+    do {
+      pending = try recoveryID.flatMap { try draftStore.knowledgeSubmission(for: $0) }
+        ?? knowledgeSaves.submissions[key]
+    } catch { message = error.localizedDescription; return false }
+    if let pending {
+      let observation = await pending.observe(in: workspace)
+      guard generation == workspaceGeneration, hasOpenWorkspace,
+        draftStore.recoveryScopeURL == recoveryScope else { return false }
+      switch observation {
       case .committed:
+        do { if let recoveryID { try draftStore.removeKnowledgeSubmission(for: recoveryID) } }
+        catch { message = error.localizedDescription; return false }
         knowledgeSaves.submissions.removeValue(forKey: key)
         if generation == workspaceGeneration { await refresh() }
+        if let previous = pending.requestIdentity, previous != identity {
+          if generation == workspaceGeneration { message = "이전 내용은 저장됐습니다. 현재 기록을 연 뒤 새 편집을 이어가세요. 초안은 보존했습니다." }
+          return false
+        }
         return generation == workspaceGeneration && hasOpenWorkspace
       case .notObserved:
+        do { if let recoveryID { try draftStore.removeKnowledgeSubmission(for: recoveryID) } }
+        catch { message = error.localizedDescription; return false }
         knowledgeSaves.submissions.removeValue(forKey: key)
         if generation == workspaceGeneration { message = "이전 저장은 반영되지 않았습니다. 저장을 눌러 다시 시도해 주세요." }
       case .uncertain(let diagnostic):
@@ -272,18 +488,24 @@ extension WikiAppModel {
     }
     do {
       let prepared = try await prepare(workspace)
-      guard generation == workspaceGeneration, hasOpenWorkspace else { return false }
+      guard generation == workspaceGeneration, hasOpenWorkspace,
+        draftStore.recoveryScopeURL == recoveryScope else { return false }
       try Task.checkCancellation()
       switch prepared {
       case .existing: return true
       case .edit(let id, let plan):
-        let submission = FolioSubmittedDocument(id: id, plan: plan, sourceRoot: workspace.root)
+        let submission = FolioSubmittedDocument(id: id, plan: plan, sourceRoot: workspace.root, requestIdentity: identity)
+        if let recoveryID { try draftStore.storeKnowledgeSubmission(submission, for: recoveryID) }
         knowledgeSaves.submissions[key] = submission
         do { _ = try await execute(workspace, plan) }
         catch {
-          switch await submission.observe(in: workspace) {
+          let observation = await submission.observe(in: workspace)
+          guard generation == workspaceGeneration, hasOpenWorkspace,
+            draftStore.recoveryScopeURL == recoveryScope else { return false }
+          switch observation {
           case .committed: break
           case .notObserved:
+            if let recoveryID { try draftStore.removeKnowledgeSubmission(for: recoveryID) }
             knowledgeSaves.submissions.removeValue(forKey: key)
             throw error
           case .uncertain(let diagnostic):
@@ -291,6 +513,9 @@ extension WikiAppModel {
             return false
           }
         }
+        guard generation == workspaceGeneration, hasOpenWorkspace,
+          draftStore.recoveryScopeURL == recoveryScope else { return false }
+        if let recoveryID { try draftStore.removeKnowledgeSubmission(for: recoveryID) }
         knowledgeSaves.submissions[key] = nil
         guard generation == workspaceGeneration, hasOpenWorkspace else { return false }
         await refresh()
@@ -304,4 +529,37 @@ extension WikiAppModel {
       return false
     }
   }
+}
+
+/// The existing forms can edit these shapes without flattening sourced or qualified records.
+func folioKnowledgeCanEditPersonalConcept(_ value: WikiKnowledgeConcept) -> Bool {
+  switch value.provenance?.origin {
+  case .userAuthored: return true
+  case .modelProposal, .automation:
+    return value.mentions.isEmpty && (value.definition.map { $0.origin == .unquoted && $0.citations.isEmpty } ?? true)
+  default: return false
+  }
+}
+
+func folioKnowledgeCanEditPersonalAssertion(_ value: WikiKnowledgeAssertion) -> Bool {
+  guard value.provenance?.origin == .userAuthored || value.provenance?.origin == .modelProposal
+    || value.provenance?.origin == .automation else { return false }
+  if value.provenance?.origin == .modelProposal || value.provenance?.origin == .automation,
+    value.statement.origin != .unquoted || !value.evidence.isEmpty { return false }
+  if case .binary(_, _, let object) = value.form {
+    return object.node != nil && value.polarity == .affirmed && value.value == nil && value.unit == nil
+      && value.edition == nil && value.revises == nil && value.evidence.allSatisfy { $0.role == .support }
+      && value.conditions.allSatisfy { $0.origin == .unquoted }
+  }
+  return value.form == .text && value.statement.origin == .unquoted && value.polarity == .unspecified
+    && value.conditions.isEmpty && value.evidence.isEmpty && value.value == nil && value.unit == nil
+    && value.edition == nil && value.revises == nil
+}
+
+private func retainingPersonalKnowledgeOrigin(_ requested: WikiKnowledgeAssertion,
+  from previous: WikiKnowledgeAssertion) -> WikiKnowledgeAssertion {
+  .init(id: requested.id, statement: requested.statement, polarity: requested.polarity,
+    conceptIDs: requested.conceptIDs, conditions: requested.conditions, value: requested.value,
+    unit: requested.unit, edition: requested.edition, evidence: requested.evidence, state: previous.state,
+    form: requested.form, provenance: previous.provenance, revises: requested.revises)
 }

@@ -4,7 +4,7 @@ import FolioKnowledgeApple
 
 /// Retains the identity of one submitted document. Rechecking its outcome never
 /// executes another edit, even when publication succeeded without a receipt.
-struct FolioSubmittedDocument: Sendable {
+struct FolioSubmittedDocument: Codable, Sendable {
   enum Observation: Sendable {
     case committed, notObserved
     case uncertain(String)
@@ -16,11 +16,15 @@ struct FolioSubmittedDocument: Sendable {
   let path: String
   let operationID: UUID
   let sourceRevision: String
+  let expectedRevision: String?
+  let requestIdentity: String?
   private(set) var wasObserved = false
 
-  init(id: String, plan: WikiPreparedEdit, sourceRoot: URL) {
+  init(id: String, plan: WikiPreparedEdit, sourceRoot: URL, requestIdentity: String? = nil) {
     self.id = id; workspaceID = plan.workspaceID; self.sourceRoot = sourceRoot
     path = plan.relativePath; operationID = plan.operationID; sourceRevision = plan.resultRevision
+    expectedRevision = plan.expectedRevision
+    self.requestIdentity = requestIdentity
   }
 
   func confirmed() -> Self {
@@ -43,8 +47,10 @@ struct FolioSubmittedDocument: Sendable {
     }
     do {
       let bytes = try await workspace.source(relativePath: path)
-      return SourceDigest.sha256(bytes) == sourceRevision
-        ? .committed : .uncertain("문서 원문이 저장 요청과 다릅니다. 현재 내용을 확인해 주세요.")
+      let revision = SourceDigest.sha256(bytes)
+      if revision == sourceRevision { return .committed }
+      if status?.state == .notObserved, let expectedRevision, revision == expectedRevision { return .notObserved }
+      return .uncertain("문서 원문이 저장 요청과 다릅니다. 현재 내용을 확인해 주세요.")
     } catch {
       let missing = (error as? CocoaError)?.code == .fileNoSuchFile
         || (error as? CocoaError)?.code == .fileReadNoSuchFile || (error as? POSIXError)?.code == .ENOENT

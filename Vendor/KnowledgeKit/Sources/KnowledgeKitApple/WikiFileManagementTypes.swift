@@ -62,6 +62,12 @@ public struct WikiFileChange: Codable, Sendable {
   public let diagnostic: String?
 }
 
+public struct WikiFileCommandStatus: Codable, Sendable {
+  public let operationID: UUID
+  public let state: WikiOperationStatus.State
+  public let change: WikiFileChange?
+}
+
 public enum WikiFileOperationError: LocalizedError, Sendable {
   case uncertain(operationID: UUID)
   public var errorDescription: String? {

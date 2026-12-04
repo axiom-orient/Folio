@@ -77,9 +77,10 @@
 	<key>NSBonjourServices</key>
 	<array>
 		<string>_folio-send._tcp</string>
+		<string>_folio-mcp._tcp</string>
 	</array>
 	<key>NSLocalNetworkUsageDescription</key>
-	<string>연결한 Mac과 iPhone에서 파일을 암호화해 주고받습니다.</string>
+	<string>선택한 앱과 기기에서 현재 Folio 자료함을 사용하도록 암호화된 연결을 제공합니다.</string>
 	<key>NSPrincipalClass</key>
 	<string>NSApplication</string>
 	<key>NSUbiquitousContainers</key>

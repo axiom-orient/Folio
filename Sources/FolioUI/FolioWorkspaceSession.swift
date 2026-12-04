@@ -36,6 +36,8 @@ final class FolioWorkspaceSession {
 
   @ObservationIgnored var onMessage: (@MainActor (String) -> Void)?
   @ObservationIgnored var onRefresh: (@MainActor (RefreshMode) async -> Void)?
+  @ObservationIgnored weak var commandLifetime: (any FolioAppCommandLifetime)?
+  @ObservationIgnored var commandAdmissions: [FolioSourceAccess] = []
   @ObservationIgnored private var closeTask: Task<Void, Never>?
   @ObservationIgnored private var cloudSourceObservation: NSObjectProtocol?
   @ObservationIgnored private let jobs = FolioWorkspaceJobs()
@@ -44,7 +46,7 @@ final class FolioWorkspaceSession {
   @ObservationIgnored private let stateRoot: @MainActor () throws -> URL
   @ObservationIgnored private let connectProvider: ConnectProvider?
   @ObservationIgnored private let disconnectProvider: DisconnectProvider?
-  @ObservationIgnored private let knowledgeSearchProviders: FolioKnowledgeSearchProviders?
+  @ObservationIgnored let knowledgeSearchProviders: FolioKnowledgeSearchProviders?
   @ObservationIgnored private let applyIndex: @MainActor (WikiSearchService) async throws -> Void
   private var requestedCloudDownloads: Set<String> = []
 
@@ -88,7 +90,11 @@ final class FolioWorkspaceSession {
   func advanceDocumentGeneration(for opening: FolioWorkspaceOpening) {
     documentGeneration = opening.nextDocumentGeneration(after: documentGeneration)
   }
-  func markSuspended() { isSuspended = true }
+  func markSuspended() { revokeCommandAccess(); isSuspended = true }
+  func revokeCommandAccess() {
+    commandAdmissions.forEach { $0.revoke() }; commandAdmissions.removeAll()
+    commandLifetime?.revoke()
+  }
   func forgetLocation() {
     location = nil; pendingLocation = nil
     defaults.removeObject(forKey: "Folio.location")
@@ -102,6 +108,7 @@ final class FolioWorkspaceSession {
     willReplace: @MainActor () -> Void,
     didLoad: @MainActor (WikiSnapshot) throws -> Void
   ) async throws -> Int? {
+    revokeCommandAccess()
     generation += 1
     systemIndexDiagnostic = nil
     let current = generation
@@ -109,6 +116,8 @@ final class FolioWorkspaceSession {
     pendingLocation = location
     isBusy = true
     defer { if isCurrent(current) { isBusy = false; pendingLocation = nil } }
+    await commandLifetime?.drain()
+    guard isCurrent(current) else { return nil }
     await jobs.drainIndex()
     guard isCurrent(current) else { return nil }
     await jobs.drainRefresh()
@@ -183,11 +192,14 @@ final class FolioWorkspaceSession {
   }
 
   func closeWorkspace(preserveView: Bool = false, prepare: @MainActor () -> Void) async {
+    revokeCommandAccess()
     cloudLibrary.stop()
     prepare()
     generation += 1
     systemIndexDiagnostic = nil
     let current = generation
+    await commandLifetime?.drain()
+    guard isCurrent(current) else { return }
     await jobs.drainRefresh()
     guard isCurrent(current) else { return }
     await jobs.drainIndex()
@@ -206,6 +218,7 @@ final class FolioWorkspaceSession {
 
   /// Called synchronously before the application starts its background drain.
   func restrictMobileAccess(protectedDataAvailable: Bool, checkpoint: @MainActor () -> Void) {
+    revokeCommandAccess()
     cloudLibrary.stop()
     storageAccess.updateProtectedDataAvailability(protectedDataAvailable); isSuspended = true
     generation += 1; isBusy = false

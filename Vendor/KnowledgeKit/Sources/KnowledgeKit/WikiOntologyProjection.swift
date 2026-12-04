@@ -35,6 +35,53 @@ public struct WikiOntologyConceptMatches: Sendable, Equatable {
   public let complete: Bool
 }
 
+/// Rebuildable binary-relation metadata. No edge is a source assertion by itself.
+public struct WikiOntologyEdgeProjection: Sendable, Equatable {
+  public let assertionID: String
+  public let revision: String
+  public let subjectKind: String
+  public let subjectID: String
+  public let predicateID: String
+  public let objectKind: String?
+  public let objectID: String?
+  public let valueField: Bool
+  public let state: String
+  public let validationState: String
+  public let predicateDigest: String
+  public init(assertionID: String, revision: String, subjectKind: String, subjectID: String,
+    predicateID: String, objectKind: String? = nil, objectID: String? = nil, valueField: Bool = false,
+    state: String, validationState: String, predicateDigest: String
+  ) {
+    self.assertionID = assertionID; self.revision = revision; self.subjectKind = subjectKind
+    self.subjectID = subjectID; self.predicateID = predicateID; self.objectKind = objectKind
+    self.objectID = objectID; self.valueField = valueField; self.state = state
+    self.validationState = validationState; self.predicateDigest = predicateDigest
+  }
+}
+
+public struct WikiOntologyDependencyProjection: Sendable, Equatable {
+  public let recordID: String
+  public let targetKind: String
+  public let targetID: String
+  public let revision: String
+  public init(recordID: String, targetKind: String, targetID: String, revision: String) {
+    self.recordID = recordID; self.targetKind = targetKind; self.targetID = targetID; self.revision = revision
+  }
+}
+
+public struct WikiOntologyGraphProjection: Sendable {
+  public let edges: [WikiOntologyEdgeProjection]
+  public let dependencies: [WikiOntologyDependencyProjection]
+  public let profileIdentity: String
+  public let complete: Bool
+  public init(edges: [WikiOntologyEdgeProjection], dependencies: [WikiOntologyDependencyProjection],
+    profileIdentity: String, complete: Bool
+  ) {
+    self.edges = edges; self.dependencies = dependencies
+    self.profileIdentity = profileIdentity; self.complete = complete
+  }
+}
+
 extension WikiProjection {
   /// Availability is separate from an empty, not-yet-built manifest.
   public func ontologyComponentAvailable() throws -> Bool {
@@ -42,7 +89,9 @@ extension WikiProjection {
   }
 
   /// Rebuilds only this derived component; durable candidate and writer state are elsewhere.
-  public func replaceOntologyRecords(_ records: [WikiOntologyProjectionRecord], manifestRevision: String) throws {
+  public func replaceOntologyRecords(_ records: [WikiOntologyProjectionRecord], manifestRevision: String,
+    graph: WikiOntologyGraphProjection? = nil
+  ) throws {
     guard !database.readOnly, try database.ensureOntologyComponent(forWriting: true) else { throw WikiError.database("Ontology projection is read-only or unavailable.") }
     try Self.ontologyText(manifestRevision, maximum: 512)
     guard !manifestRevision.isEmpty, records.count <= 100_000, Set(records.map(\.id)).count == records.count else {
@@ -75,17 +124,55 @@ extension WikiProjection {
         }
       }
     }
+    if let graph {
+      try Self.ontologyText(graph.profileIdentity, maximum: 512)
+      let byID = Dictionary(uniqueKeysWithValues: records.map { ($0.id, $0) })
+      guard graph.edges.count <= records.count, graph.dependencies.count <= 1_000_000,
+        Set(graph.edges.map(\.assertionID)).count == graph.edges.count else {
+        throw WikiError.invalidSource("Invalid graph projection size or duplicate relation identity.")
+      }
+      for edge in graph.edges {
+        try Task.checkCancellation()
+        for text in [edge.assertionID, edge.revision, edge.subjectID, edge.predicateID, edge.predicateDigest]
+          + [edge.objectID].compactMap({ $0 }) { try Self.ontologyText(text, maximum: 512) }
+        guard let record = byID[edge.assertionID], record.revision == edge.revision,
+          ["concept", "assertion"].contains(edge.subjectKind), !edge.subjectID.isEmpty, !edge.predicateID.isEmpty,
+          ["draft", "accepted", "retired"].contains(edge.state),
+          ["unknown", "current", "changed", "inaccessible", "notApplicable"].contains(edge.validationState),
+          edge.valueField ? (edge.objectKind == nil && edge.objectID == nil)
+            : (["concept", "assertion"].contains(edge.objectKind ?? "") && !(edge.objectID ?? "").isEmpty) else {
+          throw WikiError.invalidSource("Invalid graph projection edge.")
+        }
+      }
+      var dependencyKeys = Set<[String]>()
+      for dependency in graph.dependencies {
+        try Task.checkCancellation()
+        for text in [dependency.recordID, dependency.targetKind, dependency.targetID, dependency.revision] {
+          try Self.ontologyText(text, maximum: 512)
+          guard !text.isEmpty else { throw WikiError.invalidSource("Empty graph dependency identity.") }
+        }
+        guard byID[dependency.recordID] != nil,
+          dependencyKeys.insert([dependency.recordID, dependency.targetKind, dependency.targetID]).inserted else {
+          throw WikiError.invalidSource("Invalid or duplicate graph dependency.")
+        }
+      }
+    }
     try database.transaction {
       try database.clearOntologyComponent()
       for record in records {
         try Task.checkCancellation()
-        try database.execute("INSERT INTO ontology_records(id,revision,payload) VALUES (?,?,?)", [.text(record.id), .text(record.revision), .text(record.payload)])
+        let metadata = try WikiJSONValue.parse(Data(record.payload.utf8)).objectValue ?? [:]
+        let nodeKind = metadata["nodeKind"]?.stringValue ?? (metadata["role"]?.stringValue == "concept" ? "concept" : nil)
+        try database.execute("INSERT INTO ontology_records(id,revision,payload,role,version,node_kind,state) VALUES (?,?,?,?,?,?,?)",
+          [.text(record.id), .text(record.revision), .text(record.payload), .text(metadata["role"]?.stringValue ?? "concept"),
+            .integer(Int64(metadata["schemaVersion"]?.integerValue ?? 1)), nodeKind.map(ProjectionDatabase.Value.text) ?? .null,
+            .text(metadata["state"]?.stringValue ?? "accepted")])
         for label in record.labels {
           for name in [label.preferred] + label.aliases {
             let key = Self.ontologyKey(name)
             let phrase: ProjectionDatabase.Value = Self.isOntologyPhrase(key) ? .text(key) : .null
-            try database.execute("INSERT OR IGNORE INTO ontology_labels(record_id,label_key,phrase_key,label) VALUES (?,?,?,?)",
-              [.text(record.id), .text(key), phrase, .text(name)])
+            try database.execute("INSERT OR IGNORE INTO ontology_labels(record_id,label_key,phrase_key,label,language,node_kind) VALUES (?,?,?,?,?,?)",
+              [.text(record.id), .text(key), phrase, .text(name), .text(label.language), nodeKind.map(ProjectionDatabase.Value.text) ?? .null])
           }
         }
         for mention in record.mentions {
@@ -93,8 +180,52 @@ extension WikiProjection {
             [.text(record.id), .text(mention.id), .text(mention.sourceID), .text(mention.sourceRevision), .text(mention.payload)])
         }
       }
+      if let graph {
+        for edge in graph.edges {
+          try Task.checkCancellation()
+          try database.execute("INSERT INTO ontology_edges(assertion_id,assertion_revision,subject_kind,subject_id,predicate_id,object_kind,object_id,value_field,state,validation_state,predicate_digest) VALUES (?,?,?,?,?,?,?,?,?,?,?)",
+            [.text(edge.assertionID), .text(edge.revision), .text(edge.subjectKind), .text(edge.subjectID), .text(edge.predicateID),
+              edge.objectKind.map(ProjectionDatabase.Value.text) ?? .null, edge.objectID.map(ProjectionDatabase.Value.text) ?? .null,
+              .integer(edge.valueField ? 1 : 0), .text(edge.state), .text(edge.validationState), .text(edge.predicateDigest)])
+        }
+        for dependency in graph.dependencies {
+          try Task.checkCancellation()
+          try database.execute("INSERT INTO ontology_dependencies(record_id,target_kind,target_id,revision) VALUES (?,?,?,?)",
+            [.text(dependency.recordID), .text(dependency.targetKind), .text(dependency.targetID), .text(dependency.revision)])
+        }
+        try database.execute("INSERT OR REPLACE INTO metadata(key,value) VALUES ('ontology_graph_manifest',?)", [.text(manifestRevision)])
+        try database.execute("INSERT OR REPLACE INTO metadata(key,value) VALUES ('ontology_profile',?)", [.text(graph.profileIdentity)])
+        try database.execute("INSERT OR REPLACE INTO metadata(key,value) VALUES ('ontology_coverage',?)", [.text(graph.complete ? "complete" : "partial")])
+      }
       try database.execute("INSERT OR REPLACE INTO metadata(key,value) VALUES ('ontology_manifest',?)", [.text(manifestRevision)])
     }
+  }
+
+  /// A graph manifest never authorizes source publication; callers must bind
+  /// returned rows to the currently admitted record bytes and query scope.
+  public func ontologyGraphManifestRevision() throws -> String? {
+    guard try database.ensureOntologyComponent() else { return nil }
+    return try database.rows("SELECT value FROM metadata WHERE key='ontology_graph_manifest'").first?.first ?? nil
+  }
+
+  public func ontologyGraphRecordIDs(query: String? = nil, nodeKinds: Set<String> = [],
+    offset: Int = 0, limit: Int = 50
+  ) throws -> (ids: [String], hasMore: Bool) {
+    guard offset >= 0, offset <= 100_000, (1...100).contains(limit),
+      nodeKinds.isSubset(of: ["concept", "class", "individual"]) else {
+      throw WikiError.invalidSource("Invalid knowledge node page or kind.")
+    }
+    if let query { try Self.ontologyText(query, maximum: 8_192) }
+    guard try database.ensureOntologyComponent() else { return ([], false) }
+    let kinds = String(decoding: try JSONEncoder().encode(nodeKinds.sorted()), as: UTF8.self)
+    let term = Self.ontologyKey(query ?? "")
+    let rows = try database.rows("""
+      SELECT r.id FROM ontology_records r
+      WHERE (?='' OR EXISTS(SELECT 1 FROM ontology_labels l WHERE l.record_id=r.id AND instr(l.label_key,?)>0))
+        AND (?='[]' OR r.node_kind IN (SELECT value FROM json_each(?)))
+      ORDER BY r.id LIMIT ? OFFSET ?
+      """, [.text(term), .text(term), .text(kinds), .text(kinds), .integer(Int64(limit + 1)), .integer(Int64(offset))])
+    return (rows.prefix(limit).compactMap { $0.first ?? nil }, rows.count > limit)
   }
 
   /// Nil means this component is absent, belongs to an older store epoch or needs rebuilding.

@@ -10,7 +10,7 @@ public struct WikiKnowledgeAssertionCitation: Codable, Hashable, Sendable {
 
 /// Caller interpretation is retained explicitly and never substitutes for the original quote.
 public struct WikiKnowledgeAssertionText: Codable, Hashable, Sendable {
-  public enum Origin: String, Codable, Hashable, Sendable { case quoted, interpretation }
+  public enum Origin: String, Codable, Hashable, Sendable { case quoted, interpretation, unquoted }
   public let text: String
   public let citations: [WikiKnowledgeAssertionCitation]
   public let origin: Origin
@@ -65,7 +65,7 @@ public struct WikiKnowledgeAssertion: Codable, Hashable, Sendable, Identifiable 
   }
   """#
   public enum Polarity: String, Codable, Hashable, Sendable { case unspecified, affirmed, negated }
-  public enum State: String, Codable, Hashable, Sendable { case draft, accepted }
+  public enum State: String, Codable, Hashable, Sendable { case draft, accepted, retired }
   public let id: String
   public let statement: WikiKnowledgeAssertionText
   /// A caller assessment; the literal statement and its negation are preserved in the citations.
@@ -77,18 +77,28 @@ public struct WikiKnowledgeAssertion: Codable, Hashable, Sendable, Identifiable 
   public let edition: WikiKnowledgeAssertionText?
   public let evidence: [WikiKnowledgeAssertionEvidence]
   public let state: State
+  public let form: WikiKnowledgeAssertionForm?
+  public let provenance: WikiKnowledgeProvenance?
+  public let revises: WikiKnowledgeNodeReference?
+  public var schemaVersion: Int {
+    form != nil || provenance != nil || revises != nil || state == .retired
+      || ([statement] + conditions + [value, unit, edition].compactMap { $0 }).contains(where: { $0.origin == .unquoted }) ? 2 : 1
+  }
 
   public init(id: String, statement: WikiKnowledgeAssertionText, polarity: Polarity = .unspecified,
     conceptIDs: [String] = [], conditions: [WikiKnowledgeAssertionText] = [],
     value: WikiKnowledgeAssertionText? = nil, unit: WikiKnowledgeAssertionText? = nil,
-    edition: WikiKnowledgeAssertionText? = nil, evidence: [WikiKnowledgeAssertionEvidence], state: State = .accepted
+    edition: WikiKnowledgeAssertionText? = nil, evidence: [WikiKnowledgeAssertionEvidence], state: State = .accepted,
+    form: WikiKnowledgeAssertionForm? = nil, provenance: WikiKnowledgeProvenance? = nil,
+    revises: WikiKnowledgeNodeReference? = nil
   ) {
     self.id = id; self.statement = statement; self.polarity = polarity; self.conceptIDs = conceptIDs
     self.conditions = conditions; self.value = value; self.unit = unit; self.edition = edition
     self.evidence = evidence; self.state = state
+    self.form = form; self.provenance = provenance; self.revises = revises
   }
   private enum CodingKeys: String, CodingKey {
-    case id = "recordID", statement, polarity, conceptIDs, conditions, value, unit, edition, evidence, state
+    case id = "recordID", statement, polarity, conceptIDs, conditions, value, unit, edition, evidence, state, form, provenance, revises
   }
 
   public var title: String { statement.text.components(separatedBy: .newlines).joined(separator: " ") }
@@ -125,8 +135,13 @@ public struct WikiKnowledgeAssertion: Codable, Hashable, Sendable, Identifiable 
   }
 
   package func accepting() -> Self {
+    withState(.accepted)
+  }
+
+  package func withState(_ state: State) -> Self {
     .init(id: id, statement: statement, polarity: polarity, conceptIDs: conceptIDs, conditions: conditions,
-      value: value, unit: unit, edition: edition, evidence: evidence, state: .accepted)
+      value: value, unit: unit, edition: edition, evidence: evidence, state: state,
+      form: form, provenance: provenance, revises: revises)
   }
 
   /// New caller/model payloads are strict. Stored records use decode(_:) so future metadata is preserved.
@@ -135,6 +150,7 @@ public struct WikiKnowledgeAssertion: Codable, Hashable, Sendable, Identifiable 
     let value = try JSONDecoder().decode(Self.self, from: data)
     let encoded = try WikiJSONValue.parse(JSONEncoder().encode(value))
     try strictKeys(raw, matching: encoded)
+    guard value.schemaVersion == 1 else { throw WikiError.invalidSource("모델 입력에는 원문 근거를 가진 초안만 사용할 수 있습니다.") }
     return try value.validated()
   }
 
@@ -143,22 +159,54 @@ public struct WikiKnowledgeAssertion: Codable, Hashable, Sendable, Identifiable 
   }
 
   package static func decode(_ record: WikiOntologyRecord) throws -> Self {
-    guard record.schemaVersion == 1, record.role == "assertion" else {
+    guard [1, 2].contains(record.schemaVersion), record.role == "assertion" else {
       throw WikiError.unavailable("지원하지 않는 주장 레코드 형식입니다.")
     }
     let value = try JSONDecoder().decode(Self.self, from: record.encoded())
     guard value.id == record.recordID else { throw WikiError.changedSource }
+    guard record.schemaVersion == 2 || value.schemaVersion == 1 else { throw WikiError.changedSource }
     return try value.validated()
   }
 
   package func validated() throws -> Self {
     try Self.identity(id)
+    _ = try provenance?.validated()
+    _ = try form?.validated()
     guard conceptIDs.count <= 32, Set(conceptIDs).count == conceptIDs.count,
-      conditions.count <= 32, !evidence.isEmpty, evidence.count <= 64,
+      conditions.count <= 32, evidence.count <= 64,
       Set(evidence.map { $0.evidence.id }).count == evidence.count else {
       throw WikiError.invalidSource("주장의 개념·조건·원문 근거 수를 확인해 주세요.")
     }
     for concept in conceptIDs { try Self.identity(concept) }
+    if let revises {
+      try Self.identity(revises.recordID)
+      guard revises.kind == .assertion, revises.recordID != id else { throw WikiError.invalidSource("수정 전 주장을 확인해 주세요.") }
+    }
+    if let form, case .binary(let subject, let predicateID, let object) = form {
+      try Self.identity(subject.recordID)
+      guard !predicateID.isEmpty, predicateID.utf8.count <= 512, !predicateID.contains("\0") else { throw WikiError.invalidSource("관계 종류를 확인해 주세요.") }
+      var referencedConcepts = subject.kind == .concept ? [subject.recordID] : []
+      if case .node(let target) = object {
+        try Self.identity(target.recordID)
+        if target.kind == .concept { referencedConcepts.append(target.recordID) }
+      } else if value == nil { throw WikiError.invalidSource("관계의 값을 입력해 주세요.") }
+      guard Set(referencedConcepts).isSubset(of: Set(conceptIDs)) else { throw WikiError.invalidSource("관계의 개념 연결이 누락됐습니다.") }
+    }
+    if statement.origin == .unquoted {
+      guard provenance?.origin == .userAuthored || provenance?.origin == .modelProposal || provenance?.origin == .automation else {
+        throw WikiError.invalidSource("직접 작성한 문구의 출처를 확인해 주세요.")
+      }
+      for (field, maximum) in [(statement, 8192)] + conditions.map({ ($0, 2048) }) + [value, unit, edition].compactMap({ $0 }).map({ ($0, 1024) }) {
+        guard field.origin == .unquoted, field.citations.isEmpty,
+          !field.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+          field.text.utf8.count <= maximum, !field.text.contains("\0") else {
+          throw WikiError.invalidSource("직접 작성과 원문 인용을 분리해 주세요.")
+        }
+      }
+      guard evidence.isEmpty else { throw WikiError.invalidSource("직접 작성한 문구에 원문 검증 표시를 붙일 수 없습니다.") }
+      return self
+    }
+    guard !evidence.isEmpty else { throw WikiError.invalidSource("주장에는 원문 근거가 필요합니다.") }
     guard evidence.allSatisfy({ !$0.evidence.id.isEmpty && $0.evidence.id.utf8.count <= 512
       && !$0.evidence.text.isEmpty && $0.evidence.text.utf8.count <= 16_384 }) else {
       throw WikiError.invalidSource("주장 근거가 저장 가능한 범위를 넘습니다.")
@@ -179,6 +227,14 @@ public struct WikiKnowledgeAssertion: Codable, Hashable, Sendable, Identifiable 
       common.formIntersection(try validate(facet, items: items, maximum: 1_024, statement: false))
     }
     for condition in conditions {
+      if condition.origin == .unquoted {
+        guard provenance?.origin == .userAuthored || provenance?.origin == .modelProposal || provenance?.origin == .automation,
+          condition.citations.isEmpty, !condition.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+          condition.text.utf8.count <= 2048, !condition.text.contains("\0") else {
+          throw WikiError.invalidSource("직접 작성한 조건과 원문 인용을 분리해 주세요.")
+        }
+        continue
+      }
       let sources = try validate(condition, items: items, maximum: 2_048, statement: false)
       if condition.origin == .quoted { common.formIntersection(sources) }
     }
@@ -207,7 +263,7 @@ public struct WikiKnowledgeAssertion: Codable, Hashable, Sendable, Identifiable 
   private func resolve(_ field: WikiKnowledgeAssertionText, items: [String: WikiKnowledgeAssertionEvidence],
     maximum: Int, statement isStatement: Bool
   ) throws -> [WikiKnowledgeAssertionEvidence] {
-    guard !field.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+    guard field.origin != .unquoted, !field.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
       field.text.utf8.count <= maximum, !field.text.contains("\0"),
       !field.citations.isEmpty, field.citations.count <= 64,
       Set(field.citations).count == field.citations.count else {

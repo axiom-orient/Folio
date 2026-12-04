@@ -65,19 +65,22 @@ public struct WikiDocument: Codable, Hashable, Sendable, Identifiable {
   public let tags: [String]
   /// Cached records from an older parser must be refreshed from authoritative bytes.
   package let metadataVersion: Int
+  package let knowledgeRecordIndex: WikiKnowledgeRecordIndex?
   public let revision: String
   public let sections: [WikiSection]
   public let declarations: [WikiRelationDeclaration]
 
   enum CodingKeys: String, CodingKey {
-    case id, stableID, relativePath, title, type, aliases, tags, metadataVersion, revision, sections, declarations
+    case id, stableID, relativePath, title, type, aliases, tags, metadataVersion, knowledgeRecordIndex, revision, sections, declarations
   }
 
   init(id: String, stableID: String?, relativePath: String, title: String, type: String?, aliases: [String],
-    tags: [String], revision: String, sections: [WikiSection], declarations: [WikiRelationDeclaration]
+    tags: [String], revision: String, sections: [WikiSection], declarations: [WikiRelationDeclaration],
+    knowledgeRecordIndex: WikiKnowledgeRecordIndex? = nil
   ) {
     self.id = id; self.stableID = stableID; self.relativePath = relativePath; self.title = title
     self.type = type; self.aliases = aliases; self.tags = tags; metadataVersion = WikiMarkdownParser.metadataVersion
+    self.knowledgeRecordIndex = knowledgeRecordIndex
     self.revision = revision; self.sections = sections; self.declarations = declarations
   }
 
@@ -88,6 +91,7 @@ public struct WikiDocument: Codable, Hashable, Sendable, Identifiable {
     type = try values.decodeIfPresent(String.self, forKey: .type); aliases = try values.decode([String].self, forKey: .aliases)
     tags = try WikiTags.normalize(values.decodeIfPresent([String].self, forKey: .tags) ?? [])
     metadataVersion = values.contains(.tags) ? (try values.decodeIfPresent(Int.self, forKey: .metadataVersion) ?? 0) : 0
+    knowledgeRecordIndex = try values.decodeIfPresent(WikiKnowledgeRecordIndex.self, forKey: .knowledgeRecordIndex)
     revision = try values.decode(String.self, forKey: .revision); sections = try values.decode([WikiSection].self, forKey: .sections)
     declarations = try values.decode([WikiRelationDeclaration].self, forKey: .declarations)
   }

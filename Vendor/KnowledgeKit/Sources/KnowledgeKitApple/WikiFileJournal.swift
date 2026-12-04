@@ -3,6 +3,18 @@ import Foundation
 import FolioKnowledge
 
 struct WikiFileJournal {
+  static func status(directory: URL, id: UUID) throws -> WikiFileCommandStatus {
+    let root = directory.appendingPathComponent("FileManagement", isDirectory: true)
+    let receiptPath = id.uuidString + ".json"
+    if FileManager.default.fileExists(atPath: root.appendingPathComponent(receiptPath).path) {
+      let receipt = try JSONDecoder().decode(Receipt.self, from: CoordinatedFiles.read(root: root, path: receiptPath, maximumBytes: receiptLimit))
+      guard receipt.change.operationID == id, receipt.commandSHA256.count == 64,
+        receipt.commandSHA256.utf8.allSatisfy({ (48...57).contains($0) || (97...102).contains($0) }) else { throw WikiError.changedSource }
+      return .init(operationID: id, state: .committed, change: receipt.change)
+    }
+    let pending = FileManager.default.fileExists(atPath: root.appendingPathComponent(id.uuidString + ".intent.json").path)
+    return .init(operationID: id, state: pending ? .uncertain : .notObserved, change: nil)
+  }
   private static let receiptLimit = 2 * 1024 * 1024
   private static let metadataLimit = 4 * 1024 * 1024
   private struct BackupPaths: Encodable { let paths: [String] }

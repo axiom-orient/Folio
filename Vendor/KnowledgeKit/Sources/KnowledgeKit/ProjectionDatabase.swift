@@ -46,31 +46,57 @@ final class ProjectionDatabase {
     let version = try rows("SELECT value FROM metadata WHERE key='ontology_schema'").first?.first ?? nil
     let currentStore = try rows("SELECT value FROM metadata WHERE key='store_id'").first?.first ?? nil
     let componentStore = try rows("SELECT value FROM metadata WHERE key='ontology_store_id'").first?.first ?? nil
-    let tablesPresent = try rows("SELECT count(*) FROM sqlite_master WHERE type='table' AND name IN ('ontology_records','ontology_labels','ontology_mentions')").first?.first == "3"
-    if readOnly { return version == "1" && currentStore != nil && componentStore == currentStore && tablesPresent }
-    guard version == nil || version == "1" else {
+    let tablesPresent = try rows("SELECT count(*) FROM sqlite_master WHERE type='table' AND name IN ('ontology_records','ontology_labels','ontology_mentions','ontology_edges','ontology_dependencies')").first?.first == "5"
+    if readOnly { return version == "2" && currentStore != nil && componentStore == currentStore && tablesPresent }
+    guard version == nil || version == "1" || version == "2" else {
       if forWriting { throw WikiError.database("Unsupported ontology component; preserve source and rebuild with a compatible app.") }
       return false
     }
-    if version == "1", currentStore != nil, componentStore == currentStore, tablesPresent { return true }
+    if version == "2", currentStore != nil, componentStore == currentStore, tablesPresent { return true }
     try transaction {
       try execute("CREATE TABLE IF NOT EXISTS ontology_records (id TEXT PRIMARY KEY, revision TEXT NOT NULL, payload TEXT NOT NULL)")
-      try execute("CREATE TABLE IF NOT EXISTS ontology_labels (record_id TEXT NOT NULL REFERENCES ontology_records(id) ON DELETE CASCADE, label_key TEXT NOT NULL, phrase_key TEXT, label TEXT NOT NULL, PRIMARY KEY(record_id,label_key))")
+      try execute("CREATE TABLE IF NOT EXISTS ontology_labels (record_id TEXT NOT NULL REFERENCES ontology_records(id) ON DELETE CASCADE, label_key TEXT NOT NULL, phrase_key TEXT, label TEXT NOT NULL, language TEXT NOT NULL DEFAULT '', node_kind TEXT, PRIMARY KEY(record_id,label_key,language))")
       try execute("CREATE INDEX IF NOT EXISTS ontology_labels_key ON ontology_labels(label_key)")
       try execute("CREATE TABLE IF NOT EXISTS ontology_mentions (record_id TEXT NOT NULL REFERENCES ontology_records(id) ON DELETE CASCADE, id TEXT NOT NULL, source_id TEXT NOT NULL, source_revision TEXT NOT NULL, payload TEXT NOT NULL, PRIMARY KEY(record_id,id))")
       try execute("CREATE INDEX IF NOT EXISTS ontology_mentions_source ON ontology_mentions(source_id,source_revision)")
+      // Upgrade only this rebuildable component. Other search/PDF caches and
+      // durable operations belong to their existing owners.
+      let recordColumns = Set(try rows("PRAGMA table_info(ontology_records)").compactMap { $0[1] })
+      for (name, declaration) in [("role", "TEXT NOT NULL DEFAULT 'concept'"), ("version", "INTEGER NOT NULL DEFAULT 1"),
+        ("node_kind", "TEXT"), ("state", "TEXT NOT NULL DEFAULT 'accepted'")] where !recordColumns.contains(name) {
+        try execute("ALTER TABLE ontology_records ADD COLUMN \(name) \(declaration)")
+      }
+      let labelColumns = Set(try rows("PRAGMA table_info(ontology_labels)").compactMap { $0[1] })
+      if !labelColumns.contains("language") {
+        // The v1 key collapsed equal spellings in different languages. This is
+        // derived state and is rebuilt below, so it needs no source migration.
+        try execute("DROP TABLE ontology_labels")
+        try execute("CREATE TABLE ontology_labels (record_id TEXT NOT NULL REFERENCES ontology_records(id) ON DELETE CASCADE, label_key TEXT NOT NULL, phrase_key TEXT, label TEXT NOT NULL, language TEXT NOT NULL DEFAULT '', node_kind TEXT, PRIMARY KEY(record_id,label_key,language))")
+        try execute("CREATE INDEX ontology_labels_key ON ontology_labels(label_key)")
+      } else if !labelColumns.contains("node_kind") {
+        try execute("ALTER TABLE ontology_labels ADD COLUMN node_kind TEXT")
+      }
+      try execute("CREATE INDEX IF NOT EXISTS ontology_labels_kind ON ontology_labels(label_key,node_kind)")
+      try execute("CREATE TABLE IF NOT EXISTS ontology_edges (assertion_id TEXT PRIMARY KEY REFERENCES ontology_records(id) ON DELETE CASCADE, assertion_revision TEXT NOT NULL, subject_kind TEXT NOT NULL, subject_id TEXT NOT NULL, predicate_id TEXT NOT NULL, object_kind TEXT, object_id TEXT, value_field INTEGER NOT NULL DEFAULT 0, state TEXT NOT NULL, validation_state TEXT NOT NULL, predicate_digest TEXT NOT NULL)")
+      try execute("CREATE INDEX IF NOT EXISTS ontology_edges_subject ON ontology_edges(subject_kind,subject_id,predicate_id,state)")
+      try execute("CREATE INDEX IF NOT EXISTS ontology_edges_object ON ontology_edges(object_kind,object_id,predicate_id,state)")
+      try execute("CREATE TABLE IF NOT EXISTS ontology_dependencies (record_id TEXT NOT NULL REFERENCES ontology_records(id) ON DELETE CASCADE, target_kind TEXT NOT NULL, target_id TEXT NOT NULL, revision TEXT NOT NULL, PRIMARY KEY(record_id,target_kind,target_id))")
+      try execute("CREATE INDEX IF NOT EXISTS ontology_dependencies_target ON ontology_dependencies(target_kind,target_id)")
       try clearOntologyComponent()
-      try execute("INSERT OR REPLACE INTO metadata(key,value) VALUES ('ontology_schema','1')")
+      try execute("INSERT OR REPLACE INTO metadata(key,value) VALUES ('ontology_schema','2')")
       try execute("INSERT OR REPLACE INTO metadata(key,value) SELECT 'ontology_store_id',value FROM metadata WHERE key='store_id'")
     }
     return true
   }
 
   func clearOntologyComponent() throws {
+    try execute("DELETE FROM ontology_edges")
+    try execute("DELETE FROM ontology_dependencies")
     try execute("DELETE FROM ontology_labels")
     try execute("DELETE FROM ontology_mentions")
     try execute("DELETE FROM ontology_records")
     try execute("DELETE FROM metadata WHERE key='ontology_manifest'")
+    try execute("DELETE FROM metadata WHERE key IN ('ontology_graph_manifest','ontology_profile','ontology_coverage')")
   }
 
   deinit { if let handle { sqlite3_close(handle) } }

@@ -2,12 +2,15 @@ import AppKit
 import FolioUI
 import FolioSemanticModels
 import FolioProvider
+import FolioMCPAppUI
 import SwiftUI
 
 @main
 struct FolioMacApp: App {
+  @Environment(\.scenePhase) private var scenePhase
   @NSApplicationDelegateAdaptor(WikiMacDelegate.self) private var delegate
   @State private var model: WikiAppModel
+  @State private var connection = FolioAppConnection()
   init() {
     let model = FolioMacComposition.makeModel(
       nearbyEnabled: Bundle.main.object(forInfoDictionaryKey: "FolioNearbyEnabled") as? Bool ?? true,
@@ -16,7 +19,9 @@ struct FolioMacApp: App {
     _model = State(initialValue: model); delegate.model = model
   }
   var body: some Scene {
-    WindowGroup("Folio", id: "main") { WikiRootView(model: model) }.defaultSize(width: 1040, height: 760)
+    WindowGroup("Folio", id: "main") {
+      WikiRootView(model: model).folioAppConnection(model: model, connection: connection, appScenePhase: scenePhase)
+    }.defaultSize(width: 1040, height: 760)
     Settings { FolioAgentSettingsView() }
   }
 }

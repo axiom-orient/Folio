@@ -31,7 +31,7 @@ import FolioKnowledgeApple
     #expect(answer.concepts?.choices.isEmpty == true)
     #expect(answer.concepts?.selectedConceptID == nil)
     let raw = try ProjectionDatabase(url: fixture.base.appendingPathComponent("State/knowledge.sqlite"))
-    try raw.execute("UPDATE metadata SET value='2' WHERE key='ontology_schema'")
+    try raw.execute("UPDATE metadata SET value='3' WHERE key='ontology_schema'")
     let fallback = try await engine.answer("railway")
     let quotation = try #require(fallback.evidence.first)
     #expect(quotation.source.documentID == "ordinary" && quotation.text.contains("railway timetable"))

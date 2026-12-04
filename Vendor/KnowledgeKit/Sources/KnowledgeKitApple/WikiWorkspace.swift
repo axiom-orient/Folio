@@ -296,7 +296,7 @@ public actor WikiWorkspace {
 
   func execute(_ plan: WikiPreparedEdit, idempotencyKey: String?,
     checkingEvidence: [WikiKnowledgeEvidence], checkingConcepts: [String: WikiKnowledgeConceptBinding] = [:],
-    checkingOCRMigration: WikiOCRCitationMigration? = nil
+    checkingOCRMigration: WikiOCRCitationMigration? = nil, checkingGraphBinding: WikiKnowledgeGraphBinding? = nil
   ) async throws -> WikiWriteReceipt {
     try requireOpen()
     if let idempotencyKey {
@@ -328,6 +328,7 @@ public actor WikiWorkspace {
       try Task.checkCancellation()
     }
     try validateKnowledgeConceptBindings(checkingConcepts)
+    try validateKnowledgeGraphBinding(checkingGraphBinding, requireSchemaRevision: true)
     if let migration = checkingOCRMigration { _ = try validateOCRCitationBinding(migration.binding) }
     struct Intent: Encodable {
       let operationID: UUID; let workspaceID: UUID; let workspaceRevision: String

@@ -11,7 +11,14 @@ public indirect enum WikiJSONValue: Sendable, Equatable {
   public var integerValue: Int? { if case .number(let value) = self { Int(value) } else { nil } }
 
   public static func parse(_ data: Data) throws -> WikiJSONValue {
-    guard data.count <= 65_536, String(data: data, encoding: .utf8) != nil else {
+    try parse(data, maximumBytes: 65_536)
+  }
+
+  /// Package-owned command bodies may contain a full Markdown document. The
+  /// public ontology metadata admission keeps its original 64 KiB boundary.
+  package static func parse(_ data: Data, maximumBytes: Int) throws -> WikiJSONValue {
+    guard maximumBytes > 0, maximumBytes <= 1024 * 1024,
+      data.count <= maximumBytes, String(data: data, encoding: .utf8) != nil else {
       throw WikiError.invalidSource("Knowledge metadata requires UTF-8 JSON of at most 65,536 bytes.")
     }
     var parser = JSONReader(bytes: Array(data))

@@ -3,6 +3,17 @@ import FolioKnowledge
 import ZIPFoundation
 
 extension WikiWorkspaceAccess {
+  /// A host-selected absent destination; failed source copies stay available for inspection.
+  public static func restoreArchive(from selectedArchive: URL, to destination: URL) throws -> UUID {
+    guard destination.isFileURL, destination.path.hasPrefix("/"), !FileManager.default.fileExists(atPath: destination.path) else { throw WikiError.changedSource }
+    let parent = FileManager.default.temporaryDirectory.appendingPathComponent("FolioImports/" + UUID().uuidString, isDirectory: true)
+    try WikiLocalStorage.createDirectory(parent)
+    defer { try? FileManager.default.removeItem(at: parent) }
+    let source = parent.appendingPathComponent("Source", isDirectory: true)
+    try unpackSourceArchive(at: selectedArchive, to: source)
+    try WikiWorkspace.copySourceLayout(from: source, to: destination, preserveIncompleteDestination: true)
+    return try WikiWorkspace.identity(at: destination)
+  }
   /// Restore a source-only Folio ZIP into a new local workspace. The selected
   /// archive and an existing same-ID workspace are never modified.
   public func importArchive(from selectedArchive: URL) throws -> WikiWorkspaceLocation {
@@ -30,7 +41,7 @@ extension WikiWorkspaceAccess {
     let maximum: UInt64 = 256 * 1024 * 1024
     for entry in archive {
       try Task.checkCancellation()
-      guard entries.count < 8192, entry.type != .symlink else {
+      guard entries.count < WikiSourceTransferLimits.maximumEntries, entry.type != .symlink else {
         throw WikiError.invalidSource("ZIP has too many entries or a symbolic link.")
       }
       let raw = entry.path.hasSuffix("/") ? String(entry.path.dropLast()) : entry.path
@@ -83,7 +94,9 @@ extension WikiWorkspaceAccess {
         let eligible = path == "_workspace.md" || path == "_ontology.md" || path.hasPrefix("notes/") || path.hasPrefix("attachments/")
         guard eligible else { continue }
         count += 1
-        guard count <= 2048 else { throw WikiError.invalidSource("Workspace ZIP is limited to 2,048 source files.") }
+        guard count <= WikiSourceTransferLimits.maximumFiles else {
+          throw WikiError.invalidSource("Workspace ZIP is limited to 32,768 source files.")
+        }
         let limit = path.hasPrefix("attachments/") ? 50 * 1024 * 1024 : path.hasPrefix("notes/") ? 256 * 1024 : 65536
         guard value.entry.uncompressedSize <= UInt64(limit) else { throw WikiError.invalidSource("ZIP source exceeds its file limit: " + path) }
         let target = destination.appendingPathComponent(path)
@@ -119,18 +132,19 @@ extension WikiWorkspaceAccess {
 extension WikiWorkspace {
   /// Prepare a selected Markdown file as a new note; strict ID/type/relation and
   /// CAS validation remain in prepareEdit. The host retains the selected URL scope.
-  public func prepareMarkdownImport(fromSelectedURL selectedURL: URL, operationID: UUID) async throws -> WikiPreparedEdit {
+  public func prepareMarkdownImport(fromSelectedURL selectedURL: URL, operationID: UUID,
+    destinationPath: String? = nil, recordID: String? = nil) async throws -> WikiPreparedEdit {
     try requireOpen()
     guard ["md", "markdown"].contains(selectedURL.pathExtension.lowercased()) else {
       throw WikiError.invalidSource("Select a Markdown .md or .markdown file.")
     }
     let original = try CoordinatedFiles.readSelectedFile(at: selectedURL, maximumBytes: 256 * 1024)
-    let bytes = try WikiMarkdownEditor.addingStableID(bytes: original, id: UUID().uuidString.lowercased())
+    let bytes = try WikiMarkdownEditor.addingStableID(bytes: original, id: recordID ?? UUID().uuidString.lowercased())
     guard bytes.count <= 256 * 1024, let text = String(data: bytes, encoding: .utf8) else {
       throw WikiError.invalidSource("Imported Markdown must fit 256 KiB of UTF-8 including its ID.")
     }
-    var path = try WikiPath.validate("notes/" + selectedURL.lastPathComponent)
-    if FileManager.default.fileExists(atPath: root.appendingPathComponent(path).path) {
+    var path = try WikiPath.validate(destinationPath ?? "notes/" + selectedURL.lastPathComponent)
+    if destinationPath == nil, FileManager.default.fileExists(atPath: root.appendingPathComponent(path).path) {
       let stem = selectedURL.deletingPathExtension().lastPathComponent
       path = try WikiPath.validate("notes/\(stem)-\(UUID().uuidString.lowercased()).md")
     }

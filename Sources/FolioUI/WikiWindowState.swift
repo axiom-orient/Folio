@@ -7,6 +7,23 @@ import FolioKnowledgeApple
 @MainActor @Observable
 public final class WikiWindowState {
   let id = UUID()
+  public enum Destination: String, CaseIterable { case knowledge, library }
+  enum KnowledgeRoute: Hashable {
+    case concept(String), assertion(String)
+    var reference: WikiKnowledgeNodeReference {
+      switch self {
+      case .concept(let id): .init(kind: .concept, recordID: id)
+      case .assertion(let id): .init(kind: .assertion, recordID: id)
+      }
+    }
+  }
+  public var destination: Destination {
+    didSet { UserDefaults.standard.set(destination.rawValue, forKey: "Folio.destination") }
+  }
+  var knowledgePath: [KnowledgeRoute] = []
+  var knowledgeQuery = ""
+  var knowledgeRefreshID = UUID()
+  var knowledgeCreationRequest = UUID()
   public var query = "" {
     didSet {
       guard query != oldValue else { return }
@@ -110,6 +127,7 @@ public final class WikiWindowState {
     metadataSelection = nil
     savedCitation = nil
     knowledgeRequest = nil
+    knowledgePath = []; knowledgeQuery = ""; knowledgeRefreshID = UUID()
   }
   func applyFileChanges(replacements: [String: String], removedIDs: Set<String>) {
     fileReplacements = replacements
@@ -164,5 +182,8 @@ public final class WikiWindowState {
   var editorStartsAtEnd = false
   public var showConnections = false
   var searchGeneration = 0
-  public init() {}
+  public init() {
+    destination = UserDefaults.standard.string(forKey: "Folio.destination").flatMap(Destination.init(rawValue:))
+      ?? (UserDefaults.standard.data(forKey: "Folio.location") == nil ? .knowledge : .library)
+  }
 }

@@ -211,6 +211,169 @@ let plan = try await session.prepareKnowledgeAssertion(review.record.assertion,
 
 앱의 반복 저장 검사는 `matchingKnowledgeAssertion(_:)`로 정확한 typed 내용을 원문 레코드 전체에서 대조합니다. 목록의 첫 100개를 읽고 나머지가 없다고 추정하지 않습니다. `contentDigest()`는 배정된 `recordID`만 제외하며 근거 버전·역할·해석 구분·조건은 유지합니다. 같은 내용은 현재 원문과 개념을 다시 검증해 재사용합니다. 읽지 못한 기록이 있어 부재를 확인할 수 없으면 새 파일을 만들지 않습니다.
 
+### 개인 지식과 관계
+
+`FolioSession`은 원문 검색과 별개로 개인 개념·분류·개별 대상과 관계 주장을 제공합니다. `FolioCore`의 `FolioKnowledge…` 타입은 같은 도메인 값의 별칭이며 별도 codec·writer를 만들지 않습니다. 기존 `knowledgeAnswer`의 원문 인용과 `knowledgeLookup`의 원문·저장 주장 조회 의미를 유지합니다.
+
+```swift
+import FolioCore
+
+let concept = FolioKnowledgeConcept(id: UUID().uuidString.lowercased(), domain: "내 학습",
+  labels: [.init(language: "ko", preferred: "회상 연습", aliases: ["인출 연습"])], mentions: [],
+  nodeKind: .concept,
+  definition: .init(text: "답을 보지 않고 기억에서 꺼내 보는 연습", citations: [], origin: .unquoted),
+  provenance: .init(origin: .userAuthored))
+let operationID = UUID() // 호스트는 저장 시작 전에 폼과 이 ID를 보존합니다.
+let plan = try await session.prepareKnowledgeConcept(concept, operationID: operationID)
+// 호스트가 plan의 정확한 내용을 표시하고 사용자의 저장 의도를 확인한 뒤:
+let receipt = try await session.executeKnowledgeConcept(plan)
+let page = try await session.knowledgeGraphNodes(query: "인출 연습")
+```
+
+`knowledgeGraphInventory`·`knowledgeGraphNodes`·`knowledgeGraphNode`는 기록의 존재와 현재 원문 상태를 분리합니다. 외부 인용이 없는 개인 기록도 목록에 남습니다. `documentID`는 근거 전체가 그 자료 범위 안에 있는 기록만 허용하며, `includePersonal: false`는 직접 작성 출처이거나 외부 인용이 없는 기록을 제외합니다. 원문이나 연결을 읽지 못한 상태를 인용 검증 성공으로 표시하지 않습니다. DTO의 stored 인용은 검증된 quotation 응답이 아닙니다. 인용 본문은 기존 `readKnowledgeEvidence`·`previewKnowledgePDF`에서 현재 원문을 다시 검사한 후 엽니다.
+
+목록은 기본 50개·최대 100개이며 `nextCursor`로 이어 읽습니다. cursor는 자료함·검색어·종류·자료 범위·원문/스키마 revision에 결속합니다. 변경 후 거부된 cursor를 다른 scope에 재사용하지 말고 첫 페이지부터 같은 범위를 다시 읽습니다. `complete`·`diagnostics`는 빈 결과와 별도로 확인합니다.
+
+관계 정의는 `readKnowledgeProfile()`로 읽습니다. 정의가 없으면 호스트가 `FolioKnowledgeProfile.personal`의 저장 계획을 `prepareKnowledgeProfile(_:expectedRevision:operationID:)`로 준비하고 정확한 계획을 검토한 뒤 `executeKnowledgeProfile`로 실행합니다. 기존 사용자 정의는 읽은 프로필에 보존합니다. 프로필과 관계는 별개 파일의 별개 저장이며 하나의 원자 작업으로 표시하지 않습니다. 프로필 응답을 잃으면 같은 `operationID`의 `knowledgeProfileOperationStatus`를 조회합니다.
+
+binary 관계는 기존 Assertion의 `form`을 사용합니다. 양쪽 concept endpoint ID를 `conceptIDs`에도 포함하고 사용자가 관계의 방향·뜻·대상을 검토한 상태를 보존합니다.
+
+```swift
+let subject = FolioKnowledgeNodeReference(kind: .concept, recordID: firstConceptID)
+let target = FolioKnowledgeNodeReference(kind: .concept, recordID: secondConceptID)
+let assertion = FolioKnowledgeAssertion(id: UUID().uuidString.lowercased(),
+  statement: .init(text: "이 개념을 두 번째 개념의 하위 개념으로 정리한다.", citations: [], origin: .unquoted),
+  polarity: .affirmed, conceptIDs: [firstConceptID, secondConceptID], evidence: [],
+  form: .binary(subject: subject, predicateID: "urn:folio:predicate:broader", object: .node(target)),
+  provenance: .init(origin: .userAuthored))
+let review = try await session.knowledgeGraphReview(for: assertion)
+// 호스트는 해당 revision의 두 대상과 predicate의 뜻을 표시하고 검토를 받습니다.
+let plan = try await session.prepareKnowledgeAssertion(assertion, graphReview: review, operationID: UUID())
+// 정확한 계획에 대한 저장 의도를 확인한 뒤 executeKnowledgeAssertion(plan)을 호출합니다.
+```
+
+대상·정의가 검토 뒤 바뀌면 prepare/execute는 거부하며 새 내용으로 조용히 치환하지 않습니다. 모델 출처는 사용자 편집 뒤에도 유지하고, `modelProposal`에는 provider·입력 digest가 필요합니다. 지식 저장의 불확실한 결과는 기존 concept/assertion operation 조회로 확인하며 자동 재실행하지 않습니다.
+
+`knowledgeGraphNeighborhood`는 깊이 1–2의 주변 관계를, `knowledgeGraphRelations`는 최대 16단계의 고정 계층 계산을, `knowledgeGraphPaths`는 깊이 1–3·최대 3개 증명 경로를 제공합니다. `validateKnowledgeGraph`는 구조 문제를 반환합니다. 직접 기록과 계산 결과, 각 전제의 assertion ID·revision을 구분하며 작업 한도·미완료 상태를 보존합니다. related·supports·challenges·custom 관계는 전이하지 않고, 조건·판본이 있거나 미채택·부정·원문/의미 binding이 오래된 관계는 활성 추론 전제가 아닙니다. 어느 결과도 객관적 진실의 인증이나 원자적 다중 파일 snapshot이 아닙니다.
+
+노드별 조회는 그 대상의 연결 후보를 문서 메타데이터에서 선택하므로 일반 문서나 무관한 노드가 앞쪽 읽기 예산을 소비하지 않습니다. 반환 inventory는 해당 조회의 후보 범위이며 전체 자료함 목록이 아닙니다. 후보 한도를 넘으면 부분 결과를 반환하고 기존 전체 projection을 교체하지 않습니다.
+
+`knowledgeGraphNodes`의 `recordKinds`는 Concept/Assertion을 페이지를 나누기 전에 거릅니다. nodeKinds·recordKinds·query·documentID가 달라지면 이전 cursor를 재사용하지 않습니다.
+
+`exportKnowledgeGraphJSONLD`는 원문을 변경하지 않고 고정 JSON-LD profile의 `Data`를 반환합니다. 주장·조건·출처·직접/계산 구분을 보존하며 무조건적 사실 triple로 평탄화하지 않습니다. 읽지 못한 인용의 본문은 생략하고 `omittedEvidenceIDs`·`complete`·`diagnostics`로 알립니다. 임의 RDF/OWL importer나 전체 표준 적합성을 의미하지 않습니다.
+
+리소스 IRI와 내부 참조는 기존 workspace UUID로 분리합니다. `recordID`·`predicateID` 원문은 유지하며 경로·계정 scope는 노출하지 않습니다. 같은 자료함의 ZIP 복원은 같은 IRI를 유지합니다. 앱과 하위 `WikiWorkspace`의 철회는 기존 내용과 ID를 보존하는 state-only 변경으로 같은 CAS·receipt 경로를 사용하며, 과거 endpoint·원문 현재성을 새로 승인하지 않습니다.
+
+선택형 `FolioSDKUI`의 `FolioKnowledgeView(session:documentID:includePersonal:)`를 호스트 `NavigationStack` 안에 배치할 수 있습니다. 목록·관계·전제·검증한 인용과 JSON-LD 내보내기를 제공하는 읽기 화면입니다. 기존 `FolioLibraryView`의 **내 지식** 버튼도 같은 화면을 엽니다. 편집 폼과 승인·중단 시 보존은 호스트가 위 세션 API로 구성하며 SDK UI가 별도 저장·재시도 경로를 만들지 않습니다.
+
+### 에이전트 도구와 MCP
+
+앱 안 에이전트는 MCP 없이 `FolioSession`을 직접 호출하거나 `knowledgeTools(access:producerID:origin:)`의 공통 명령을 사용합니다. 독립 호스트는 `FolioCommandHost`로 고정 자료함을 엽니다. 두 진입점은 같은 catalogue·writer·복구를 사용합니다. 기본은 읽기 전용이며 `.readWrite`는 호스트가 위임합니다. 출처는 모델 JSON 대신 호스트가 결속합니다. 모델은 `.modelProposal`, 일반 앱 자동화와 CLI는 `.automation`이며 providerID와 실제 입력 digest를 보존합니다.
+
+```swift
+let tools = try session.knowledgeTools(access: .readWrite, producerID: "my.app.agent")
+let prepared = try await tools.call("folio_prepare",
+  argumentsJSON: #"{"action":"concept","name":"회상 연습"}"#)
+// prepared.json의 planID와 preview를 호스트 정책에 따라 검토합니다.
+// tools.call("folio_execute", argumentsJSON: ...)로 같은 planID만 실행합니다.
+```
+
+`tools.descriptors`의 inputSchemaJSON·outputSchemaJSON으로 명령을 발견합니다. CLI와 MCP가 같은 목록을 사용하며 권한 없는 변경 명령은 MCP 목록에서 제외합니다.
+
+| 작업 | 공통 명령 |
+| --- | --- |
+| 자료함·문서·파일 목록 | `folio_workspace`, `folio_documents`, `folio_document_read`, `folio_library` |
+| 비어 있는 고정 목적지의 자료함 준비 | `folio_workspace_create`, `folio_workspace_import` |
+| 문서 작성·편집·metadata·근거 기록·OCR 이관 준비 | `folio_source_prepare` |
+| 폴더 생성·이동·휴지통·복원·영구 삭제 준비 | `folio_file_prepare` |
+| 파일 입력·가져오기·내보내기 | `folio_input`, `folio_import_prepare`, `folio_export`, `folio_artifact_read` |
+| 원문·채택 주장 검색과 비교 | `folio_search`, `folio_assertions`, `folio_compare` |
+| 근거 주변·PDF 미리보기·표 구조·OCR 대조 | `folio_pdf`, `folio_ocr_review` |
+| 지식 기록·관계·경로·profile 검토·색인 | `folio_find`, `folio_read`, `folio_query`, `folio_graph`, `folio_index` |
+| 개인 개념·생각·관계·철회 준비와 공통 실행·관측 | `folio_prepare`, `folio_execute`, `folio_operation`, `folio_discard` |
+
+문서 경로는 선택 자료함 안에만 한정합니다. derived 온톨로지 기록은 raw 편집으로 위조·덮어쓰지 못합니다. 원문 인용은 기존 exact reader를 통과하고 private handle에 결속합니다. `folio_query`와 목록의 nextCursor를 끝까지 사용하며 coverageComplete와 이번 페이지의 complete를 구분합니다. 없는 관계를 거짓으로 해석하지 않습니다. PDF 표 구조는 `ocrUnreviewed` 관측입니다.
+
+`folio_find`·`folio_read`·`folio_query`·`folio_graph`와 `folio_export(kind: knowledgeJSONLD)`는 선택형 documentID를 받습니다. 지정하면 모든 근거가 그 문서에 속하는 기록만 다루며, 인용 없는 개인 기록이나 선택 밖 문서로 확장하지 않습니다. 결과의 selectedDocumentID와 같은 범위를 다음 페이지에도 유지합니다. 검색 근거의 documentID를 그대로 사용할 수 있습니다. sourceZIP은 전체 원문 백업이므로 문서 필터를 받지 않습니다.
+
+`prepare`는 원문을 쓰지 않습니다. 필요한 profile과 관계는 한 preview에 포함되지만 실행은 별도 source commit입니다. 준비는 기존 계정/자료함 recovery scope의 `ToolPlans`에 보존하며 세션 전환 뒤 이전 도구 객체를 재사용할 수 없습니다. 정확한 prepared edit를 private checkpoint에서 복원할 때도 기존 writer의 workspace·operation·result hash·source CAS 검사는 유지됩니다.
+
+문서 준비의 preview는 객체이며 preview.after가 정확한 저장 예정 본문입니다. 원문·metadata·Markdown import의 순수 준비는 성공한 뒤 보관하므로 이 세 작업의 입력 오류로 미실행 복구 항목을 만들지 않습니다. 저장되지 않은 planID도 오류에 붙이지 않습니다. 기록 작업을 만드는 source-backed/OCR 준비는 복구 checkpoint를 유지합니다. file_prepare의 MCP destructiveHint는 false이며 실제 변경은 folio_execute에서만 일어납니다.
+
+응답 손실·취소·종료 후에는 `folio_operation`에 원래 planID를 전달합니다. `committed`는 receipt 확인, `applied`는 결과 bytes 관측과 receipt 미확인, `uncertain`은 판단 보류입니다. uncertain을 재실행하지 않습니다. exact edit가 없어 `needsPreparation`을 반환할 때만 `folio_prepare`에 retryPlanID를 전달해 예정 recordID를 유지하며 명시적으로 다시 준비합니다. discard는 준비 해제이며 source undo가 아닙니다.
+
+모든 결과는 schemaVersion=1·command·ok·status·scope를 포함하며 본문 한도는 1 MiB입니다. CLI 종료 코드는 정상·부분 조회 0, 잘못된 입력 2, 충돌·needsPreparation·notObserved 3, 권한·접근·사용 중 4, applied·uncertain 5입니다. 잘못된 cursor 형식은 입력 오류, 유효한 cursor의 범위·revision 변경은 충돌입니다. profile과 관계의 두 commit은 하나의 원자적 transaction이라고 표시하지 않습니다.
+
+근거 응답은 extraction·producer와 quotationVerified를 보존합니다. OCR 재인식 후보의 quotationVerified는 false이며, ocrUnreviewed를 검토 완료나 사실 인증으로 승격하지 않습니다. JSON-LD 내보내기는 complete·diagnostics·omittedEvidenceIDs를 함께 반환합니다. export의 임시 사본은 private artifact 복사가 끝나면 제거합니다.
+
+#### Mac CLI와 로컬 MCP
+
+별도 `AgentIntegration` 패키지는 Mac 전용 `FolioCLI`·`FolioMCP`와 iOS/Mac 공통 `FolioMCPBridge`·`FolioMCPConnection`·앱 composition용 `FolioMCPAppUI`를 제공합니다. root SDK·UI는 MCP에 의존하지 않습니다. 사용자가 만든 [swiftMcp 0.4.4](https://github.com/axiom-orient/swiftMcp/tree/0.4.4)를 정확히 고정합니다. 지원 프로필은 **2026-07-28 server/discover·요청별 _meta**이며 initialize 기반 구형 클라이언트의 동작을 보장하지 않습니다.
+
+```sh
+swift build --package-path AgentIntegration --product FolioMCP
+swift build --package-path AgentIntegration --product FolioCLI
+swift build --package-path AgentIntegration --show-bin-path
+```
+
+출력된 bin 경로의 `FolioCLI`로 실행합니다. `--help`·`--schema`는 자료함을 열거나 상태 파일을 만들지 않습니다. 입력은 stdin 또는 `--input FILE|-`의 JSON, stdout은 결과 JSON, stderr는 진단입니다.
+
+```sh
+FolioCLI --schema
+FolioCLI folio_find --workspace /absolute/FolioWorkspace --input query.json
+FolioCLI folio_prepare --workspace /absolute/FolioWorkspace --allow-writes --input concept.json
+FolioCLI folio_execute --workspace /absolute/FolioWorkspace --allow-writes --input plan.json
+FolioCLI folio_import_prepare --workspace /absolute/FolioWorkspace --allow-writes --file /absolute/note.md
+FolioCLI folio_export --workspace /absolute/FolioWorkspace --input export.json --output /absolute/new-backup.zip
+```
+
+예를 들어 concept.json은 `{"action":"concept","name":"회상 연습"}`, plan.json은 prepare 결과의 `{"planID":"반환한 UUID"}`, export.json은 `{"kind":"sourceZIP"}`입니다. `--file`은 호스트가 선택한 파일을 private snapshot으로 복사하고 fileID를 넣습니다. `--output`은 반환 artifact를 새 목적지에만 복사하며 기존 파일을 보존합니다. SDK 상태 폴더는 자료함과 분리합니다. CLI와 stdio MCP의 namespace는 각각 `com.folio.cli`·`com.folio.mcp`이므로 준비는 만든 호스트에서 실행하고, 저장된 문서·지식 기록은 함께 읽습니다.
+
+위 명령이 출력한 bin 경로의 FolioMCP를 호스트에 한 번 등록합니다. 자료함은 기존 `_workspace.md`가 있는 절대 경로입니다.
+
+```json
+{
+  "mcpServers": {
+    "folio": {
+      "command": "/absolute/bin/FolioMCP",
+      "args": ["--workspace", "/absolute/FolioWorkspace", "--allow-writes"]
+    }
+  }
+}
+```
+
+`--allow-writes`를 빼면 조회 도구만 노출합니다. 기본 상태 폴더는 Application Support의 FolioAgent이며 필요한 호스트만 `--state-directory`를 지정합니다. 기존 iCloud 자료함은 호스트의 `--icloud-container 컨테이너ID`와 실제 Apple 권한·계정이 필요합니다. CLI의 새 자료함 생성·ZIP 복원은 고정 로컬 목적지만 허용하며 ubiquitous 부모 경로도 거부합니다. iCloud 자료함 생성은 기존 앱 흐름을 사용합니다. stdout은 MCP 전용이고 진단은 stderr입니다. 실제 에이전트 클라이언트 설정은 자동으로 수정하지 않습니다. 선택형 Mac SEMI의 문서 capability와 `FolioAgentsCLI`의 스킬/플러그인 관리는 별도 제품 역할입니다.
+
+#### 외부 앱과 Mac에서 iOS 호출
+
+Folio 앱의 **앱 연결**에서 연결을 켜고 **연결 파일 공유**로 신뢰하는 클라이언트에 전달합니다. 읽기 전용이 기본입니다. 쓰기 허용을 바꾸면 키를 새로 만들어 연결 파일을 다시 공유합니다. 자료함·계정이 바뀌면 연결과 쓰기 허용을 끄며, 연결을 다시 켤 때도 읽기 전용으로 시작합니다. 앱 종료 후에는 새로 켭니다. 연결 파일은 비밀키를 포함하므로 비밀번호처럼 취급합니다.
+
+Mac 에이전트 호스트의 command는 위 `FolioMCP`, args는 `["--connect", "/private/Folio-connection.json"]`로 등록합니다. iOS에서 CLI·subprocess를 실행하지 않습니다. 다른 iOS/Mac 앱은 `FolioMCPRemoteTransport(profile:)`를 사용자 SwiftMcp의 `MCPClient`에 주입할 수 있습니다. 앱 내부 에이전트는 이 연결을 거치지 않습니다.
+
+현재 연결 제품은 저장소를 checkout한 뒤 `AgentIntegration` 디렉터리를 로컬 Swift package로 추가해 사용합니다. root URL package의 FolioCore 제품과 구분합니다. 연결만 필요한 앱은 FolioMCPConnection을 선택하고, MCPClient를 사용하는 타깃에는 사용자 swiftMcp의 MCP 제품도 직접 연결합니다.
+
+```swift
+import Foundation
+import FolioMCPConnection
+import MCP
+
+let profile = try JSONDecoder().decode(FolioMCPPairingProfile.self, from: selectedProfileData)
+let transport = try FolioMCPRemoteTransport(profile: profile)
+let client = try MCPClient(transport: transport, configuration: .init(
+  implementation: MCPImplementation(name: "MyApp", version: "1"), capabilities: MCPClientCapabilities()))
+let tools = try await client.listTools()
+// 작업을 마치거나 접근권을 해제할 때 연결을 닫습니다.
+await transport.close()
+```
+
+연결은 Network.framework의 TLS 1.2 PSK, ALPN `folio-mcp/1`, Bonjour `_folio-mcp._tcp`를 사용하는 전용 binding입니다. UTF-8 JSON-RPC 줄 단위 framing과 SDK의 ID·요청별 metadata·취소를 보존합니다. 일반 Streamable HTTP endpoint는 제공하지 않습니다. 최대 4 MiB/frame·8 connections, 기본 handshake 10초·idle 60초이며 인증·ALPN 불일치 시 중단합니다. 상세 이유와 출처는 [구현계획 28.6](ONTOLOGY_IMPLEMENTATION_PLAN.md#286-iosmac-mcp-연결과-수명)에 있습니다.
+
+iOS의 foreground·보호 데이터·현재 자료함 범위에서만 사용할 수 있습니다. 같은 iPhone에서 다른 앱으로 전환하면 Folio가 중단될 수 있습니다. 잠금·background·자료함/계정 전환에는 gate를 동기 철회하고 요청·원문 접근을 drain합니다. 같은 자료함의 foreground 복귀는 연결만 재개하며 쓰기를 자동 반복하지 않습니다. 앱 연결의 `com.folio.peer` 복구 namespace는 인증키와 분리해 키를 교체해도 기존 plan·receipt를 관측할 수 있습니다.
+
+여러 창이 공유하는 연결에는 App 수준의 scenePhase를 전달합니다. 한 창이 백그라운드가 돼도 다른 창이 활성 상태면 연결을 유지합니다. iOS 잠금 때는 Class C 문서·초안의 기존 보존 정책과 별개로 외부 command gate를 먼저 철회합니다.
+
+외부 입력은 host의 file grant 또는 `folio_input` begin→append→finish로 얻는 fileID입니다. chunk 반복은 클라이언트 호스트가 처리합니다. 업로드된 Markdown은 derived 기록을 위조할 수 없습니다. evidence·OCR review·artifact handle은 원래 source/recovery scope와 revision에 묶이며 재시작 후에도 다시 검증합니다.
+
 ### 선택형 주장 후보 추출
 
 기본 추출 backend는 없습니다. 호스트가 `WikiKnowledgeAssertionExtractionProvider`를 구현해 `proposeKnowledgeAssertions(_:evidence:conceptIDs:provider:)`에 명시 전달할 때만 후보를 만듭니다. provider가 없으면 설정되지 않았다는 오류를 반환하며 직접 저장 경로는 유지됩니다. 호스트는 선택한 모델과 외부 전송 여부·이용 조건을 결정합니다.

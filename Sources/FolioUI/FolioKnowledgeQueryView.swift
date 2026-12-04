@@ -339,7 +339,7 @@ struct FolioKnowledgeQueryView: View {
     NavigationStack {
       ScrollView {
         VStack(alignment: .leading, spacing: 16) {
-          Text("원문 근거는 자료에서 가져온 인용입니다. 저장한 주장은 사용자가 채택한 기록이며, 작성한 해석은 별도로 표시합니다. 어느 쪽도 사실의 자동 인증은 아닙니다.")
+          Text("원문 인용과 저장한 주장을 구분합니다. 개인 작성·모델 제안·해석은 사실의 자동 인증이 아닙니다.")
           Text(model.session.hasMeaningSearch
             ? "키워드는 입력한 단어를, 뜻은 비슷한 한국어·영어 표현을 찾습니다."
             : "입력한 단어와 연결한 용어로 찾습니다.")

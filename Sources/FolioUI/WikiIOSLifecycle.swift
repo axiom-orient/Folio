@@ -40,6 +40,7 @@ struct WikiSceneIdentity: UIViewRepresentable {
     suspend(releasing: backgroundID)
   }
   public func applicationProtectedDataWillBecomeUnavailable(_ application: UIApplication) {
+    model?.revokeCommandAccess()
     // A normal screen lock does not revoke Class C access after the first unlock.
     if FolioStorage.mobileDataReady() { return }
     generation += 1

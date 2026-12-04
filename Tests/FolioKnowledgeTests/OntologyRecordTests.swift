@@ -75,7 +75,7 @@ import Testing
     #expect(try await projection.ontologyManifestRevision() == nil)
     try await projection.replaceOntologyRecords([], manifestRevision: "rebuilt")
     #expect(try await projection.ontologyManifestRevision() == "rebuilt")
-    try raw.execute("UPDATE metadata SET value='2' WHERE key='ontology_schema'")
+    try raw.execute("UPDATE metadata SET value='3' WHERE key='ontology_schema'")
     let compatiblePrimary = try WikiProjection(databaseURL: fixture.url)
     #expect(try await compatiblePrimary.ontologyComponentAvailable() == false)
     #expect(try await compatiblePrimary.knowledgeBlockCount() == 0)

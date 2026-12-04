@@ -37,10 +37,10 @@ public final class FolioSession {
 
   /// Creates only a previously absent directory. A failure leaves any partially
   /// created source intact for inspection; it never merges or removes host files.
-  public static func createWorkspace(at root: URL, name: String) throws {
+  public static func createWorkspace(at root: URL, name: String, workspaceID: UUID = UUID()) throws {
     guard root.isFileURL, root.path.hasPrefix("/"), !name.isEmpty else { throw FolioError.invalidConfiguration }
     guard mkdir(root.path, mode_t(0o700)) == 0 else { throw FolioError.changedSource }
-    try WikiWorkspace.create(at: root, name: name)
+    try WikiWorkspace.create(at: root, name: name, workspaceID: workspaceID)
   }
 
   public func openWorkspace(at source: URL, location: FolioSourceLocation = .local) async throws {
@@ -458,12 +458,14 @@ public final class FolioSession {
 
   public func prepareKnowledgeAssertion(_ assertion: WikiKnowledgeAssertion, relativePath: String? = nil,
     expectedRevision: String? = nil, expectedConceptRevisions: [String: String]? = nil,
+    graphReview: WikiKnowledgeGraphReview? = nil,
     operationID: UUID) async throws -> WikiPreparedEdit {
     try beginOperation(); defer { isBusy = false }
     guard let workspace else { throw FolioError.noWorkspace }
     try admission?.validate()
     let plan = try await workspace.prepareKnowledgeAssertion(assertion, relativePath: relativePath,
-      expectedRevision: expectedRevision, expectedConceptRevisions: expectedConceptRevisions, operationID: operationID)
+      expectedRevision: expectedRevision, expectedConceptRevisions: expectedConceptRevisions,
+      graphReview: graphReview, operationID: operationID)
     try admission?.validate(); try Task.checkCancellation()
     return plan
   }
@@ -580,5 +582,201 @@ public final class FolioSession {
     snapshot = .init(id: source.workspace.id, name: source.workspace.name,
       documents: source.documents.map { .init(id: $0.id, title: $0.title, relativePath: $0.relativePath, revision: $0.revision) },
       diagnostics: source.diagnostics.map { $0.path + ": " + $0.reason }, coverageComplete: source.coverageComplete)
+  }
+}
+
+extension FolioSession {
+  /// One mounted host context; tool arguments cannot change its workspace or source admission.
+  public func knowledgeTools(access: FolioKnowledgeToolAccess = .readOnly,
+    producerID: String = "folio.agent-tools", origin: WikiKnowledgeProvenance.Origin = .modelProposal
+  ) throws -> FolioKnowledgeTools {
+    _ = try knowledgeToolRecovery(contextID: editingContextID)
+    return try FolioKnowledgeTools(session: self, contextID: editingContextID, access: access, producerID: producerID, origin: origin)
+  }
+
+  func commandResourcesDirectory(contextID: UUID) throws -> URL {
+    _ = try knowledgeToolRecovery(contextID: contextID)
+    guard let openedState else { throw FolioError.noWorkspace }
+    return openedState.appendingPathComponent("ToolResources", isDirectory: true)
+  }
+
+  func withWorkspaceRead<Result: Sendable>(_ read: (WikiWorkspace) async throws -> Result) async throws -> Result {
+    try await withKnowledgeGraphRead(read)
+  }
+
+  func withWorkspaceWrite<Result: Sendable>(_ write: (WikiWorkspace) async throws -> Result) async throws -> Result {
+    try beginOperation(); defer { isBusy = false }
+    guard let workspace else { throw FolioError.noWorkspace }
+    try admission?.validate(); try Task.checkCancellation()
+    let result = try await write(workspace)
+    if let current = try? await workspace.refresh(), (try? admission?.validate()) != nil { publish(current) }
+    return result
+  }
+
+  func knowledgeToolCheckpoint(_ id: UUID, contextID: UUID) throws -> Data? {
+    let store = try knowledgeToolRecovery(contextID: contextID)
+    let result = try store.knowledgeToolCheckpoint(id)
+    _ = try knowledgeToolRecovery(contextID: contextID)
+    return result
+  }
+
+  func storeKnowledgeToolCheckpoint(_ data: Data?, id: UUID, contextID: UUID) throws {
+    let store = try knowledgeToolRecovery(contextID: contextID)
+    try store.storeKnowledgeToolCheckpoint(data, id: id)
+    _ = try knowledgeToolRecovery(contextID: contextID)
+  }
+
+  func knowledgeToolCheckpointIDs(contextID: UUID) throws -> (ids: [UUID], complete: Bool) {
+    let store = try knowledgeToolRecovery(contextID: contextID)
+    let result = try store.knowledgeToolCheckpointIDs()
+    _ = try knowledgeToolRecovery(contextID: contextID)
+    return result
+  }
+
+  func knowledgeToolSourceRevision(path: String, contextID: UUID) async throws -> String? {
+    _ = try knowledgeToolRecovery(contextID: contextID)
+    guard let workspace else { throw FolioError.noWorkspace }
+    try beginOperation(); defer { isBusy = false }
+    do {
+      let bytes = try await workspace.source(relativePath: path)
+      _ = try knowledgeToolRecovery(contextID: contextID, duringOperation: true)
+      try Task.checkCancellation()
+      return SourceDigest.sha256(bytes)
+    } catch {
+      _ = try knowledgeToolRecovery(contextID: contextID, duringOperation: true)
+      try Task.checkCancellation()
+      let failure = error as NSError
+      if failure.domain == NSPOSIXErrorDomain && failure.code == Int(ENOENT)
+        || failure.domain == NSCocoaErrorDomain && [NSFileNoSuchFileError, NSFileReadNoSuchFileError].contains(failure.code) {
+        return nil
+      }
+      throw error
+    }
+  }
+
+  private func knowledgeToolRecovery(contextID: UUID, duringOperation: Bool = false) throws -> FolioRecoveryStore {
+    guard duringOperation || !isBusy else { throw FolioError.busy }
+    guard contextID == editingContextID else { throw FolioError.changedSource }
+    guard let workspace, let recovery, let admission, snapshot?.id == workspace.workspaceID else { throw FolioError.noWorkspace }
+    try admission.validate()
+    guard try WikiWorkspace.identity(at: workspace.root, validateSourceAccess: { try admission.validate() }) == workspace.workspaceID else {
+      throw FolioError.changedSource
+    }
+    return recovery
+  }
+
+  public func prepareKnowledgeRetirement(_ reference: WikiKnowledgeNodeReference,
+    expectedRevision: String, operationID: UUID
+  ) async throws -> WikiPreparedEdit {
+    try await withKnowledgeGraphRead {
+      try await $0.prepareKnowledgeRetirement(reference, expectedRevision: expectedRevision, operationID: operationID)
+    }
+  }
+
+  /// Personal knowledge is an explicit scope, separate from the source-only answer contract.
+  public func knowledgeGraphInventory(documentID: String? = nil,
+    includePersonal: Bool = true) async throws -> WikiKnowledgeGraphInventory {
+    try await withKnowledgeGraphRead {
+      try await $0.knowledgeGraphInventory(documentID: documentID, includePersonal: includePersonal)
+    }
+  }
+
+  public func knowledgeGraphNodes(query: String? = nil, nodeKinds: Set<WikiKnowledgeNodeKind> = [],
+    recordKinds: Set<WikiKnowledgeNodeReference.Kind> = [], documentID: String? = nil, includePersonal: Bool = true, cursor: String? = nil,
+    limit: Int = 50) async throws -> WikiKnowledgeGraphNodePage {
+    try await withKnowledgeGraphRead {
+      try await $0.knowledgeGraphNodes(query: query, nodeKinds: nodeKinds, recordKinds: recordKinds, documentID: documentID,
+        includePersonal: includePersonal, cursor: cursor, limit: limit)
+    }
+  }
+
+  /// Structural existence and evidence currentness remain separate; quotations still use the strict reader.
+  public func knowledgeGraphNode(_ reference: WikiKnowledgeNodeReference, documentID: String? = nil,
+    includePersonal: Bool = true) async throws -> WikiKnowledgeGraphNode {
+    try await withKnowledgeGraphRead {
+      try await $0.knowledgeGraphNode(reference, documentID: documentID, includePersonal: includePersonal)
+    }
+  }
+
+  public func knowledgeGraphNeighborhood(node: WikiKnowledgeNodeReference, depth: Int = 1,
+    documentID: String? = nil, includePersonal: Bool = true) async throws -> WikiKnowledgeGraphNeighborhood {
+    try await withKnowledgeGraphRead {
+      try await $0.knowledgeGraphNeighborhood(node: node, depth: depth,
+        documentID: documentID, includePersonal: includePersonal)
+    }
+  }
+
+  public func knowledgeGraphRelations(node: WikiKnowledgeNodeReference, maximumDepth: Int = 16,
+    documentID: String? = nil, includePersonal: Bool = true) async throws -> WikiKnowledgeGraphNeighborhood {
+    try await withKnowledgeGraphRead {
+      try await $0.knowledgeGraphRelations(node: node, maximumDepth: maximumDepth,
+        documentID: documentID, includePersonal: includePersonal)
+    }
+  }
+
+  public func knowledgeGraphPaths(from: WikiKnowledgeNodeReference, to: WikiKnowledgeNodeReference,
+    maxDepth: Int = 2, predicateIDs: Set<String> = [], documentID: String? = nil,
+    includePersonal: Bool = true) async throws -> WikiKnowledgeGraphPaths {
+    try await withKnowledgeGraphRead {
+      try await $0.knowledgeGraphPaths(from: from, to: to, maxDepth: maxDepth, predicateIDs: predicateIDs,
+        documentID: documentID, includePersonal: includePersonal)
+    }
+  }
+
+  public func validateKnowledgeGraph(documentID: String? = nil,
+    includePersonal: Bool = true) async throws -> WikiKnowledgeGraphValidationReport {
+    try await withKnowledgeGraphRead {
+      try await $0.validateKnowledgeGraph(documentID: documentID, includePersonal: includePersonal)
+    }
+  }
+
+  public func readKnowledgeProfile() async throws -> (profile: WikiKnowledgeProfile?, revision: String?) {
+    try await withKnowledgeGraphRead { try await $0.readKnowledgeProfile() }
+  }
+
+  /// Hosts display these exact endpoint revisions and predicate meaning before preparing a binary save.
+  public func knowledgeGraphReview(for assertion: WikiKnowledgeAssertion) async throws -> WikiKnowledgeGraphReview {
+    try await withKnowledgeGraphRead { try await $0.knowledgeGraphReview(for: assertion) }
+  }
+
+  public func prepareKnowledgeProfile(_ profile: WikiKnowledgeProfile, expectedRevision: String?,
+    operationID: UUID) async throws -> WikiPreparedEdit {
+    try await withKnowledgeGraphRead {
+      try await $0.prepareKnowledgeProfile(profile, expectedRevision: expectedRevision, operationID: operationID)
+    }
+  }
+
+  /// Profile and relation saves are separate source commits, using the existing CAS writer and receipt.
+  @discardableResult public func executeKnowledgeProfile(_ plan: WikiPreparedEdit) async throws -> WikiWriteReceipt {
+    try beginOperation(); defer { isBusy = false }
+    guard let workspace else { throw FolioError.noWorkspace }
+    try admission?.validate()
+    let receipt = try await workspace.executeKnowledgeProfile(plan)
+    if let current = try? await workspace.refresh(), (try? admission?.validate()) != nil { publish(current) }
+    return receipt
+  }
+
+  /// Observe the original operation after a lost response; never replays a profile save.
+  public func knowledgeProfileOperationStatus(operationID: UUID) async throws -> WikiOperationStatus {
+    try await withKnowledgeGraphRead { try await $0.operationStatus(operationID) }
+  }
+
+  public func exportKnowledgeGraphJSONLD(documentID: String? = nil, includePersonal: Bool = true,
+    includeDerived: Bool = false) async throws -> WikiKnowledgeGraphExport {
+    try await withKnowledgeGraphRead {
+      try await $0.exportKnowledgeGraphJSONLD(documentID: documentID,
+        includePersonal: includePersonal, includeDerived: includeDerived)
+    }
+  }
+
+  private func withKnowledgeGraphRead<Result: Sendable>(
+    _ read: (WikiWorkspace) async throws -> Result
+  ) async throws -> Result {
+    try beginOperation(); defer { isBusy = false }
+    guard let workspace else { throw FolioError.noWorkspace }
+    try admission?.validate(); try Task.checkCancellation()
+    let result = try await read(workspace)
+    try admission?.validate(); try Task.checkCancellation()
+    return result
   }
 }

@@ -2,6 +2,26 @@ import Foundation
 import FolioKnowledge
 
 extension WikiWorkspace {
+  public func previewFileOperation(_ operation: WikiFileOperation, expectedRevision: String?, operationID: UUID) throws -> WikiFileChange {
+    try requireOpen()
+    try requireUnconflictedFileManagementIdentity()
+    return try WikiFileEffects.preview(prepareFileManagement(operation, expectedRevision: expectedRevision, id: operationID), id: operationID)
+  }
+  public func fileOperationReceipt(operationID: UUID) throws -> WikiFileCommandStatus {
+    try requireOpen()
+    return try WikiFileJournal.status(directory: receiptDirectory, id: operationID)
+  }
+  /// Observes the existing file journal without preparing or replaying its source effect.
+  public func fileOperationStatus(_ operation: WikiFileOperation, expectedRevision: String?, operationID: UUID) throws -> WikiFileCommandStatus {
+    try requireOpen()
+    let journal = try WikiFileJournal(directory: receiptDirectory, id: operationID, operation: operation, expectedRevision: expectedRevision)
+    do {
+      if let change = try journal.existing() { return .init(operationID: operationID, state: .committed, change: change) }
+      return .init(operationID: operationID, state: .notObserved, change: nil)
+    } catch WikiFileOperationError.uncertain(_) {
+      return .init(operationID: operationID, state: .uncertain, change: nil)
+    }
+  }
   /// The actor prepares and executes one synchronous coordinated source segment.
   /// A receipt distinguishes its committed source effect from derived refresh.
   public func performFileOperation(_ operation: WikiFileOperation, expectedRevision: String? = nil,

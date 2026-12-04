@@ -40,5 +40,11 @@
 		<string>UIInterfaceOrientationLandscapeLeft</string>
 		<string>UIInterfaceOrientationLandscapeRight</string>
 	</array>
+	<key>NSLocalNetworkUsageDescription</key>
+	<string>선택한 앱과 기기에서 현재 Folio 자료함을 사용하도록 암호화된 연결을 제공합니다.</string>
+	<key>NSBonjourServices</key>
+	<array>
+		<string>_folio-mcp._tcp</string>
+	</array>
 </dict>
 </plist>

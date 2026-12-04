@@ -27,6 +27,7 @@ final class FolioDraftStore {
   @ObservationIgnored private var reviewedSources: [String: ReviewedSource] = [:]
   @ObservationIgnored private var pendingWrite: Task<Void, Never>?
   @ObservationIgnored private var writeGeneration = 0
+  @ObservationIgnored private var knowledgeRecovery = FolioDraftRepository.KnowledgeRecovery()
   var isBound: Bool { repository != nil }
   var recoveryScopeURL: URL? { repository?.url }
   private(set) var acceptsPrivateInput = false
@@ -35,9 +36,11 @@ final class FolioDraftStore {
     detach()
     let restored = try repository.load()
     let legacy = try repository.loadLegacy()
+    let knowledge = try repository.loadKnowledge()
     drafts = restored
     legacyDrafts = legacy
     self.repository = repository
+    knowledgeRecovery = knowledge
     acceptsPrivateInput = true
   }
 
@@ -47,9 +50,51 @@ final class FolioDraftStore {
     acceptsPrivateInput = false
     reviewedSources = [:]
     legacyDrafts = [:]
+    knowledgeRecovery = .init()
   }
 
   func clear() { drafts = [:]; reviewedSources = [:] }
+
+  func knowledgeDraft(for key: String) throws -> FolioKnowledgeDraft? {
+    _ = try knowledgeRepository(); try FolioDraftRepository.KnowledgeRecovery.validateKey(key)
+    return knowledgeRecovery.drafts[key]
+  }
+
+  func storeKnowledgeDraft(_ draft: FolioKnowledgeDraft, for key: String) throws {
+    let repository = try knowledgeRepository()
+    var next = knowledgeRecovery; next.drafts[key] = draft
+    try repository.writeKnowledge(next); knowledgeRecovery = next
+  }
+
+  func removeKnowledgeDraft(for key: String) throws {
+    let repository = try knowledgeRepository()
+    var next = knowledgeRecovery; next.drafts.removeValue(forKey: key)
+    try repository.writeKnowledge(next); knowledgeRecovery = next
+  }
+
+  func knowledgeSubmission(for key: String) throws -> FolioSubmittedDocument? {
+    _ = try knowledgeRepository(); try FolioDraftRepository.KnowledgeRecovery.validateKey(key)
+    return knowledgeRecovery.submissions[key]
+  }
+
+  func storeKnowledgeSubmission(_ submission: FolioSubmittedDocument, for key: String) throws {
+    let repository = try knowledgeRepository()
+    var next = knowledgeRecovery; next.submissions[key] = submission
+    try repository.writeKnowledge(next); knowledgeRecovery = next
+  }
+
+  func removeKnowledgeSubmission(for key: String) throws {
+    let repository = try knowledgeRepository()
+    var next = knowledgeRecovery; next.submissions.removeValue(forKey: key)
+    try repository.writeKnowledge(next); knowledgeRecovery = next
+  }
+
+  private func knowledgeRepository() throws -> FolioDraftRepository {
+    guard acceptsPrivateInput, let repository else {
+      throw WikiError.unavailable("자료함을 다시 열어 지식 초안과 저장 결과를 확인해 주세요.")
+    }
+    return repository
+  }
 
   /// An explicit source review applies to the shared dirty draft across windows.
   func reviewSource(_ document: WikiDocument, context: FolioDocumentContext, workspaceGeneration: Int) {

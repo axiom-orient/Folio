@@ -1,5 +1,30 @@
 import Foundation
+import FolioKnowledge
 import FolioKnowledgeApple
+
+// The SDK uses the domain's original value types, with no second codec or validation path.
+public typealias FolioKnowledgeNodeKind = WikiKnowledgeNodeKind
+public typealias FolioKnowledgeNodeReference = WikiKnowledgeNodeReference
+public typealias FolioKnowledgeProvenance = WikiKnowledgeProvenance
+public typealias FolioKnowledgeConcept = WikiKnowledgeConcept
+public typealias FolioKnowledgeConceptLabel = WikiConceptLabel
+public typealias FolioKnowledgeAssertion = WikiKnowledgeAssertion
+public typealias FolioKnowledgeAssertionText = WikiKnowledgeAssertionText
+public typealias FolioKnowledgeAssertionForm = WikiKnowledgeAssertionForm
+public typealias FolioKnowledgeRelationObject = WikiKnowledgeRelationObject
+public typealias FolioKnowledgePredicateDefinition = WikiKnowledgePredicateDefinition
+public typealias FolioKnowledgeEndpointKind = WikiKnowledgeEndpointKind
+public typealias FolioKnowledgeProfile = WikiKnowledgeProfile
+public typealias FolioKnowledgeEvidence = WikiKnowledgeEvidence
+public typealias FolioKnowledgeRecordCurrentness = WikiKnowledgeRecordCurrentness
+public typealias FolioKnowledgeGraphInventory = WikiKnowledgeGraphInventory
+public typealias FolioKnowledgeGraphNode = WikiKnowledgeGraphNode
+public typealias FolioKnowledgeGraphNodePage = WikiKnowledgeGraphNodePage
+public typealias FolioKnowledgeGraphNeighborhood = WikiKnowledgeGraphNeighborhood
+public typealias FolioKnowledgeGraphPaths = WikiKnowledgeGraphPaths
+public typealias FolioKnowledgeGraphReview = WikiKnowledgeGraphReview
+public typealias FolioKnowledgeGraphValidationReport = WikiKnowledgeGraphValidationReport
+public typealias FolioKnowledgeGraphExport = WikiKnowledgeGraphExport
 
 /// All SDK state belongs to this host. Construction performs no I/O or migration.
 public struct FolioConfiguration: Sendable {

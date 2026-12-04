@@ -3,12 +3,70 @@ import CoreGraphics
 import CoreText
 import Foundation
 import FolioKnowledge
+import FolioCore
 @testable import FolioKnowledgeApple
 import PDFKit
 import Testing
 @testable import FolioUI
 
 @Suite @MainActor struct KnowledgeNoteTests {
+@Test func appRelationPreflightPreservesSourceAndCustomPredicateWording() async throws {
+  let fixture = try await KnowledgeNoteFixture()
+  defer { fixture.cleanup() }
+  let model = fixture.model
+  do {
+    for id in ["a", "b"] {
+      #expect(await model.savePersonalKnowledgeConcept(id: id, name: id, aliases: [], domain: "", definition: "", nodeKind: .concept))
+    }
+    let workspace = try #require(model.workspace)
+    let a = try await workspace.readKnowledgeConcept(id: "a"), b = try await workspace.readKnowledgeConcept(id: "b")
+    let first = WikiKnowledgeNodeReference(kind: .concept, recordID: "a")
+    let second = WikiKnowledgeNodeReference(kind: .concept, recordID: "b")
+    #expect(!(await model.saveKnowledgeBinaryRelation(id: "invalid", subject: first,
+      predicateID: "urn:folio:predicate:broader", object: first,
+      expectedConceptRevisions: ["a": a.revision], schemaRevision: nil)))
+    #expect(!FileManager.default.fileExists(atPath: fixture.root.appendingPathComponent("_ontology.md").path))
+    #expect(try model.draftStore.knowledgeSubmission(for: "profile:invalid") == nil)
+    #expect(try await workspace.readKnowledgeProfile().profile == nil)
+
+    let predicate = WikiKnowledgePredicateDefinition(id: "urn:folio:predicate:uses-method", label: "방법으로 사용한다",
+      definition: "이 작업에서 사용하는 개인 방법을 연결한다.", subjectKinds: [.concept], objectKinds: [.concept])
+    let endpoints = ["a": a.revision, "b": b.revision]
+    #expect(await model.saveKnowledgeBinaryRelation(id: "custom", subject: first,
+      predicateID: predicate.id, object: second, expectedConceptRevisions: endpoints,
+      schemaRevision: nil, predicateDefinition: predicate))
+    let saved = try await workspace.readKnowledgeAssertion(id: "custom")
+    let schema = try await workspace.readKnowledgeProfile()
+    #expect(await model.saveKnowledgeBinaryRelation(id: "custom", subject: first,
+      predicateID: predicate.id, object: second, expectedConceptRevisions: endpoints,
+      schemaRevision: schema.revision, conditions: ["개인 작업에서"], expectedRevision: saved.revision))
+    #expect(try await workspace.readKnowledgeAssertion(id: "custom").assertion.statement.text == predicate.label)
+  } catch { await model.close(); throw error }
+  await model.close()
+}
+
+@Test func appCommandLeaseIsRevokedAndDrainedBeforeClosingSourceAccess() async throws {
+  let fixture = try await KnowledgeNoteFixture()
+  defer { fixture.cleanup() }
+  let model = fixture.model
+  let lease = try model.commandSource(defaultCloudContainerIdentifier: "iCloud.com.axient.Folio")
+  let sdk = FolioSession(configuration: try .init(stateDirectory: fixture.base.appendingPathComponent("CommandState"),
+    namespace: "folio.command.lifetime.tests", sourceAccess: lease.access))
+  try await sdk.openWorkspace(at: lease.root, location: lease.location)
+  let probe = CommandLifetimeProbe {
+    #expect(model.workspace != nil)
+    await #expect(throws: FolioError.accountUnavailable) { try await sdk.readKnowledgeProfile() }
+    try? await sdk.close()
+  }
+  model.commandLifetime = probe
+  model.revokeCommandAccess()
+  #expect(model.hasOpenWorkspace && probe.revoked)
+  await #expect(throws: FolioError.accountUnavailable) { try await sdk.readKnowledgeProfile() }
+  await model.close()
+  #expect(probe.revoked && probe.drained)
+  #expect(model.workspace == nil)
+}
+
 @Test func pdfImportRetryUsesCopiedOriginalAndCompletedLink() async throws {
   let fixture = try await KnowledgeNoteFixture()
   defer { fixture.cleanup() }
@@ -567,6 +625,318 @@ import Testing
   await model.close()
 }
 
+@Test func personalMobileSaveKeepsIdentityAndCreatesTypedRelationWithoutExtraApproval() async throws {
+  let f = try await KnowledgeNoteFixture(); defer { f.cleanup() }
+  let model = f.model
+  do {
+    #expect(await model.savePersonalKnowledgeConcept(id: "recall", name: "회상 연습", aliases: ["active recall"],
+      domain: "학습", definition: "내가 이해한 것을 다시 설명한다.", nodeKind: .concept))
+    #expect(await model.savePersonalKnowledgeConcept(id: "learning", name: "학습 전략", aliases: [],
+      domain: "학습", definition: "", nodeKind: .concept))
+    let workspace = try #require(model.workspace)
+    let inventory = try await workspace.knowledgeGraphInventory()
+    let revisions = Dictionary(uniqueKeysWithValues: inventory.concepts.map { ($0.concept.id, $0.revision) })
+    #expect(await model.saveKnowledgeBinaryRelation(id: "my-relation",
+      subject: .init(kind: .concept, recordID: "recall"), predicateID: "urn:folio:predicate:broader",
+      object: .init(kind: .concept, recordID: "learning"), expectedConceptRevisions: revisions,
+      schemaRevision: inventory.schemaRevision))
+    let saved = try await workspace.readKnowledgeAssertion(id: "my-relation")
+    #expect(saved.assertion.schemaVersion == 2 && saved.assertion.statement.origin == .unquoted)
+    #expect(try model.draftStore.knowledgeSubmission(for: "assertion:my-relation") == nil)
+    #expect(try model.draftStore.knowledgeSubmission(for: "profile:my-relation") == nil)
+    let first = try await workspace.readKnowledgeConcept(id: "recall")
+    #expect(await model.savePersonalKnowledgeConcept(id: "recall", name: "인출 연습", aliases: [],
+      domain: "내 공부", definition: "", nodeKind: .concept, expectedRevision: first.revision),
+      Comment(rawValue: model.message ?? "Personal concept edit failed"))
+    let edited = try await workspace.readKnowledgeConcept(id: "recall")
+    #expect(edited.concept.labels.first?.preferred == "인출 연습")
+    #expect(edited.concept.definition == nil && edited.concept.domain == "내 공부")
+  } catch { await model.close(); throw error }
+  await model.close()
+}
+
+@Test func personalEditsPreserveRetiredConceptThoughtAndRelationState() async throws {
+  let f = try await KnowledgeNoteFixture(); defer { f.cleanup() }
+  let model = f.model
+  do {
+    let workspace = try #require(model.workspace)
+    for id in ["a", "b", "mine"] {
+      #expect(await model.savePersonalKnowledgeConcept(id: id, name: id, aliases: [], domain: "", definition: "", nodeKind: .concept))
+    }
+    #expect(await model.savePersonalKnowledgeAssertion(id: "thought", statement: "내 생각", conceptIDs: []))
+    let inventory = try await workspace.knowledgeGraphInventory()
+    let revisions = Dictionary(uniqueKeysWithValues: inventory.concepts.map { ($0.concept.id, $0.revision) })
+    #expect(await model.saveKnowledgeBinaryRelation(id: "link", subject: .init(kind: .concept, recordID: "a"),
+      predicateID: "urn:folio:predicate:broader", object: .init(kind: .concept, recordID: "b"),
+      expectedConceptRevisions: revisions, schemaRevision: inventory.schemaRevision))
+    for reference in [WikiKnowledgeNodeReference(kind: .concept, recordID: "mine"),
+      .init(kind: .assertion, recordID: "thought"), .init(kind: .assertion, recordID: "link")] {
+      let node = try await workspace.knowledgeGraphNode(reference)
+      #expect(await model.retireKnowledgeRecord(reference, expectedRevision: node.revision), Comment(rawValue: model.message ?? "Retirement failed"))
+    }
+    let concept = try await workspace.readKnowledgeConcept(id: "mine")
+    #expect(await model.savePersonalKnowledgeConcept(id: "mine", name: "수정한 이름", aliases: [], domain: "", definition: "",
+      nodeKind: .concept, expectedRevision: concept.revision))
+    let thought = try await workspace.readKnowledgeAssertion(id: "thought")
+    #expect(await model.savePersonalKnowledgeAssertion(id: "thought", statement: "수정한 생각", conceptIDs: [], expectedRevision: thought.revision))
+    let link = try await workspace.readKnowledgeAssertion(id: "link")
+    let profile = try await workspace.readKnowledgeProfile()
+    #expect(await model.saveKnowledgeBinaryRelation(id: "link", subject: .init(kind: .concept, recordID: "a"),
+      predicateID: "urn:folio:predicate:broader", object: .init(kind: .concept, recordID: "b"), expectedConceptRevisions: revisions,
+      schemaRevision: profile.revision, conditions: ["이전 기록의 조건 수정"], expectedRevision: link.revision))
+    #expect(try await workspace.readKnowledgeConcept(id: "mine").concept.state == .retired)
+    #expect(try await workspace.readKnowledgeAssertion(id: "thought").assertion.state == .retired)
+    #expect(try await workspace.readKnowledgeAssertion(id: "link").assertion.state == .retired)
+    let graph = try await workspace.knowledgeGraphRelations(node: .init(kind: .concept, recordID: "a"))
+    #expect(graph.result.relations.isEmpty)
+  } catch { await model.close(); throw error }
+  await model.close()
+}
+
+@Test(arguments: [WikiKnowledgeProvenance.Origin.modelProposal, .automation])
+func hostOriginPersonalRecordsKeepAuthorshipThroughAppEditsAndRetirement(origin: WikiKnowledgeProvenance.Origin) async throws {
+  let f = try await KnowledgeNoteFixture(); defer { f.cleanup() }
+  let model = f.model
+  do {
+    let workspace = try #require(model.workspace)
+    let provenance = WikiKnowledgeProvenance(origin: origin,
+      providerID: origin == .automation ? "folio.cli" : "folio.test.connector.v1",
+      inputDigest: SourceDigest.sha256("actual fixture input"))
+    #expect(try JSONDecoder().decode(WikiKnowledgeProvenance.self, from: JSONEncoder().encode(provenance)) == provenance)
+    if origin == .automation {
+      #expect(throws: WikiError.self) { try WikiKnowledgeProvenance(origin: .automation).validated() }
+      #expect(throws: WikiError.self) { try WikiKnowledgeProvenance(origin: .automation, providerID: "folio.cli", inputDigest: "invalid").validated() }
+    }
+    for id in ["a", "b"] {
+      #expect(await model.savePersonalKnowledgeConcept(id: id, name: id, aliases: [], domain: "", definition: "", nodeKind: .concept))
+    }
+    let profilePlan = try await workspace.prepareKnowledgeProfile(.personal, expectedRevision: nil, operationID: UUID())
+    _ = try await workspace.executeKnowledgeProfile(profilePlan)
+    let concept = WikiKnowledgeConcept(id: "agent-concept", domain: "기존 분야",
+      labels: [.init(language: "ko", preferred: "모델의 이름", aliases: ["지울 별칭"])], mentions: [], nodeKind: .concept,
+      definition: .init(text: "초기 정의", citations: [], origin: .unquoted), provenance: provenance)
+    let conceptPlan = try await workspace.prepareKnowledgeConcept(concept, operationID: UUID())
+    _ = try await workspace.executeKnowledgeConcept(conceptPlan)
+    let thought = WikiKnowledgeAssertion(id: "agent-thought",
+      statement: .init(text: "초기 생각", citations: [], origin: .unquoted), evidence: [], form: .text, provenance: provenance)
+    let thoughtPlan = try await workspace.prepareKnowledgeAssertion(thought, operationID: UUID())
+    _ = try await workspace.executeKnowledgeAssertion(thoughtPlan)
+    let relation = WikiKnowledgeAssertion(id: "agent-link",
+      statement: .init(text: "상위 개념", citations: [], origin: .unquoted), polarity: .affirmed,
+      conceptIDs: ["a", "b"], evidence: [], form: .binary(subject: .init(kind: .concept, recordID: "a"),
+        predicateID: "urn:folio:predicate:broader", object: .node(.init(kind: .concept, recordID: "b"))), provenance: provenance)
+    let review = try await workspace.knowledgeGraphReview(for: relation)
+    let relationPlan = try await workspace.prepareKnowledgeAssertion(relation, graphReview: review, operationID: UUID())
+    _ = try await workspace.executeKnowledgeAssertion(relationPlan)
+
+    #expect(folioKnowledgeCanEditPersonalConcept(concept))
+    #expect(folioKnowledgeCanEditPersonalAssertion(thought))
+    #expect(folioKnowledgeCanEditPersonalAssertion(relation))
+    let originLabel = origin == .automation ? "Mac CLI에서 작성" : "모델 제안에서 시작"
+    #expect(folioKnowledgeOrigin(provenance, hasEvidence: false) == originLabel + " · 외부 인용 없음")
+    let qualifiedThought = WikiKnowledgeAssertion(id: "qualified",
+      statement: thought.statement, conditions: [.init(text: "별도 조건", citations: [], origin: .unquoted)],
+      evidence: [], form: .text, provenance: provenance)
+    #expect(!folioKnowledgeCanEditPersonalAssertion(qualifiedThought))
+    let quotedConcept = WikiKnowledgeConcept(id: "quoted-concept", labels: concept.labels, mentions: [], nodeKind: .concept,
+      definition: .init(text: "원문 표현", citations: [], origin: .quoted), provenance: provenance)
+    #expect(!folioKnowledgeCanEditPersonalConcept(quotedConcept))
+
+    // Existing model records retain their exact historical renderer, while new
+    // records use a label that does not claim an unobserved manual review.
+    let original = try await workspace.readKnowledgeConcept(id: concept.id)
+    let originalBytes = try Data(contentsOf: f.root.appendingPathComponent(original.relativePath))
+    let originalText = String(decoding: originalBytes, as: UTF8.self)
+    #expect(originalText.contains("\n\n" + originLabel + "\n"))
+    let legacyURL = f.root.appendingPathComponent(original.relativePath)
+    var editBaseline = original
+    if origin == .modelProposal {
+      let legacyText = originalText.replacingOccurrences(of: "\n\n모델 제안에서 시작\n", with: "\n\n모델 제안 · 사용자 채택\n")
+      try Data(legacyText.utf8).write(to: legacyURL)
+      editBaseline = try await workspace.readKnowledgeConcept(id: concept.id)
+      #expect(editBaseline.concept.provenance == provenance)
+      try Data(legacyText.replacingOccurrences(of: "모델 제안 · 사용자 채택", with: "모델 제안 · 자동 확인 완료").utf8).write(to: legacyURL)
+      await #expect(throws: WikiError.self) { try await workspace.readKnowledgeConcept(id: concept.id) }
+      try Data(legacyText.utf8).write(to: legacyURL)
+    }
+
+    #expect(await model.savePersonalKnowledgeConcept(id: concept.id, name: "수정한 이름", aliases: [], domain: "새 분야",
+      definition: "", nodeKind: .concept, expectedRevision: editBaseline.revision), Comment(rawValue: model.message ?? "Host-origin concept edit failed"))
+    let editedConcept = try await workspace.readKnowledgeConcept(id: concept.id)
+    #expect(editedConcept.concept.provenance == provenance && editedConcept.concept.state == .accepted)
+    #expect(editedConcept.concept.domain == "새 분야" && editedConcept.concept.definition == nil)
+    #expect(!editedConcept.concept.labels.flatMap(\.aliases).contains("지울 별칭"))
+    #expect(!String(decoding: try Data(contentsOf: legacyURL), as: UTF8.self).contains("모델 제안 · 사용자 채택"))
+    let originalThought = try await workspace.readKnowledgeAssertion(id: thought.id)
+    #expect(await model.savePersonalKnowledgeAssertion(id: thought.id, statement: "수정한 생각", conceptIDs: [],
+      expectedRevision: originalThought.revision), Comment(rawValue: model.message ?? "Model thought edit failed"))
+    let originalRelation = try await workspace.readKnowledgeAssertion(id: relation.id)
+    let schema = try await workspace.readKnowledgeProfile()
+    let inventory = try await workspace.knowledgeGraphInventory()
+    let revisions = Dictionary(uniqueKeysWithValues: inventory.concepts.filter { ["a", "b"].contains($0.concept.id) }
+      .map { ($0.concept.id, $0.revision) })
+    #expect(await model.saveKnowledgeBinaryRelation(id: relation.id, subject: .init(kind: .concept, recordID: "a"),
+      predicateID: "urn:folio:predicate:broader", object: .init(kind: .concept, recordID: "b"),
+      expectedConceptRevisions: revisions, schemaRevision: schema.revision, conditions: ["사용자가 추가한 조건"],
+      expectedRevision: originalRelation.revision), Comment(rawValue: model.message ?? "Model relation edit failed"))
+    for id in [thought.id, relation.id] {
+      let current = try await workspace.readKnowledgeAssertion(id: id)
+      #expect(current.assertion.provenance == provenance && current.assertion.state == .accepted)
+    }
+
+    for reference in [WikiKnowledgeNodeReference(kind: .concept, recordID: concept.id),
+      .init(kind: .assertion, recordID: thought.id), .init(kind: .assertion, recordID: relation.id)] {
+      let node = try await workspace.knowledgeGraphNode(reference)
+      #expect(await model.retireKnowledgeRecord(reference, expectedRevision: node.revision), Comment(rawValue: model.message ?? "Model retirement failed"))
+    }
+    let retiredConcept = try await workspace.readKnowledgeConcept(id: concept.id)
+    let retiredThought = try await workspace.readKnowledgeAssertion(id: thought.id)
+    let retiredRelation = try await workspace.readKnowledgeAssertion(id: relation.id)
+    #expect(await model.savePersonalKnowledgeConcept(id: concept.id, name: "철회한 이름 정리", aliases: [], domain: "",
+      definition: "철회한 정의 정리", nodeKind: .concept, expectedRevision: retiredConcept.revision))
+    #expect(await model.savePersonalKnowledgeAssertion(id: thought.id, statement: "철회한 생각 정리", conceptIDs: [],
+      expectedRevision: retiredThought.revision))
+    #expect(await model.saveKnowledgeBinaryRelation(id: relation.id, subject: .init(kind: .concept, recordID: "a"),
+      predicateID: "urn:folio:predicate:broader", object: .init(kind: .concept, recordID: "b"),
+      expectedConceptRevisions: revisions, schemaRevision: schema.revision, expectedRevision: retiredRelation.revision))
+    let finalConcept = try await workspace.readKnowledgeConcept(id: concept.id)
+    #expect(finalConcept.concept.provenance == provenance && finalConcept.concept.state == .retired)
+    #expect(finalConcept.concept.domain.isEmpty)
+    for id in [thought.id, relation.id] {
+      let current = try await workspace.readKnowledgeAssertion(id: id)
+      #expect(current.assertion.provenance == provenance && current.assertion.state == .retired)
+    }
+  } catch { await model.close(); throw error }
+  await model.close()
+}
+
+@Test func recoveredRetirementIsObservedWithoutCreatingAnotherWrite() async throws {
+  let f = try await KnowledgeNoteFixture(); defer { f.cleanup() }
+  let model = f.model
+  do {
+    let workspace = try #require(model.workspace)
+    #expect(await model.savePersonalKnowledgeConcept(id: "mine", name: "내 개념", aliases: [], domain: "", definition: "", nodeKind: .concept))
+    let record = try await workspace.readKnowledgeConcept(id: "mine")
+    let reference = WikiKnowledgeNodeReference(kind: .concept, recordID: "mine")
+    let plan = try await workspace.prepareKnowledgeRetirement(reference, expectedRevision: record.revision, operationID: UUID())
+    let pending = FolioSubmittedDocument(id: "mine", plan: plan, sourceRoot: workspace.root,
+      requestIdentity: "retire:" + reference.id + ":" + record.revision)
+    try model.draftStore.storeKnowledgeSubmission(pending, for: "concept:mine")
+    _ = try await workspace.executeKnowledgeConcept(plan)
+    let receiptDirectory = await workspace.receiptDirectory
+    try FileManager.default.removeItem(at: receiptDirectory.appendingPathComponent(plan.operationID.uuidString + ".json"))
+    #expect(await model.retireKnowledgeRecord(reference, expectedRevision: record.revision))
+    #expect(try model.draftStore.knowledgeSubmission(for: "concept:mine") == nil)
+    #expect(try await workspace.readKnowledgeConcept(id: "mine").concept.state == .retired)
+    #expect(try FileManager.default.contentsOfDirectory(atPath: workspace.root.appendingPathComponent("notes").path).count == 1)
+  } catch { await model.close(); throw error }
+  await model.close()
+}
+
+@Test func recoveredPersonalCommitIsObservedBeforeNewWritesAndCannotDiscardNewerTyping() async throws {
+  let f = try await KnowledgeNoteFixture(); defer { f.cleanup() }
+  let model = f.model
+  do {
+    let workspace = try #require(model.workspace)
+    let concept = WikiKnowledgeConcept(id: "recovered", labels: [.init(language: "und", preferred: "이전 이름", aliases: [])],
+      mentions: [], nodeKind: .concept, provenance: .init(origin: .userAuthored))
+    let plan = try await workspace.prepareKnowledgeConcept(concept, operationID: UUID())
+    let encoder = JSONEncoder(); encoder.outputFormatting = [.sortedKeys]
+    let identity = "personal-concept:" + SourceDigest.sha256(try encoder.encode(concept)) + ":"
+    let pending = FolioSubmittedDocument(id: concept.id, plan: plan, sourceRoot: workspace.root, requestIdentity: identity)
+    try model.draftStore.storeKnowledgeSubmission(pending, for: "concept:recovered")
+    _ = try await workspace.executeKnowledgeConcept(plan)
+    // Restart the recovery owner; its operation identity comes from disk.
+    let repository = FolioDraftRepository(url: f.base.appending(path: "drafts.json"))
+    try model.draftStore.bind(repository)
+    model.knowledgeSaves.submissions = [:]
+    #expect(await model.savePersonalKnowledgeConcept(id: "recovered", name: "이전 이름", aliases: [],
+      domain: "", definition: "", nodeKind: .concept))
+    #expect(try await workspace.readKnowledgeConcept(id: concept.id).revision == plan.resultRevision)
+    try model.draftStore.storeKnowledgeSubmission(pending, for: "concept:recovered")
+    #expect(!(await model.savePersonalKnowledgeConcept(id: "recovered", name: "아직 저장하지 않은 새 이름", aliases: [],
+      domain: "", definition: "", nodeKind: .concept)))
+    #expect(model.message?.contains("초안은 보존") == true)
+    #expect(try await workspace.knowledgeGraphInventory().concepts.count == 1)
+    #expect(try await workspace.readKnowledgeConcept(id: concept.id).revision == plan.resultRevision)
+  } catch { await model.close(); throw error }
+  await model.close()
+}
+@Test func interruptedUpdateWithoutIntentCanBeObservedAsAbsentAndExplicitlySavedAgain() async throws {
+  let f = try await KnowledgeNoteFixture(); defer { f.cleanup() }
+  let model = f.model
+  do {
+    #expect(await model.savePersonalKnowledgeConcept(id: "editable", name: "처음", aliases: [],
+      domain: "", definition: "", nodeKind: .concept))
+    let workspace = try #require(model.workspace)
+    let original = try await workspace.readKnowledgeConcept(id: "editable")
+    let edited = WikiKnowledgeConcept(id: "editable", labels: [.init(language: "und", preferred: "다음", aliases: [])],
+      mentions: [], nodeKind: .concept, provenance: .init(origin: .userAuthored))
+    let prepared = try await workspace.prepareKnowledgeConcept(edited, relativePath: original.relativePath,
+      expectedRevision: original.revision, operationID: UUID())
+    let pending = FolioSubmittedDocument(id: "editable", plan: prepared, sourceRoot: workspace.root, requestIdentity: "interrupted")
+    try model.draftStore.storeKnowledgeSubmission(pending, for: "concept:editable")
+    // Persisted submission, but execution never reached the writer intent.
+    if case .notObserved = await pending.observe(in: workspace) { }
+    else { Issue.record("An unchanged previous revision with no intent must remain retryable.") }
+    #expect(!(await model.savePersonalKnowledgeConcept(id: "editable", name: "다음", aliases: [],
+      domain: "", definition: "", nodeKind: .concept, expectedRevision: original.revision)))
+    #expect(try model.draftStore.knowledgeSubmission(for: "concept:editable") == nil)
+    #expect(await model.savePersonalKnowledgeConcept(id: "editable", name: "다음", aliases: [],
+      domain: "", definition: "", nodeKind: .concept, expectedRevision: original.revision))
+    #expect(try await workspace.readKnowledgeConcept(id: "editable").concept.labels.first?.preferred == "다음")
+  } catch { await model.close(); throw error }
+  await model.close()
+}
+
+@Test func historicalProfileCommitCannotPermanentlyBlockAReviewedNewSchema() async throws {
+  let f = try await KnowledgeNoteFixture(); defer { f.cleanup() }
+  let model = f.model
+  do {
+    for id in ["a", "b"] {
+      #expect(await model.savePersonalKnowledgeConcept(id: id, name: id, aliases: [],
+        domain: "", definition: "", nodeKind: .concept))
+    }
+    let workspace = try #require(model.workspace)
+    let oldSchema = try await workspace.readKnowledgeProfile()
+    let assertion = WikiKnowledgeAssertion(id: "after-profile",
+      statement: .init(text: "상위 개념", citations: [], origin: .unquoted), polarity: .affirmed,
+      conceptIDs: ["a", "b"], evidence: [],
+      form: .binary(subject: .init(kind: .concept, recordID: "a"), predicateID: "urn:folio:predicate:broader",
+        object: .node(.init(kind: .concept, recordID: "b"))), provenance: .init(origin: .userAuthored))
+    let plan = try await workspace.prepareKnowledgeProfile(.personal, expectedRevision: oldSchema.revision, operationID: UUID())
+    let pending = FolioSubmittedDocument(id: assertion.id, plan: plan, sourceRoot: workspace.root,
+      requestIdentity: "binary:" + (try assertion.contentDigest()) + ":")
+    try model.draftStore.storeKnowledgeSubmission(pending, for: "profile:" + assertion.id)
+    _ = try await workspace.executeKnowledgeProfile(plan)
+    let extra = WikiKnowledgePredicateDefinition(id: "urn:mine:uses", label: "활용한다", definition: "내 대상에서 활용한다.",
+      subjectKinds: [.concept], objectKinds: [.individual])
+    let update = try await workspace.prepareKnowledgeProfile(.init(predicates: WikiKnowledgeProfile.personal.predicates + [extra]),
+      expectedRevision: plan.resultRevision, operationID: UUID())
+    _ = try await workspace.executeKnowledgeProfile(update)
+    let inventory = try await workspace.knowledgeGraphInventory()
+    let revisions = Dictionary(uniqueKeysWithValues: inventory.concepts.map { ($0.concept.id, $0.revision) })
+    #expect(!(await model.saveKnowledgeBinaryRelation(id: assertion.id,
+      subject: .init(kind: .concept, recordID: "a"), predicateID: "urn:folio:predicate:broader",
+      object: .init(kind: .concept, recordID: "b"), expectedConceptRevisions: revisions, schemaRevision: oldSchema.revision)))
+    #expect(try model.draftStore.knowledgeSubmission(for: "profile:" + assertion.id) == nil)
+    #expect(await model.saveKnowledgeBinaryRelation(id: assertion.id,
+      subject: .init(kind: .concept, recordID: "a"), predicateID: "urn:folio:predicate:broader",
+      object: .init(kind: .concept, recordID: "b"), expectedConceptRevisions: revisions, schemaRevision: inventory.schemaRevision),
+      Comment(rawValue: model.message ?? "Reviewed profile did not recover"))
+    #expect(try await workspace.knowledgeGraphInventory().assertions.count == 1)
+  } catch { await model.close(); throw error }
+  await model.close()
+}
+}
+
+@MainActor private final class CommandLifetimeProbe: FolioAppCommandLifetime {
+  private let check: @MainActor () async -> Void
+  private(set) var revoked = false
+  private(set) var drained = false
+  init(_ check: @escaping @MainActor () async -> Void) { self.check = check }
+  func revoke() { revoked = true }
+  func drain() async { await check(); drained = true }
 }
 
 @MainActor private struct KnowledgeNoteFixture {

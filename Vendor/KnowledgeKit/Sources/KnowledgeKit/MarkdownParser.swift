@@ -3,7 +3,7 @@ import Markdown
 import Yams
 
 public enum WikiMarkdownParser {
-  package static let metadataVersion = 1
+  package static let metadataVersion = 2
   public static func validate(range: WikiSourceRange, bytes: Data) throws {
     _ = try range.extract(from: bytes)
     let source = try SourceText(bytes)
@@ -147,6 +147,7 @@ public enum WikiMarkdownParser {
         searchText: title, contentHash: SourceDigest.sha256(bytes))]
     }
     return WikiDocument(id: id, stableID: stableID, relativePath: path, title: title, type: type,
-      aliases: aliases, tags: tags, revision: SourceDigest.sha256(bytes), sections: sections, declarations: declarations)
+      aliases: aliases, tags: tags, revision: SourceDigest.sha256(bytes), sections: sections, declarations: declarations,
+      knowledgeRecordIndex: WikiKnowledgeRecordIndex.read(from: frontmatter.fields["folio_ontology_record"], documentID: stableID))
   }
 }

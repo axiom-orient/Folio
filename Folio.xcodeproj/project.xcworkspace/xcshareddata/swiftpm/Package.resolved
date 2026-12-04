@@ -1,5 +1,5 @@
 {
-  "originHash" : "419f920836b268e214da0915391f9c106d6fee97a4afb41207325612d6c512e3",
+  "originHash" : "f12ccfbc88403b68b1123ab364894e6231c0dd8971fe7411a90978a0b71dc3cc",
   "pins" : [
     {
       "identity" : "swift-cmark",
@@ -17,6 +17,15 @@
       "state" : {
         "revision" : "25cb61d3482054b09ae76ca4f281b1bfe7fe5a43",
         "version" : "0.9.0"
+      }
+    },
+    {
+      "identity" : "swiftmcp",
+      "kind" : "remoteSourceControl",
+      "location" : "https://github.com/axiom-orient/swiftMcp.git",
+      "state" : {
+        "revision" : "87e5fb83b9fba0576c68d9d7c1dbd848390bfcf7",
+        "version" : "0.4.4"
       }
     },
     {

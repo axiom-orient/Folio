@@ -15,6 +15,7 @@ struct WikiIOSHomeView: View {
   @FocusState.Binding var searchFocused: Bool
   let selectFromList: (String) -> Void
   @Environment(\.colorScheme) private var colorScheme
+  @Environment(\.folioAppConnectionAction) private var appConnection
 
   var body: some View {
     Group {
@@ -145,6 +146,9 @@ struct WikiIOSHomeView: View {
           if model.hasOpenWorkspace {
             Button("문서 정리", systemImage: "folder") { window.fileBrowserContext = model.documentContext }
               .accessibilityIdentifier("document-management")
+            if let connect = appConnection {
+              Button("앱 연결", systemImage: "app.connected.to.app.below.fill", action: connect)
+            }
           }
           Button("받은 파일", systemImage: "tray.and.arrow.down") { showInbox = true }
         }.labelStyle(.iconOnly).frame(minWidth: 44, minHeight: 44)

@@ -20,14 +20,13 @@ public struct WikiRootView: View {
   public init(model: WikiAppModel = WikiAppModel()) { _model = State(initialValue: model) }
 
   public var body: some View {
-    Group {
-      if horizontalSizeClass == .compact {
-        NavigationStack(path: $path) {
-          home.navigationDestination(for: String.self) { id in
-            WikiDocumentView(model: model, window: window, documentID: id)
-          }
-        }
-      } else { regularNavigation }
+    TabView(selection: $window.destination) {
+      Tab("지식", systemImage: "lightbulb", value: WikiWindowState.Destination.knowledge) {
+        FolioKnowledgeHomeView(model: model, window: window, openLibrary: { showLibrary = true })
+      }
+      Tab("자료", systemImage: "books.vertical", value: WikiWindowState.Destination.library) {
+        libraryNavigation
+      }
     }
     .task {
       await model.attach(window)
@@ -41,6 +40,7 @@ public struct WikiRootView: View {
     .onChange(of: window.selectedDocumentID) { _, id in
       guard initialized, !model.documentLibrary.phase.isApplying else { return }
       guard let id else { path = []; compactColumn = .sidebar; return }
+      window.destination = .library
       path = window.navigationPath(selecting: id, in: path); compactColumn = .detail
     }
     .onChange(of: path) { _, value in
@@ -69,6 +69,16 @@ public struct WikiRootView: View {
       else if model.isBusy { ProgressView("자료 여는 중…").padding().background(.regularMaterial, in: RoundedRectangle(cornerRadius: 12)) }
     }
     .disabled(model.isBusy || !model.protectedDataAvailable)
+  }
+
+  @ViewBuilder private var libraryNavigation: some View {
+    if horizontalSizeClass == .compact {
+      NavigationStack(path: $path) {
+        home.navigationDestination(for: String.self) { id in
+          WikiDocumentView(model: model, window: window, documentID: id)
+        }
+      }
+    } else { regularNavigation }
   }
 
   private var regularNavigation: some View {

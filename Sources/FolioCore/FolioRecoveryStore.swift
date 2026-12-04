@@ -29,10 +29,23 @@ final class FolioRecoveryStore {
     let scope: String
     let drafts: [String: SDKDraft]
   }
+  private struct ToolFile: Codable {
+    let version: Int
+    let scope: String
+    let id: UUID
+    let digest: String
+    let data: Data
+  }
+  private struct ToolEntry {
+    let id: UUID
+    let size: Int
+  }
   private let lock: Int32
   private let url: URL
   private let scope: String
   private static let limit = 16 * 1024 * 1024
+  private static let toolPayloadLimit = 2 * 1024 * 1024
+  private static let toolFileLimit = 3 * 1024 * 1024
 
   init(directory: URL, scope: String) throws {
     try WikiLocalStorage.createDirectory(directory)
@@ -98,6 +111,99 @@ final class FolioRecoveryStore {
     let data = try JSONEncoder().encode(file)
     guard data.count <= Self.limit else { throw FolioError.recoveryDamaged }
     try publish(data, to: url, replacing: true)
+  }
+
+  func knowledgeToolCheckpoint(_ id: UUID) throws -> Data? {
+    guard let directory = try toolDirectory(create: false) else { return nil }
+    let destination = toolURL(id, in: directory)
+    let fd = Darwin.open(destination.path, O_RDONLY | O_CLOEXEC | O_NOFOLLOW | O_NONBLOCK)
+    if fd < 0 {
+      if errno == ENOENT { return nil }
+      throw FolioError.recoveryDamaged
+    }
+    let handle = FileHandle(fileDescriptor: fd, closeOnDealloc: true)
+    defer { try? handle.close() }
+    var info = stat()
+    guard fstat(fd, &info) == 0, (info.st_mode & S_IFMT) == S_IFREG,
+      info.st_size >= 0, info.st_size <= Self.toolFileLimit else { throw FolioError.recoveryDamaged }
+    let bytes = try handle.read(upToCount: Self.toolFileLimit + 1) ?? Data()
+    guard bytes.count <= Self.toolFileLimit else { throw FolioError.recoveryDamaged }
+    let file: ToolFile
+    do { file = try JSONDecoder().decode(ToolFile.self, from: bytes) }
+    catch { throw FolioError.recoveryDamaged }
+    guard file.version == 1, file.scope == scope, file.id == id,
+      file.data.count <= Self.toolPayloadLimit, SourceDigest.sha256(file.data) == file.digest else {
+      throw FolioError.recoveryDamaged
+    }
+    return file.data
+  }
+
+  func storeKnowledgeToolCheckpoint(_ data: Data?, id: UUID) throws {
+    guard data.map({ $0.count <= Self.toolPayloadLimit }) ?? true else { throw FolioError.recoveryDamaged }
+    guard let directory = try toolDirectory(create: data != nil) else { return }
+    let destination = toolURL(id, in: directory)
+    // Never replace an existing checkpoint whose scope or integrity cannot be established.
+    let previous = try knowledgeToolCheckpoint(id)
+    guard let data else {
+      if previous != nil, unlink(destination.path) != 0 { throw FolioError.recoveryDamaged }
+      return
+    }
+    let encoder = JSONEncoder(); encoder.outputFormatting = [.sortedKeys]
+    let bytes = try encoder.encode(ToolFile(version: 1, scope: scope, id: id,
+      digest: SourceDigest.sha256(data), data: data))
+    guard bytes.count <= Self.toolFileLimit else { throw FolioError.recoveryDamaged }
+    let inventory = try toolEntries(in: directory)
+    let oldSize = inventory.entries.first(where: { $0.id == id })?.size ?? 0
+    guard bytes.count <= Self.limit - (inventory.total - oldSize) else { throw FolioError.recoveryDamaged }
+    try publish(bytes, to: destination, replacing: true)
+  }
+
+  func knowledgeToolCheckpointIDs() throws -> (ids: [UUID], complete: Bool) {
+    guard let directory = try toolDirectory(create: false) else { return ([], true) }
+    let entries = try toolEntries(in: directory).entries.sorted { $0.id.uuidString < $1.id.uuidString }
+    let ids = Array(entries.prefix(100).map(\.id))
+    for id in ids { _ = try knowledgeToolCheckpoint(id) }
+    return (ids, entries.count <= 100)
+  }
+
+  private func toolURL(_ id: UUID, in directory: URL) -> URL {
+    directory.appendingPathComponent(id.uuidString.lowercased() + ".json")
+  }
+
+  private func toolDirectory(create: Bool) throws -> URL? {
+    let directory = url.deletingLastPathComponent().appendingPathComponent("ToolPlans", isDirectory: true)
+    guard directory.standardizedFileURL.path == directory.resolvingSymlinksInPath().path else {
+      throw FolioError.recoveryDamaged
+    }
+    var info = stat()
+    if lstat(directory.path, &info) != 0 {
+      guard errno == ENOENT else { throw FolioError.recoveryDamaged }
+      guard create else { return nil }
+      try WikiLocalStorage.createDirectory(directory)
+      guard lstat(directory.path, &info) == 0 else { throw FolioError.recoveryDamaged }
+    }
+    guard (info.st_mode & S_IFMT) == S_IFDIR else { throw FolioError.recoveryDamaged }
+    return directory
+  }
+
+  private func toolEntries(in directory: URL) throws -> (entries: [ToolEntry], total: Int) {
+    var entries: [ToolEntry] = []
+    var total = 0
+    for name in try FileManager.default.contentsOfDirectory(atPath: directory.path) {
+      let path = directory.appendingPathComponent(name)
+      var info = stat()
+      guard lstat(path.path, &info) == 0, (info.st_mode & S_IFMT) == S_IFREG,
+        info.st_size >= 0, info.st_size <= Self.toolFileLimit else { throw FolioError.recoveryDamaged }
+      let size = Int(info.st_size)
+      guard size <= Self.limit - total else { throw FolioError.recoveryDamaged }
+      total += size
+      // Interrupted staging files and unrelated regular files consume the
+      // storage budget, but cannot become ready plans or be replayed.
+      guard name.hasSuffix(".json"), let id = UUID(uuidString: String(name.dropLast(5))),
+        name == id.uuidString.lowercased() + ".json" else { continue }
+      entries.append(.init(id: id, size: size))
+    }
+    return (entries, total)
   }
 
   /// Apply permissions before publication: no fallible chmod can report a

@@ -5,6 +5,7 @@ import FolioKnowledge
 public struct WikiRootView: View {
   @Environment(\.scenePhase) private var scenePhase
   @Environment(\.colorScheme) private var scheme
+  @Environment(\.folioAppConnectionAction) private var appConnection
   @State private var model: WikiAppModel
   @State private var window = WikiWindowState()
   @State private var showLibrary = false
@@ -22,19 +23,28 @@ public struct WikiRootView: View {
   }
 
   private func rootContent(viewport: CGSize) -> some View {
-    HSplitView {
-      if window.showSidebar && model.snapshot != nil {
-        sidebar.frame(minWidth: 260, idealWidth: 300, maxWidth: 360).frame(height: viewport.height)
+    ZStack {
+      if window.destination == .knowledge {
+        FolioKnowledgeHomeView(model: model, window: window, openLibrary: { showLibrary = true })
+      } else {
+        HSplitView {
+          if window.showSidebar && model.snapshot != nil {
+            sidebar.frame(minWidth: 260, idealWidth: 300, maxWidth: 360).frame(height: viewport.height)
+          }
+          Group {
+            if model.snapshot != nil { WikiDocumentView(model: model, window: window) }
+            else { firstLibrary }
+          }.frame(minWidth: 0, maxWidth: .infinity).frame(height: viewport.height)
+        }
       }
-      Group {
-        if model.snapshot != nil { WikiDocumentView(model: model, window: window) }
-        else { firstLibrary }
-      }.frame(minWidth: 0, maxWidth: .infinity).frame(height: viewport.height)
     }
     .background {
       Button("자료 검색") { model.openKnowledgeSearch(in: window, question: window.query) }
         .keyboardShortcut("f", modifiers: .command).disabled(window.isEditing || !model.hasOpenWorkspace).hidden()
-      Button("새 문서") { Task { await model.quickCreateDocument(in: window) } }
+      Button(window.destination == .knowledge ? "개념 추가" : "새 문서") {
+        if window.destination == .knowledge { window.knowledgeCreationRequest = UUID() }
+        else { Task { await model.quickCreateDocument(in: window) } }
+      }
         .keyboardShortcut("n", modifiers: .command).disabled(!model.hasOpenWorkspace).hidden()
     }
     .navigationTitle("Folio")
@@ -48,18 +58,27 @@ public struct WikiRootView: View {
     }
     .toolbar {
       ToolbarItem(placement: .navigation) {
+        Picker("목적지", selection: $window.destination) {
+          Text("지식").tag(WikiWindowState.Destination.knowledge)
+          Text("자료").tag(WikiWindowState.Destination.library)
+        }.pickerStyle(.segmented).frame(width: 150).accessibilityIdentifier("folio-destination")
+      }
+      ToolbarItem(placement: .navigation) {
         if model.snapshot == nil {
           Button("받은 파일", systemImage: "tray.and.arrow.down") { showInbox = true }.labelStyle(.titleOnly)
         }
       }
       ToolbarItem(placement: .navigation) {
-        if model.snapshot != nil {
+        if model.snapshot != nil && window.destination == .library {
           Button("사이드바", systemImage: "sidebar.left") { window.showSidebar.toggle() }
             .labelStyle(.iconOnly).keyboardShortcut("s", modifiers: [.command, .control])
         }
       }
       ToolbarItemGroup {
-        if model.snapshot != nil {
+        if model.hasOpenWorkspace, let connect = appConnection {
+          Button("앱 연결", systemImage: "app.connected.to.app.below.fill", action: connect)
+        }
+        if model.snapshot != nil && window.destination == .library {
           Button("이전 문서", systemImage: "chevron.left") { window.goBack() }
             .disabled(!window.canGoBack).keyboardShortcut("[", modifiers: .command)
           Button("다음 문서", systemImage: "chevron.right") { window.goForward() }

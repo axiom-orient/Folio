@@ -22,6 +22,7 @@ struct WikiOCRCitationBinding: Codable, Hashable, Sendable {
 public struct WikiOCRCitationMigrationReview: Sendable {
   public let origin: WikiOCRCitationOrigin
   public let candidates: [WikiKnowledgeEvidence]
+  public var recordID: String { "ocr-migration-" + origin.id }
 
   /// A comparison snapshot, not publication or a new current-source certificate.
   public func comparisonPreview(replacementIDs: [String]) throws -> WikiKnowledgePDFPreview {
@@ -142,7 +143,7 @@ extension WikiWorkspace {
       throw WikiError.conflict("이전 이관 기록과 저장 결과를 먼저 확인해 주세요.")
     }
     let chosen = review.candidates.filter { replacementIDs.contains($0.id) }
-    let migration = WikiOCRCitationMigration(id: "ocr-migration-" + review.origin.id,
+    let migration = WikiOCRCitationMigration(id: review.recordID,
       binding: review.origin.binding, replacements: chosen, operationID: operationID)
     try migration.validate()
     guard chosen.allSatisfy({ $0.pdfRegion.map(pdfOCRProfile.accepts) == true }) else { throw WikiError.changedSource }

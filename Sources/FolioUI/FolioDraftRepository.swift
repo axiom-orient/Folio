@@ -10,6 +10,59 @@ struct FolioDraftRepository {
   let accountlessURL: URL?
   static let maximumBytes = 16 * 1024 * 1024
 
+  struct KnowledgeRecovery: Codable {
+    let version: Int
+    var drafts: [String: FolioKnowledgeDraft]
+    var submissions: [String: FolioSubmittedDocument]
+
+    init(drafts: [String: FolioKnowledgeDraft] = [:], submissions: [String: FolioSubmittedDocument] = [:]) {
+      version = 1; self.drafts = drafts; self.submissions = submissions
+    }
+    private enum CodingKeys: String, CodingKey { case version, drafts, submissions }
+    private struct Key: CodingKey {
+      let stringValue: String
+      let intValue: Int? = nil
+      init?(stringValue: String) { self.stringValue = stringValue }
+      init?(intValue: Int) { return nil }
+    }
+    init(from decoder: any Decoder) throws {
+      let keys = try decoder.container(keyedBy: Key.self)
+      guard Set(keys.allKeys.map(\.stringValue)) == Set(["version", "drafts", "submissions"]) else {
+        throw WikiError.unavailable("지원하지 않는 지식 복구 기록입니다. 파일은 그대로 보존했습니다.")
+      }
+      let values = try decoder.container(keyedBy: CodingKeys.self)
+      version = try values.decode(Int.self, forKey: .version)
+      guard version == 1 else { throw WikiError.unavailable("새 버전에서 저장한 지식 복구 기록입니다. 파일은 그대로 보존했습니다.") }
+      drafts = try values.decode([String: FolioKnowledgeDraft].self, forKey: .drafts)
+      submissions = try values.decode([String: FolioSubmittedDocument].self, forKey: .submissions)
+    }
+    func validated() throws -> Self {
+      for (key, draft) in drafts {
+        try Self.validateKey(key)
+        _ = try WikiKnowledgeNodeReference(kind: .concept, recordID: draft.id).validated()
+        if let subject = draft.subject { _ = try subject.validated() }
+        if let target = draft.target { _ = try target.validated() }
+      }
+      for (key, submission) in submissions {
+        try Self.validateKey(key)
+        _ = try WikiKnowledgeNodeReference(kind: .concept, recordID: submission.id).validated()
+        _ = try WikiPath.validate(submission.path)
+        guard submission.sourceRoot.isFileURL, submission.sourceRevision.utf8.count == 64,
+          submission.sourceRevision.utf8.allSatisfy({ (48...57).contains($0) || (97...102).contains($0) }),
+          submission.requestIdentity.map({ !$0.isEmpty && $0.utf8.count <= 8_192 && !$0.contains("\0") }) ?? true else {
+          throw WikiError.unavailable("지식 저장 작업의 복구 정보를 확인할 수 없습니다. 파일은 그대로 보존했습니다.")
+        }
+      }
+      return self
+    }
+    static func validateKey(_ key: String) throws {
+      guard !key.isEmpty, key.utf8.count <= 2_048, !key.contains("\0") else {
+        throw WikiError.invalidSource("지식 복구 기록의 구분을 확인할 수 없습니다.")
+      }
+    }
+  }
+  var knowledgeURL: URL { url.deletingPathExtension().appendingPathExtension("knowledge.json") }
+
   init(url: URL, legacyURL: URL? = nil, accountlessURL: URL? = nil) {
     self.url = url
     self.legacyURL = legacyURL
@@ -87,6 +140,29 @@ struct FolioDraftRepository {
     let data = try JSONEncoder().encode(drafts.filter { $0.value.isDirty })
     guard data.count <= Self.maximumBytes else { throw Self.capacityError }
     try data.write(to: url, options: .atomic)
+  }
+
+  func loadKnowledge() throws -> KnowledgeRecovery {
+    guard FileManager.default.fileExists(atPath: knowledgeURL.path) else { return .init() }
+    do {
+      let handle = try FileHandle(forReadingFrom: knowledgeURL)
+      defer { try? handle.close() }
+      let data = try handle.read(upToCount: Self.maximumBytes + 1) ?? Data()
+      guard data.count <= Self.maximumBytes else { throw Self.knowledgeCapacityError }
+      return try JSONDecoder().decode(KnowledgeRecovery.self, from: data).validated()
+    } catch {
+      throw WikiError.unavailable("지식 초안과 저장 결과를 읽지 못해 입력을 중지했습니다. 복구 파일은 그대로 보존했습니다. " + error.localizedDescription)
+    }
+  }
+
+  func writeKnowledge(_ recovery: KnowledgeRecovery) throws {
+    let data = try JSONEncoder().encode(recovery.validated())
+    guard data.count <= Self.maximumBytes else { throw Self.knowledgeCapacityError }
+    try data.write(to: knowledgeURL, options: .atomic)
+  }
+
+  private static var knowledgeCapacityError: WikiError {
+    .unavailable("지식 초안·저장 작업이 16 MiB를 넘었습니다. 저장 결과를 확인하거나 초안을 정리해 주세요.")
   }
 
   private static var capacityError: WikiError {

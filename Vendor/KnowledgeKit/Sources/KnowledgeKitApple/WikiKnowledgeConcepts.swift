@@ -11,25 +11,41 @@ public struct WikiKnowledgeConceptMention: Codable, Hashable, Sendable {
 }
 
 public struct WikiKnowledgeConcept: Codable, Hashable, Sendable, Identifiable {
-  public enum State: String, Codable, Hashable, Sendable { case draft, accepted }
+  public enum State: String, Codable, Hashable, Sendable { case draft, accepted, retired }
   public let id: String
   public let domain: String
   public let labels: [WikiConceptLabel]
   public let mentions: [WikiKnowledgeConceptMention]
   public let state: State
+  public let nodeKind: WikiKnowledgeNodeKind?
+  public let definition: WikiKnowledgeAssertionText?
+  public let provenance: WikiKnowledgeProvenance?
+  public var effectiveNodeKind: WikiKnowledgeNodeKind { nodeKind ?? .concept }
+  public var schemaVersion: Int { nodeKind != nil || definition != nil || provenance != nil || state == .retired ? 2 : 1 }
 
   public init(id: String, domain: String = "", labels: [WikiConceptLabel],
-    mentions: [WikiKnowledgeConceptMention], state: State = .accepted
+    mentions: [WikiKnowledgeConceptMention], state: State = .accepted,
+    nodeKind: WikiKnowledgeNodeKind? = nil, definition: WikiKnowledgeAssertionText? = nil,
+    provenance: WikiKnowledgeProvenance? = nil
   ) {
     self.id = id; self.domain = domain; self.labels = labels; self.mentions = mentions; self.state = state
+    self.nodeKind = nodeKind; self.definition = definition; self.provenance = provenance
   }
-  private enum CodingKeys: String, CodingKey { case id = "recordID", domain, labels, mentions, state }
+  private enum CodingKeys: String, CodingKey { case id = "recordID", domain, labels, mentions, state, nodeKind, definition, provenance }
+
+  package func withState(_ state: State) -> Self {
+    .init(id: id, domain: domain, labels: labels, mentions: mentions, state: state,
+      nodeKind: nodeKind, definition: definition, provenance: provenance)
+  }
 
   package func validated() throws -> Self {
+    _ = try provenance?.validated()
     guard !id.isEmpty, id.utf8.count <= 512, !id.hasPrefix("path:"),
       !id.contains(where: { $0.isWhitespace || $0 == "/" || $0 == "\\" || $0 == "\0" }),
       domain.utf8.count <= 256, !domain.contains("\0"), !labels.isEmpty, labels.count <= 32,
-      mentions.count <= 64, state == .draft || !mentions.isEmpty else {
+      mentions.count <= 64,
+      state != .accepted || !mentions.isEmpty || provenance?.origin == .userAuthored
+        || provenance?.origin == .modelProposal || provenance?.origin == .automation else {
       throw WikiError.invalidSource("개념 이름과 원문 근거를 확인해 주세요.")
     }
     var languages = Set<String>()
@@ -48,15 +64,21 @@ public struct WikiKnowledgeConcept: Codable, Hashable, Sendable, Identifiable {
     guard Set(mentions.map { $0.evidence.id }).count == mentions.count else {
       throw WikiError.invalidSource("같은 원문 근거가 중복됐습니다.")
     }
+    if let definition {
+      _ = try WikiKnowledgeAssertion(id: id, statement: definition,
+        evidence: definition.origin == .unquoted ? [] : mentions.map { .init(evidence: $0.evidence) }, state: .accepted,
+        provenance: provenance).validated()
+    }
     return self
   }
 
   package static func decode(_ record: WikiOntologyRecord) throws -> Self {
-    guard record.schemaVersion == 1, record.role == "concept" else {
+    guard [1, 2].contains(record.schemaVersion), record.role == "concept" else {
       throw WikiError.unavailable("지원하지 않는 지식 레코드 형식입니다.")
     }
     let value = try JSONDecoder().decode(Self.self, from: record.encoded())
     guard value.id == record.recordID else { throw WikiError.changedSource }
+    guard record.schemaVersion == 2 || value.schemaVersion == 1 else { throw WikiError.changedSource }
     return try value.validated()
   }
 }

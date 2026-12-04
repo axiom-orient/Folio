@@ -19,6 +19,7 @@ public struct FolioLibraryView: View {
   @State private var message: String?
   @State private var compactColumn: NavigationSplitViewColumn = .sidebar
   @State private var hasUncheckpointedEdit = false
+  @State private var showsKnowledge = false
 
   /// `onUncheckpointedEdit` lets a host keep the view alive if a filesystem
   /// checkpoint fails. Do not discard this view or close its session until the
@@ -112,6 +113,11 @@ public struct FolioLibraryView: View {
       .navigationTitle(session.snapshot?.name ?? "자료함")
       .toolbar {
         ToolbarItem {
+          Button("내 지식", systemImage: "point.3.connected.trianglepath.dotted") { showsKnowledge = true }
+            .disabled(session.isBusy || hasUncheckpointedEdit)
+            .accessibilityIdentifier("folio-sdk-knowledge")
+        }
+        ToolbarItem {
           Button("검색", systemImage: "magnifyingglass", action: search)
             .disabled(session.isBusy || query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
         }
@@ -132,7 +138,14 @@ public struct FolioLibraryView: View {
     }
     .onChange(of: session.editingContextID) { _, _ in
       query = ""; resetSearch(); message = nil
+      showsKnowledge = false
       compactColumn = .sidebar
+    }
+    .sheet(isPresented: $showsKnowledge) {
+      NavigationStack {
+        FolioKnowledgeView(session: session)
+          .toolbar { ToolbarItem(placement: .cancellationAction) { Button("닫기") { showsKnowledge = false } } }
+      }
     }
     .alert("문서 작업", isPresented: Binding(
       get: { message != nil }, set: { if !$0 { message = nil } }

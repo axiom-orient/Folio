@@ -59,7 +59,7 @@ extension WikiWorkspace {
     return destination
   }
 
-  static func copySourceLayout(from source: URL, to destination: URL) throws {
+  static func copySourceLayout(from source: URL, to destination: URL, preserveIncompleteDestination: Bool = false) throws {
     let root = source.standardizedFileURL.resolvingSymlinksInPath()
     let identity = try WikiMarkdownParser.workspace(bytes: CoordinatedFiles.read(root: root, path: "_workspace.md", maximumBytes: 65536))
     guard !FileManager.default.fileExists(atPath: destination.path) else { throw WikiError.conflict("Import destination already exists.") }
@@ -92,7 +92,9 @@ extension WikiWorkspace {
           try WikiLocalStorage.createDirectory(destination.appendingPathComponent(path, isDirectory: true))
         }
         guard eligible, values.isRegularFile == true else { continue }
-        count += 1; guard count <= 2048 else { throw WikiError.unavailable("Source export/import is limited to 2,048 files.") }
+        count += 1; guard count <= WikiSourceTransferLimits.maximumFiles else {
+          throw WikiError.unavailable("Source export/import is limited to 32,768 files.")
+        }
         let limit = path.hasPrefix("attachments/") ? 50 * 1024 * 1024 : path.hasPrefix("notes/") ? 256 * 1024 : 65536
         guard NSFileVersion.unresolvedConflictVersionsOfItem(at: url)?.isEmpty != false else { throw WikiError.conflict(path) }
         let bytes = try CoordinatedFiles.read(root: root, path: path, maximumBytes: limit)
@@ -112,6 +114,15 @@ extension WikiWorkspace {
       let copied = try WikiMarkdownParser.workspace(bytes: CoordinatedFiles.read(root: destination, path: "_workspace.md", maximumBytes: 65536))
       let current = try WikiMarkdownParser.workspace(bytes: CoordinatedFiles.read(root: root, path: "_workspace.md", maximumBytes: 65536))
       guard current.id == identity.id, copied.id == identity.id else { throw WikiError.changedSource }
-    } catch { try? FileManager.default.removeItem(at: destination); throw error }
+    } catch {
+      if !preserveIncompleteDestination { try? FileManager.default.removeItem(at: destination) }
+      throw error
+    }
   }
+}
+/// A 5,000-node / 20,000-assertion personal library still fits the source layout.
+/// Per-file, total expanded-byte, path and symbolic-link checks remain independent.
+enum WikiSourceTransferLimits {
+  static let maximumFiles = 32_768
+  static let maximumEntries = 65_536
 }
