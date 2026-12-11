@@ -24,11 +24,11 @@ import FolioOCR
     let workspace = try WikiWorkspace(root: root, localStateDirectory: base.appendingPathComponent("State"), pdfOCRProvider: FolioPaddleOCR())
     let inventory = try await workspace.knowledgeInventory()
     let source = try XCTUnwrap(inventory.sources.first { $0.kind == .pdf })
-    let before = memory()
+    let before = Self.footprint()
     let start = ProcessInfo.processInfo.systemUptime
     let material = try await workspace.knowledgeBlocks(for: source)
     let elapsed = ProcessInfo.processInfo.systemUptime - start
-    let afterExtraction = memory()
+    let afterExtraction = Self.footprint()
     XCTAssertEqual(material.unreadablePages, 0)
     let evidence = material.evidence.filter { $0.pdfRegion?.kind == .ocrUnreviewed }
     let texts = evidence.map(\.text)
@@ -61,7 +61,7 @@ import FolioOCR
     XCTAssertEqual(try Data(contentsOf: original), bytes)
     let record: [String: Any] = ["scope": "iOS Simulator test-host process, not physical iPhone",
       "texts": texts, "firstExtractionSeconds": elapsed, "beforeBytes": before,
-      "afterFirstExtractionBytes": afterExtraction, "afterQuoteRechecksBytes": memory(),
+      "afterFirstExtractionBytes": afterExtraction, "afterQuoteRechecksBytes": Self.footprint(),
       "macQuotationExactRecheck": true, "sourceBytesUnchanged": true]
     let data = try JSONSerialization.data(withJSONObject: record, options: [.prettyPrinted, .sortedKeys])
     let attachment = XCTAttachment(data: data, uniformTypeIdentifier: "public.json")
@@ -70,7 +70,7 @@ import FolioOCR
     await workspace.close()
   }
 
-  private func memory() -> [String: UInt64] {
+  static func footprint() -> [String: UInt64] {
     var info = task_vm_info_data_t()
     var count = mach_msg_type_number_t(MemoryLayout<task_vm_info_data_t>.size / MemoryLayout<integer_t>.size)
     let status = withUnsafeMutablePointer(to: &info) { pointer in

@@ -4,18 +4,21 @@ import Testing
 @testable import FolioMCPConnection
 
 @Suite(.serialized) struct FolioMCPTLSConnectionTests {
-  @Test(.timeLimit(.minutes(1))) func sdkClientDiscoversCallsAndCancelsOverActualEncryptedLoopback() async throws {
+  @Test(.timeLimit(.minutes(2))) func sdkClientDiscoversCallsAndCancelsOverActualEncryptedLoopback() async throws {
     let probe = TLSProbe()
     let profile = try FolioMCPPairingProfile.generate()
+    // Near-limit 4 MiB payloads pass through several debug JSON codecs. Keep
+    // bounded deadlines below the production idle default without treating an
+    // eight-second codec budget as an authentication or transport contract.
     let configuration = try FolioMCPConnectionConfiguration(handshakeTimeout: .seconds(3),
-      idleTimeout: .seconds(8), advertisesBonjour: false, listensOnLoopback: true)
+      idleTimeout: .seconds(30), advertisesBonjour: false, listensOnLoopback: true)
     let server = try FolioMCPConnectionServer(server: makeServer(probe), profile: profile, configuration: configuration)
     let bound = try await server.start()
     let remote = try profile.withDirectEndpoint(host: "127.0.0.1", port: bound.port)
     let transport = try FolioMCPRemoteTransport(profile: remote, configuration: configuration)
     do {
       let client = try MCPClient(transport: transport, configuration: .init(
-        implementation: MCPImplementation(name: "Folio TLS test", version: "1"), capabilities: MCPClientCapabilities(), requestTimeout: .seconds(15),
+        implementation: MCPImplementation(name: "Folio TLS test", version: "1"), capabilities: MCPClientCapabilities(), requestTimeout: .seconds(45),
         metadataExtensions: ["folio.test": .string("preserved")]))
       let discovery = try await client.discover()
       #expect(discovery.supportedVersions == [MCPProtocolVersion.current.rawValue])
@@ -39,6 +42,7 @@ import Testing
         let large = try await client.callTool(MCPCallToolParams(name: "echo", arguments: ["text": .string(text)]))
         #expect(!large.isError)
         #expect(large.content == [.text(MCPTextContent(text: text))])
+        print("TLS_ROUNDTRIP_BYTES", byteCount)
       }
 
       let waiting = Task { try await client.callTool(MCPCallToolParams(name: "wait")) }

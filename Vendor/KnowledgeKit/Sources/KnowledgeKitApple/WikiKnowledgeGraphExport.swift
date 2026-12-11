@@ -52,6 +52,11 @@ extension WikiWorkspace {
           "domainLabel": value.domain, "evidence": references,
           "evidenceCurrentness": currentness[value.id]?.rawValue ?? "unknown"]
         if let provenance = value.provenance { node["authorship"] = GraphJSONLD.provenance(provenance) }
+        let modelMentions: [[String: Any]] = value.mentions.compactMap { mention in
+          guard currentEvidenceIDs.contains(mention.evidence.id), let provenance = mention.proposalProvenance else { return nil }
+          return ["evidence": ["@id": formatter.evidenceIRI(mention.evidence.id)], "authorship": GraphJSONLD.provenance(provenance)]
+        }
+        if !modelMentions.isEmpty { node["modelMentions"] = modelMentions }
         if let definition = value.definition { node["definition"] = formatter.text(definition, verifiedEvidenceIDs: currentEvidenceIDs) }
         try GraphJSONLD.append(node, to: &graph, usedBytes: &outputBytes)
       case .assertion(let value):
@@ -179,7 +184,7 @@ private struct GraphJSONLD {
   }
 
   static var context: [String: Any] {
-    ["@version": 1.1, "@vocab": "urn:folio:export:v1:",
+    ["@version": NSDecimalNumber(string: "1.1"), "@vocab": "urn:folio:export:v1:",
       "subject": ["@type": "@id"], "predicate": ["@type": "@id"], "object": ["@type": "@id"],
       "correspondingPredicate": ["@type": "@id"]]
   }

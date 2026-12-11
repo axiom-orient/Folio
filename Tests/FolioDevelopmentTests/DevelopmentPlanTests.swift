@@ -9,6 +9,8 @@ import Testing
   let commands = DevelopmentPlan(request).commands
   let build = try #require(commands.first { $0.executable == "/usr/bin/xcodebuild" })
   #expect(build.arguments.contains("generic/platform=iOS Simulator"))
+  #expect(build.arguments.contains("ARCHS=arm64"))
+  #expect(build.arguments.contains("ONLY_ACTIVE_ARCH=YES"))
   #expect(build.arguments.contains("CODE_SIGNING_ALLOWED=YES"))
   #expect(build.arguments.contains("CODE_SIGN_IDENTITY=-"))
   #expect(build.arguments.filter { $0.hasPrefix("DEVELOPMENT_TEAM=") } == ["DEVELOPMENT_TEAM="])

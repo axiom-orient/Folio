@@ -34,6 +34,7 @@ extension WikiAppModel {
   }
 
   private func open(_ location: WikiWorkspaceLocation, intent: FolioWorkspaceOpening.Intent) async {
+    cancelAutomaticKnowledgeSuggestions()
     guard !terminationRequested else { return }
     // Account revocation owns close and forget as one lane. A later selection
     // can start only after both effects have finished for the previous source.
@@ -153,6 +154,7 @@ extension WikiAppModel {
   #endif
 
   public func close() async {
+    cancelAutomaticKnowledgeSuggestions()
     await documentLibrary.drain()
     await nearby.stop()
     await session.close { [weak self] in self?.prepareWorkspaceClose() }
@@ -168,6 +170,7 @@ extension WikiAppModel {
   #if os(iOS)
   /// Called synchronously at the application lifecycle boundary before awaiting drain.
   public func restrictMobileAccess(protectedDataAvailable: Bool) {
+    cancelAutomaticKnowledgeSuggestions()
     mergeSelection = nil
     draftStore.stopPrivateInput()
     nearby.restrict()

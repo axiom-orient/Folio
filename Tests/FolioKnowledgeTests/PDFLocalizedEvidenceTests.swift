@@ -49,7 +49,7 @@ import FolioKnowledgeApple
   await fixture.workspace.close()
 }
 
-private func makePhysicsPDF() throws -> Data {
+func makePhysicsPDF() throws -> Data {
   let storage = NSMutableData()
   let consumer = try #require(CGDataConsumer(data: storage))
   var media = CGRect(x: 0, y: 0, width: 612, height: 792)

@@ -1,0 +1,26 @@
+{
+  "configurations": [
+    {
+      "id": "1D9EC75F-460D-47F2-A73D-FD5EA41F5B18",
+      "name": "Knowledge suggestions on iPhone",
+      "options": {}
+    }
+  ],
+  "defaultOptions": {
+    "codeCoverage": false,
+    "performanceAntipatternCheckerEnabled": false,
+    "testInteropMode": "complete"
+  },
+  "testTargets": [
+    {
+      "target": {
+        "containerPath": "container:Folio.xcodeproj",
+        "identifier": "E2BC834530A0A86D00CE7350",
+        "name": "FolioRuntimeChecks"
+      },
+      "parallelizable": false,
+      "selectedTests": ["FolioScannedSuggestionChecks/testLongKoreanScanResumesAndReopensAdoptedEvidence()"]
+    }
+  ],
+  "version": 1
+}

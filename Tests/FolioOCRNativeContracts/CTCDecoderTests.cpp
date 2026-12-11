@@ -100,12 +100,14 @@ void paddingCannotAcquireSourceAuthority() {
   assert(crossing.text == "A" && crossing.words.size() == 1);
   assert(crossing.words[0].left == 96 && crossing.words[0].right == 128 &&
          "A source-edge run is intersected with the physical crop.");
-  expectRuntimeError("non-whitespace run wholly in padding", [] {
-    decodePath({0, 0, 0, 0, 1, 1, 0, 0}, {"A"}, 64, 128, 128);
-  });
-  expectRuntimeError("a later padding-only character cannot hide behind a valid word prefix", [] {
-    decodePath({0, 1, 0, 0, 0, 2, 0, 0}, {"A", "B"}, 64, 128, 128);
-  });
+  const auto outside = decodePath({0, 0, 0, 0, 1, 1, 0, 0}, {"A"}, 64, 128, 128);
+  assert(outside.text.empty() && outside.words.empty() && outside.confidence == 0);
+  const auto noisy = decodePath({0, 1, 0, 0, 0, 2, 0, 0}, {"A", "B"}, 64, 128, 128);
+  const auto clean = decodePath({0, 1, 0, 0, 0, 0, 0, 0}, {"A", "B"}, 64, 128, 128);
+  assert(noisy.text == "A" && noisy.words.size() == 1);
+  assert(noisy.words[0].utf8Begin == 0 && noisy.words[0].utf8End == 1 &&
+         noisy.words[0].left == clean.words[0].left && noisy.words[0].right == clean.words[0].right &&
+         noisy.confidence == clean.confidence);
   const auto space = decodePath({0, 0, 0, 0, 2, 2, 0, 0}, {"A"}, 64, 128, 128);
   assert(space.text == " " && space.words.empty() &&
          "Whitespace in padding does not invent a word position.");
@@ -176,7 +178,7 @@ int main() {
   utf8AndMathematicalSymbolsStayUnchanged();
   std::cout << "PASS: unchanged Hangul UTF-8 and complete mathematical symbols\n";
   paddingCannotAcquireSourceAuthority();
-  std::cout << "PASS: physical crop intersection and padding-only rejection\n";
+  std::cout << "PASS: physical crop intersection and padding-only text exclusion\n";
   invalidSchemasFailBeforePublishingText();
   std::cout << "PASS: malformed tensor, probability, geometry and dictionary rejection\n";
 }

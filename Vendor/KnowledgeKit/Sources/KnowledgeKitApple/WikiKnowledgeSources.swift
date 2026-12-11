@@ -1,16 +1,31 @@
 import Foundation
 import FolioKnowledge
 
+struct WikiKnowledgeSuggestionSection {
+  let blocks: [WikiKnowledgeEvidence]
+  let total: Int
+  let incomplete: Bool
+  var page: WikiPDFKnowledgePage? = nil
+}
+
 extension WikiWorkspace {
   var knowledgeScopeID: String {
-    guard let namespace = managedLocalKnowledgeNamespace else { return pathKnowledgeScopeID }
+    guard let namespace = managedLocalKnowledgeNamespace else {
+      return pathKnowledgeScopeID(localStatePath: receiptDirectory.deletingLastPathComponent().path)
+    }
     return SourceDigest.sha256("folio.knowledge.local.v1:\(namespace.uuidString):\(workspaceID.uuidString)")
   }
 
-  private var pathKnowledgeScopeID: String {
-    var scope = [root.path, workspaceID.uuidString, receiptDirectory.deletingLastPathComponent().path]
+  private func pathKnowledgeScopeID(localStatePath: String) -> String {
+    var scope = [root.path, workspaceID.uuidString, localStatePath]
     if let knowledgeAccountScope { scope.append(knowledgeAccountScope.uuidString) }
     return SourceDigest.sha256((try? JSONEncoder().encode(scope)) ?? Data())
+  }
+
+  func acceptsKnowledgeScope(_ id: String) -> Bool {
+    id == knowledgeScopeID || id == pathKnowledgeScopeID(localStatePath: requestedLocalStatePath)
+      || (managedLocalKnowledgeNamespace != nil
+        && id == pathKnowledgeScopeID(localStatePath: receiptDirectory.deletingLastPathComponent().path))
   }
 
   /// Only currently admitted notes and PDF links declared by those notes enter the corpus.
@@ -59,37 +74,93 @@ extension WikiWorkspace {
       admittedDocumentIDs: admittedDocumentIDs)
   }
 
+  public func knowledgeSuggestionSources(documentID: String) async throws -> [WikiKnowledgeSource] {
+    let snapshot = try await refresh()
+    guard let document = snapshot.documents.first(where: { $0.id == documentID }) else {
+      throw WikiError.changedSource
+    }
+    let bytes = try knowledgeRead(path: document.relativePath, maximumBytes: 256 * 1024)
+    guard SourceDigest.sha256(bytes) == document.revision else { throw WikiError.changedSource }
+    guard try !WikiMarkdownParser.isDerivedKnowledgeNote(bytes: bytes) else { return [] }
+    var sources: [WikiKnowledgeSource] = []
+    if WikiAttachmentImport.unmodifiedPDFPath(in: document) == nil {
+      sources.append(knowledgeSource(document, path: document.relativePath, revision: document.revision,
+        kind: .markdown, scope: knowledgeScopeID))
+    }
+    for path in knowledgePDFLinks(document).sorted() {
+      try Task.checkCancellation()
+      let revision = SourceDigest.sha256(try knowledgeRead(path: path, maximumBytes: 50 * 1024 * 1024))
+      sources.append(knowledgeSource(document, path: path, revision: revision, kind: .pdf, scope: knowledgeScopeID))
+    }
+    return sources
+  }
+
+  /// One page or Markdown section at a time. Advancing a cursor never runs OCR
+  /// on a different source or on every page of a large PDF.
+  func knowledgeSuggestionBlocks(for source: WikiKnowledgeSource, section index: Int)
+    throws -> WikiKnowledgeSuggestionSection
+  {
+    let (document, bytes) = try knowledgeCurrentSource(source)
+    switch source.kind {
+    case .markdown:
+      guard document.sections.indices.contains(index) else { return .init(blocks: [], total: document.sections.count, incomplete: false) }
+      return .init(blocks: try knowledgeMarkdownBlocks(document, section: document.sections[index], source: source),
+        total: document.sections.count, incomplete: false)
+    case .pdf:
+      let count = try WikiPDFExtractor.pageCount(bytes)
+      guard (0..<count).contains(index) else { return .init(blocks: [], total: count, incomplete: false) }
+      var result = WikiKnowledgeSuggestionSection(blocks: [], total: count, incomplete: true)
+      try WikiPDFExtractor.forEachKnowledgePage(bytes, pageIndices: [index], ocr: pdfOCRProfile) { page in
+        result = .init(blocks: try knowledgePageBlocks(page, source: source), total: count,
+          incomplete: Self.incompleteKnowledgePage(page), page: page)
+      }
+      return result
+    }
+  }
+
+  private func knowledgeMarkdownBlocks(_ document: WikiDocument, section: WikiSection, source: WikiKnowledgeSource)
+    throws -> [WikiKnowledgeEvidence]
+  {
+    let reference = WikiEvidenceReference(workspaceID: workspaceID, document: document, section: section)
+    return try KnowledgeChunks.split(section.sourceText, baseOffset: section.range.lowerBound,
+      baseLine: section.range.startLine).map {
+        try knowledgeEvidence(source: source, sourceIndexRevision: source.indexRevision, text: $0.text,
+          location: .markdown(reference: reference, range: $0.range))
+      }
+  }
+
+  private static func incompleteKnowledgePage(_ page: WikiPDFKnowledgePage) -> Bool {
+    page.recognitionFailed || page.imageScanIncomplete || (page.native.extraction == .unreadable && page.regions.isEmpty)
+  }
+
+  func knowledgePageBlocks(_ page: WikiPDFKnowledgePage, source: WikiKnowledgeSource) throws -> [WikiKnowledgeEvidence] {
+    var blocks: [WikiKnowledgeEvidence] = []
+    if page.includesNative && page.native.extraction == .textLayer {
+      blocks += try knowledgePDFBlocks(page.native, source: source, sourceRevision: source.indexRevision)
+    }
+    for region in page.regions {
+      blocks += try knowledgePDFBlocks(region.page, source: source, sourceRevision: source.indexRevision, region: region.identity)
+    }
+    return blocks
+  }
+
   /// Rebuildable material only. Every returned quotation is verified again at publication.
   public func knowledgeBlocks(for source: WikiKnowledgeSource) throws -> WikiKnowledgeMaterial {
     let (document, bytes) = try knowledgeCurrentSource(source)
-    let sourceRevision = source.indexRevision
     var evidence: [WikiKnowledgeEvidence] = []
     var unreadable = 0
     var recognitionFailed = false
     switch source.kind {
     case .markdown:
       for section in document.sections {
-        let reference = WikiEvidenceReference(workspaceID: workspaceID, document: document, section: section)
-        for chunk in try KnowledgeChunks.split(section.sourceText, baseOffset: section.range.lowerBound,
-          baseLine: section.range.startLine) {
-          evidence.append(try knowledgeEvidence(source: source, sourceIndexRevision: sourceRevision, text: chunk.text,
-            location: .markdown(reference: reference, range: chunk.range)))
-        }
+        evidence += try knowledgeMarkdownBlocks(document, section: section, source: source)
       }
     case .pdf:
       try WikiPDFExtractor.forEachKnowledgePage(bytes, ocr: pdfOCRProfile) { page in
         try Task.checkCancellation()
         recognitionFailed = recognitionFailed || page.recognitionFailed
-        if page.recognitionFailed || page.imageScanIncomplete || (page.native.extraction == .unreadable && page.regions.isEmpty) {
-          unreadable += 1
-        }
-        if page.includesNative && page.native.extraction == .textLayer {
-          evidence += try knowledgePDFBlocks(page.native, source: source, sourceRevision: sourceRevision)
-        }
-        for region in page.regions {
-          evidence += try knowledgePDFBlocks(region.page, source: source, sourceRevision: sourceRevision,
-            region: region.identity)
-        }
+        if Self.incompleteKnowledgePage(page) { unreadable += 1 }
+        evidence += try knowledgePageBlocks(page, source: source)
       }
     }
     try requireKnowledgeAccess()
@@ -165,6 +236,32 @@ extension WikiWorkspace {
     }
     try requireKnowledgeAccess()
     return result
+  }
+
+  /// Narrows a block from this invocation's extraction of the current original.
+  /// The caller rechecks its revision after awaiting the model. Review and
+  /// publication still use the strict reader on the saved evidence.
+  func knowledgeSuggestionQuote(_ quote: String, in block: WikiKnowledgeEvidence, page: WikiPDFKnowledgePage?)
+    throws -> WikiKnowledgeEvidence?
+  {
+    let range: WikiSourceRange
+    switch block.location {
+    case .markdown(_, let value), .pdf(_, _, let value, _, _): range = value
+    }
+    guard let span = try? KnowledgeChunks.quote(quote, in: block.text, range: range) else { return nil }
+    let location: WikiKnowledgeLocation
+    switch block.location {
+    case .markdown(let reference, _):
+      location = .markdown(reference: reference, range: span)
+    case .pdf(let index, let label, _, let hash, _):
+      guard let page else { throw WikiError.changedSource }
+      let representation = try page.representation(for: block.pdfRegion)
+      let bounds = KnowledgeChunks.bounds(span, on: representation, overlapping: block.pdfRegion != nil)
+      guard block.pdfRegion == nil || !bounds.isEmpty else { return nil }
+      location = .pdf(pageIndex: index, label: label, range: span, pageSHA256: hash, bounds: bounds)
+    }
+    return try knowledgeEvidence(source: block.source, sourceIndexRevision: block.source.indexRevision,
+      text: quote, location: location, pdfRegion: block.pdfRegion)
   }
 
   /// The reader displays the same admitted revision that provided the quotation.
@@ -333,10 +430,7 @@ extension WikiWorkspace {
   func knowledgeCurrentSource(_ source: WikiKnowledgeSource) throws -> (WikiDocument, Data) {
     try requireKnowledgeAccess()
     // Previously saved evidence remains usable at exactly its original paths.
-    guard source.scopeID == knowledgeScopeID
-      || (managedLocalKnowledgeNamespace != nil && source.scopeID == pathKnowledgeScopeID) else {
-      throw WikiError.changedSource
-    }
+    guard acceptsKnowledgeScope(source.scopeID) else { throw WikiError.changedSource }
     let ownerBytes = try knowledgeRead(path: source.documentPath, maximumBytes: 256 * 1024)
     guard try WikiMarkdownParser.isDerivedKnowledgeNote(bytes: ownerBytes) == false else { throw WikiError.changedSource }
     let document = try WikiMarkdownParser.document(relativePath: source.documentPath, bytes: ownerBytes)
@@ -471,6 +565,18 @@ private enum KnowledgeChunks {
     append()
     return output
   }
+  static func quote(_ quote: String, in text: String, range: WikiSourceRange) throws -> WikiSourceRange {
+    let bytes = Data(text.utf8), quoted = Data(quote.utf8)
+    guard !quote.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+      let match = bytes.range(of: quoted),
+      bytes.range(of: quoted, in: (match.lowerBound + 1)..<bytes.endIndex) == nil else {
+      throw WikiError.invalidSource("인용이 원문 블록에서 한 곳에 정확히 대응하지 않습니다.")
+    }
+    let line = range.startLine + lineBreakCount(bytes.prefix(match.lowerBound))
+    return WikiSourceRange(lowerBound: range.lowerBound + match.lowerBound, upperBound: range.lowerBound + match.upperBound,
+      startLine: line, endLine: line + lineBreakCount(quote.utf8) - trailingBreak(quote))
+  }
+
   static func text(_ range: WikiSourceRange, bytes: Data) throws -> String {
     let slice = try range.extract(from: bytes)
     let text = String(decoding: slice, as: UTF8.self)

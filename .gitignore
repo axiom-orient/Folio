@@ -4,6 +4,11 @@
 build/
 *.xcuserstate
 xcuserdata/
+DerivedData/
+*.xcresult/
+*.xcarchive/
+__pycache__/
+*.py[cod]
 
 # Local research sources, captures, and device verification records.
 /docs/Design/

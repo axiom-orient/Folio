@@ -213,8 +213,9 @@ public enum WikiPDFExtractor {
     }
   }
 
-  private static func visitPages(_ bytes: Data, pageIndices: Set<Int>?,
-    _ consume: (PDFPage?, WikiPDFPage) throws -> Void) throws {
+  static func pageCount(_ bytes: Data) throws -> Int { try openDocument(bytes).pageCount }
+
+  private static func openDocument(_ bytes: Data) throws -> PDFDocument {
     try Task.checkCancellation()
     guard !bytes.isEmpty, bytes.count <= 50 * 1024 * 1024 else {
       throw WikiError.invalidSource("PDF 원본은 비어 있지 않은 50 MiB 이하 파일이어야 합니다.")
@@ -228,6 +229,12 @@ public enum WikiPDFExtractor {
     guard document.pageCount > 0 else {
       throw WikiError.invalidSource("PDF 원본에 읽을 페이지가 없습니다.")
     }
+    return document
+  }
+
+  private static func visitPages(_ bytes: Data, pageIndices: Set<Int>?,
+    _ consume: (PDFPage?, WikiPDFPage) throws -> Void) throws {
+    let document = try openDocument(bytes)
     if let pageIndices, !pageIndices.allSatisfy({ $0 >= 0 && $0 < document.pageCount }) {
       throw WikiError.invalidSource("요청한 PDF 페이지가 원본 범위를 벗어났습니다.")
     }

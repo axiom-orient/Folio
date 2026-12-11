@@ -14,6 +14,7 @@ import Testing
   #expect(FolioReadingExcerpt.documentLine("> \\# Heat handbook") == nil)
   #expect(FolioReadingExcerpt.documentLine("> The flux coefficient is 42 W.") == "The flux coefficient is 42 W.")
   #expect(FolioReadingExcerpt.documentLine("> \\> 5 W") == "> 5 W")
+  #expect(FolioReadingExcerpt.documentLine("<!-- folio-relation: fingerprint -->") == nil)
 }
 
 @Test @MainActor func inlineFormattingAndLinksSurviveLineBreaks() throws {

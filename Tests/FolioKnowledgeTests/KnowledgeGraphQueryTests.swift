@@ -47,7 +47,9 @@ import Testing
     await fixture.workspace.close()
   }
 
-  @Test(.timeLimit(.minutes(1))) func aScanBudgetResumesPastOrdinaryDocumentsInsteadOfRepeatingThePrefix() async throws {
+  // Several full reads of 2,001 fixture files verify pagination, not a one-minute
+  // filesystem throughput target. Keep a bounded deadline on smaller hosts.
+  @Test(.timeLimit(.minutes(2))) func aScanBudgetResumesPastOrdinaryDocumentsInsteadOfRepeatingThePrefix() async throws {
     let fixture = try KnowledgeFixture(); defer { fixture.remove() }
     try await savePersonal("zz-last", name: "마지막 개인 개념", in: fixture)
     #expect(try await fixture.workspace.knowledgeGraphInventory().complete)

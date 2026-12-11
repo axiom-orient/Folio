@@ -1,3 +1,4 @@
+import Darwin
 import Foundation
 import FolioKnowledge
 import ZIPFoundation
@@ -11,6 +12,23 @@ public enum WikiLocalStorage {
       ? .completeUntilFirstUserAuthentication : .complete
   }
   #endif
+  /// Resolve an existing ancestor before appending any missing components.
+  /// Foundation can leave system aliases such as /var unresolved for a missing tail.
+  package static func canonicalDirectoryLocation(_ url: URL) throws -> URL {
+    var ancestor = url.standardizedFileURL
+    var missing: [String] = []
+    while true {
+      var info = stat()
+      if lstat(ancestor.path, &info) == 0 { break }
+      guard errno == ENOENT, ancestor.path != "/" else { throw WikiError.invalidPath(url.path) }
+      missing.append(ancestor.lastPathComponent)
+      ancestor.deleteLastPathComponent()
+    }
+    var resolved = ancestor.resolvingSymlinksInPath()
+    for component in missing.reversed() { resolved.appendPathComponent(component, isDirectory: true) }
+    return resolved.standardizedFileURL
+  }
+
   public static func createDirectory(_ url: URL) throws {
     #if os(iOS)
     let attributes: [FileAttributeKey: Any] = [.posixPermissions: 0o700, .protectionKey: protection]

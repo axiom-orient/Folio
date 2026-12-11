@@ -11,7 +11,8 @@ struct FolioIOSApp: App {
   @State private var connection = FolioAppConnection()
   init() {
     let model = WikiAppModel(knowledgeSearchProviders: .init(
-      embedding: MultilingualE5Embedding(), relevance: MultilingualMiniLMRelevance()))
+      embedding: MultilingualE5Embedding(), relevance: MultilingualMiniLMRelevance()),
+      knowledgeSuggestionProvider: FolioOnDeviceKnowledgeSuggestions())
     _model = State(initialValue: model); delegate.model = model
   }
   var body: some Scene { WindowGroup("Folio") {

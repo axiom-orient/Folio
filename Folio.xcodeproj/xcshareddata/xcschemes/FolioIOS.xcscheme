@@ -30,6 +30,7 @@
       <TestPlans>
          <TestPlanReference reference = "container:FolioOCRMigrationChecks.xctestplan" />
          <TestPlanReference reference = "container:FolioOCRChecks.xctestplan" default = "YES" />
+         <TestPlanReference reference = "container:FolioKnowledgeDeviceChecks.xctestplan" />
          <TestPlanReference
             reference = "container:FolioDeviceChecks.xctestplan">
          </TestPlanReference>

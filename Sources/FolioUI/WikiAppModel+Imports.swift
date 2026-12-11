@@ -100,6 +100,7 @@ extension WikiAppModel {
         return false
       }
       markdownImports.finish(submission, for: key)
+      enqueueKnowledgeSuggestions(documentID: submission.id)
       message = nil
       return true
     } catch {

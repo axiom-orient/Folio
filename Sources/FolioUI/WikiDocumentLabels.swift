@@ -63,6 +63,7 @@ enum FolioReadingExcerpt {
   static func documentLine(_ source: String) -> String? {
     var line = source.trimmingCharacters(in: .whitespacesAndNewlines)
     while line.hasPrefix("> ") { line = String(line.dropFirst(2)).trimmingCharacters(in: .whitespaces) }
+    if line.hasPrefix("<!--"), line.range(of: "-->")?.upperBound == line.endIndex { return nil }
     let text = plain(String(line.prefix(240)))
     guard !text.isEmpty, !text.hasPrefix("#"), !text.hasPrefix("```"), !text.hasPrefix("|"),
       !text.hasPrefix("확인일:"), text != "---", text != ">" else { return nil }

@@ -1,6 +1,7 @@
 import Darwin
 import Foundation
 import FolioKnowledge
+import FolioKnowledgeApple
 
 /// Validates the host's derived-storage tree before any directory, registry,
 /// lock or index is created. A symlink is never adopted as a new state location.
@@ -9,22 +10,9 @@ struct FolioStatePaths {
   private let base: URL
   private let sourceRoot: URL
 
-  /// Foundation leaves `/var` unresolved when a URL has a missing tail. Resolve
-  /// an existing ancestor first, then restore the missing names without I/O
-  /// effects. The result is stable before and after creating the directory.
   static func canonicalDirectoryLocation(_ url: URL) throws -> URL {
-    var ancestor = url.standardizedFileURL
-    var missing: [String] = []
-    while true {
-      var info = stat()
-      if lstat(ancestor.path, &info) == 0 { break }
-      guard errno == ENOENT, ancestor.path != "/" else { throw FolioError.recoveryDamaged }
-      missing.append(ancestor.lastPathComponent)
-      ancestor.deleteLastPathComponent()
-    }
-    var resolved = ancestor.resolvingSymlinksInPath()
-    for component in missing.reversed() { resolved.appendPathComponent(component, isDirectory: true) }
-    return resolved.standardizedFileURL
+    do { return try WikiLocalStorage.canonicalDirectoryLocation(url) }
+    catch { throw FolioError.recoveryDamaged }
   }
 
   init(configuration: FolioConfiguration, sourceRoot: URL) throws {

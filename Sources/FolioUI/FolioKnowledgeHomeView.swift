@@ -46,6 +46,7 @@ struct FolioKnowledgeHomeView: View {
   @State private var editor: Editor?
   @State private var exportDocument: FolioKnowledgeJSONDocument?
   @State private var showingExport = false
+  @State private var showingMap = false
   @State private var preparingExport = false
   @State private var exportTask: Task<Void, Never>?
   #if os(iOS)
@@ -107,6 +108,7 @@ struct FolioKnowledgeHomeView: View {
         }
       }
     }
+    .sheet(isPresented: $showingMap) { FolioKnowledgeMapView(model: model, window: window) }
     .task(id: loadID) { await load(loadID) }
     .sheet(item: $editor) { selection in
       FolioPersonalKnowledgeView(model: model, kind: selection == .concept ? .concept : .thought) { route in
@@ -133,6 +135,8 @@ struct FolioKnowledgeHomeView: View {
   }
   private var listing: some View {
     List {
+      Button("개인 지식 지도", systemImage: "point.3.connected.trianglepath.dotted") { showingMap = true }
+        .accessibilityIdentifier("knowledge-map-open")
       if loading { ProgressView("지식 불러오는 중…") }
       if preparingExport { ProgressView("내보낼 지식 준비 중…") }
       if let message {
@@ -231,7 +235,8 @@ struct FolioKnowledgeHomeView: View {
     }
   }
   @ViewBuilder private func detail(_ route: WikiWindowState.KnowledgeRoute) -> some View {
-    FolioKnowledgeDetailView(model: model, window: window, inventory: inventory, route: route,
+    FolioKnowledgeDetailView(model: model, window: window, navigationPath: $window.knowledgePath,
+      inventory: inventory, route: route,
       initialNode: nodes.first { $0.reference == route.reference }).id(route)
   }
   private var conceptNodes: [WikiKnowledgeGraphNode] { nodes.filter { $0.state == "accepted" && $0.reference.kind == .concept && filter != .assertion } }

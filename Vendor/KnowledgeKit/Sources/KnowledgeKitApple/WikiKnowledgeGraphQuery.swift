@@ -399,16 +399,28 @@ extension WikiWorkspace {
     var pending = seeds.sorted { $0.id < $1.id }
     var offset = 0
     var truncated = false
-    func include(_ reference: WikiKnowledgeNodeReference) {
-      guard available.contains(reference.recordID) else { return }
+    func retain(_ reference: WikiKnowledgeNodeReference) -> Bool {
+      guard available.contains(reference.recordID) else { return false }
       if !selected.contains(reference.recordID) {
-        guard selected.count < maximumRecords else { truncated = true; return }
+        guard selected.count < maximumRecords else { truncated = true; return false }
         selected.insert(reference.recordID)
       }
+      return true
+    }
+    func include(_ reference: WikiKnowledgeNodeReference) {
+      guard retain(reference) else { return }
       if queued.insert(reference).inserted { pending.append(reference) }
     }
     // Seeds are already queued; include them before expanding any relations.
     for seed in pending { include(seed) }
+    // An assertion's own endpoints identify the selected record without
+    // expanding its neighborhood through records that do not refer to it.
+    for seed in pending where seed.kind == .assertion && selected.contains(seed.recordID) {
+      if case .binary(let subject, _, let object)? = indexes[seed.recordID]?.form {
+        _ = retain(subject)
+        if let target = object.node { _ = retain(target) }
+      }
+    }
     while offset < pending.count {
       try Task.checkCancellation()
       let reference = pending[offset]; offset += 1
@@ -661,4 +673,129 @@ private struct GraphCursor: Codable {
   let snapshotRevision: String
   let schemaRevision: String?
   let afterDocumentID: String
+}
+
+public struct WikiKnowledgeMapPage: Sendable {
+  public struct Connection: Sendable, Identifiable {
+    public let id: String
+    public let subject: WikiKnowledgeNodeReference
+    public let object: WikiKnowledgeNodeReference
+    public let predicate: WikiKnowledgePredicateDefinition
+    public let record: WikiKnowledgeAssertionRecord
+  }
+  public let nodes: [WikiKnowledgeGraphNode]
+  public let connections: [Connection]
+  public let nextCursor: String?
+  public let complete: Bool
+  public let omittedConnections: Int
+  public let fingerprint: String
+}
+
+extension WikiWorkspace {
+  private struct MapCursor: Codable {
+    let scope: WikiKnowledgeGraphScope
+    let focus: WikiKnowledgeNodeReference?
+    let query: String
+    let depth: Int
+    let offset: Int
+    let fingerprint: String
+    let sourceScope: String
+  }
+
+  public func knowledgeMapPage(scope: WikiKnowledgeGraphScope = .init(), focus: WikiKnowledgeNodeReference? = nil,
+    query: String = "", depth: Int = 1, cursor: String? = nil, limit: Int = 40
+  ) async throws -> WikiKnowledgeMapPage {
+    guard (2...60).contains(limit), (1...2).contains(depth), query.utf8.count <= 1024, !query.contains("\0") else {
+      throw WikiError.invalidSource("지도 범위 또는 검색어를 확인해 주세요.")
+    }
+    _ = try focus?.validated()
+    var read = try await knowledgeGraphRead(scope: scope, requiredReferences: focus.map { [$0] } ?? [],
+      maximumScan: focus == nil ? 32_768 : 2_000)
+    let inventory = read.inventory
+    let offset: Int
+    if let cursor {
+      guard cursor.utf8.count <= 8192, let bytes = Data(base64Encoded: cursor),
+        let page = try? JSONDecoder().decode(MapCursor.self, from: bytes),
+        page.scope == scope, page.focus == focus, page.query == query, page.depth == depth,
+        page.fingerprint == inventory.fingerprint, page.sourceScope == knowledgeScopeID, page.offset >= 0 else {
+        throw WikiError.changedSource
+      }
+      offset = page.offset
+    } else { offset = 0 }
+    let active = Self.graphNodes(inventory).filter { $0.state == "accepted" && !inventory.unresolvedRevisionIDs.contains($0.reference.recordID) }
+    let available = Set(active.map(\.reference))
+    let definitions = Dictionary(uniqueKeysWithValues: inventory.predicates.map { ($0.id, $0) })
+    let possible = inventory.assertions.compactMap { record -> WikiKnowledgeMapPage.Connection? in
+      let claim = record.assertion
+      guard claim.state == .accepted, !inventory.unresolvedRevisionIDs.contains(claim.id),
+        inventory.bindingCurrentness[claim.id] == true, let form = claim.form, case .binary(let subject, let id, let value) = form,
+        let object = value.node, available.contains(subject), available.contains(object),
+        let predicate = definitions[id] else { return nil }
+      return .init(id: claim.id, subject: subject, object: object, predicate: predicate, record: record)
+    }.sorted { $0.id < $1.id }
+
+    var included = available
+    var reachedLimit = false
+    if let focus {
+      guard available.contains(focus) else { throw WikiError.changedSource }
+      included = [focus]
+      // Only current edges may bring another node into a focused neighborhood.
+      var frontier: Set<WikiKnowledgeNodeReference> = [focus]
+      var seen = Set<String>()
+      var remaining = 120
+      for _ in 0..<depth {
+        var next = Set<WikiKnowledgeNodeReference>()
+        for edge in possible where frontier.contains(edge.subject) || frontier.contains(edge.object) {
+          guard seen.insert(edge.id).inserted else { continue }
+          remaining -= 1
+          guard remaining >= 0 else { reachedLimit = true; break }
+          if try mapConnectionIsCurrent(edge, read: &read) {
+            next.formUnion([edge.subject, edge.object])
+          }
+        }
+        frontier = next.subtracting(included)
+        included.formUnion(next)
+      }
+    }
+    let matched = active.filter { node in
+      guard included.contains(node.reference) else { return false }
+      if node.reference == focus || query.isEmpty { return true }
+      if case .concept(let record) = node.record {
+        return Self.graphMatches(query, in: record.concept.labels.flatMap { [$0.preferred] + $0.aliases } + [record.concept.domain])
+      }
+      return Self.graphMatches(query, in: [node.title])
+    }
+    let size = focus == nil ? limit : max(1, limit - 1)
+    let options = matched.filter { $0.reference != focus }
+    let visible = options.dropFirst(offset).prefix(size)
+    let nodes = active.filter { $0.reference == focus } + visible
+    let refs = Set(nodes.map(\.reference))
+    var edges: [WikiKnowledgeMapPage.Connection] = []
+    var omitted = 0
+    for edge in possible where refs.contains(edge.subject) && refs.contains(edge.object) {
+      try Task.checkCancellation()
+      guard edges.count + omitted < 120 else { omitted += 1; continue }
+      if try mapConnectionIsCurrent(edge, read: &read) { edges.append(edge) }
+      else { omitted += 1 }
+    }
+    try await validateGraphRead(read)
+    let next = offset + visible.count
+    let token = next < options.count ? try JSONEncoder().encode(MapCursor(scope: scope, focus: focus, query: query,
+      depth: depth, offset: next, fingerprint: inventory.fingerprint, sourceScope: knowledgeScopeID)).base64EncodedString() : nil
+    return .init(nodes: nodes, connections: edges, nextCursor: token,
+      complete: inventory.complete && omitted == 0 && token == nil && !reachedLimit,
+      omittedConnections: omitted, fingerprint: inventory.fingerprint)
+  }
+
+  private func mapConnectionIsCurrent(_ edge: WikiKnowledgeMapPage.Connection, read: inout WikiKnowledgeGraphRead) throws -> Bool {
+    for id in [edge.id, edge.subject.recordID, edge.object.recordID] where !read.strictRecordIDs.contains(id) {
+      guard let raw = read.rawRecords[id] else { return false }
+      do {
+        guard try knowledgeGraphBindingIsCurrent(raw, validateEvidence: true) else { return false }
+        read.strictRecordIDs.insert(id)
+      } catch is CancellationError { throw CancellationError() }
+      catch { return false }
+    }
+    return true
+  }
 }

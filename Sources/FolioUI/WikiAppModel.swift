@@ -48,6 +48,11 @@ public final class WikiAppModel {
   let documentLibrary = FolioDocumentLibrary()
   let markdownImports = FolioMarkdownImports()
   @ObservationIgnored let knowledgeSaves = FolioKnowledgeSaves()
+  @ObservationIgnored var knowledgeSuggestionProvider: (any WikiKnowledgeSuggestionProvider)?
+  @ObservationIgnored var knowledgeSuggestionTask: Task<Void, Never>?
+  @ObservationIgnored var queuedKnowledgeSources: [String: String?] = [:]
+  var knowledgeSuggestionRefreshID = UUID()
+  var knowledgeSuggestionMessage: String?
   var drafts: [String: Draft] { draftStore.drafts }
   var legacyDrafts: [String: Draft] { draftStore.legacyDrafts }
   var savingDocuments: Set<String> { draftStore.savingDocuments }
@@ -79,7 +84,8 @@ public final class WikiAppModel {
   public convenience init(connectProvider: (@MainActor (WikiSearchService, @escaping @MainActor (String) -> Void) async -> Void)? = nil,
     disconnectProvider: (@MainActor () async -> Void)? = nil,
     nearbyEnabled: Bool = true, migrateLegacyStorage: Bool = true,
-    knowledgeSearchProviders: FolioKnowledgeSearchProviders? = nil
+    knowledgeSearchProviders: FolioKnowledgeSearchProviders? = nil,
+    knowledgeSuggestionProvider: (any WikiKnowledgeSuggestionProvider)? = nil
   ) {
     let storageAccess = FolioStorageAccess()
     let session = FolioWorkspaceSession(storageAccess: storageAccess,
@@ -88,6 +94,7 @@ public final class WikiAppModel {
     self.init(session: session, storageAccess: storageAccess, history: FolioLibraryHistory(),
       nearbyEnabled: nearbyEnabled, migrateLegacyStorage: migrateLegacyStorage,
       cloudToken: FileManager.default.ubiquityIdentityToken)
+    self.knowledgeSuggestionProvider = knowledgeSuggestionProvider
   }
 
   /// Internal composition permits isolated stores and workspace roots without
@@ -229,7 +236,9 @@ public final class WikiAppModel {
       guard let self else { return false }
       window.query = ""; window.selectedDocumentID = record.noteID
       await self.loadSelection(window)
-      return generation == self.workspaceGeneration
+      guard generation == self.workspaceGeneration else { return false }
+      self.enqueueKnowledgeSuggestions(documentID: record.noteID, attachment: record.relativePath)
+      return true
     }
   }
 

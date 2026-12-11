@@ -133,23 +133,25 @@ CTCDecoded decodeCTC(const float* logits, std::size_t count, int timeSteps, int 
   CTCWord word;
   bool hasWord = false;
   double confidenceSum = 0;
+  std::size_t retainedRuns = 0;
   auto flush = [&] {
     if (hasWord) { decoded.words.push_back(word); }
     hasWord = false;
   };
   for (const auto& run : runs) {
+    const auto first = static_cast<std::uint64_t>(run.first) *
+                       static_cast<std::uint64_t>(paddedWidth);
+    // Padding has no source pixels. Discard its hallucinated characters before
+    // adding them to the transcript, while preserving located words.
+    if (run.label != space && first >= validExtent) continue;
     confidenceSum += run.score;
+    ++retainedRuns;
     const auto begin = decoded.text.size();
     decoded.text += run.label == space ? std::string(" ") : dictionary[static_cast<std::size_t>(run.label - 1)];
     if (run.label == space) { flush(); continue; }
 
-    const auto first = static_cast<std::uint64_t>(run.first) *
-                       static_cast<std::uint64_t>(paddedWidth);
     const auto end = static_cast<std::uint64_t>(run.end) *
                      static_cast<std::uint64_t>(paddedWidth);
-    if (first >= validExtent) {
-      throw std::runtime_error("OCR emitted non-whitespace text wholly inside input padding.");
-    }
     // Equivalent to t/T * paddedWidth/resizedWidth * rectifiedWidth. Integer
     // products decide whether a run is in padding without a floating tolerance.
     // A run crossing the physical crop edge is intersected with that crop.
@@ -172,7 +174,7 @@ CTCDecoded decodeCTC(const float* logits, std::size_t count, int timeSteps, int 
     }
   }
   flush();
-  if (!runs.empty()) { decoded.confidence = confidenceSum / static_cast<double>(runs.size()); }
+  if (retainedRuns != 0) { decoded.confidence = confidenceSum / static_cast<double>(retainedRuns); }
   return decoded;
 }
 

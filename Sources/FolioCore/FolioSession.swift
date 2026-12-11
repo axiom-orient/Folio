@@ -769,6 +769,33 @@ extension FolioSession {
     }
   }
 
+  public func knowledgeSuggestionSources(documentID: String) async throws -> [WikiKnowledgeSource] {
+    try await withKnowledgeGraphRead { try await $0.knowledgeSuggestionSources(documentID: documentID) }
+  }
+
+  public func knowledgeSuggestionReview(for source: WikiKnowledgeSource) async throws -> WikiKnowledgeSuggestionReview {
+    try await withKnowledgeGraphRead { try await $0.knowledgeSuggestionReview(for: source) }
+  }
+
+  public func generateKnowledgeSuggestions(for source: WikiKnowledgeSource, provider: any WikiKnowledgeSuggestionProvider,
+    maximumBatches: Int = 8) async throws -> WikiKnowledgeSuggestionReview {
+    try await withKnowledgeGraphRead {
+      try await $0.generateKnowledgeSuggestions(for: source, provider: provider, maximumBatches: maximumBatches)
+    }
+  }
+
+  public func reviewKnowledgeSuggestion(_ id: String, source: WikiKnowledgeSource,
+    decision: WikiKnowledgeSuggestionDecision) async throws -> WikiKnowledgeSuggestionReview {
+    try await withWorkspaceWrite { try await $0.reviewKnowledgeSuggestion(id, source: source, decision: decision) }
+  }
+
+  public func knowledgeMapPage(scope: WikiKnowledgeGraphScope = .init(), focus: WikiKnowledgeNodeReference? = nil,
+    query: String = "", depth: Int = 1, cursor: String? = nil, limit: Int = 40) async throws -> WikiKnowledgeMapPage {
+    try await withKnowledgeGraphRead {
+      try await $0.knowledgeMapPage(scope: scope, focus: focus, query: query, depth: depth, cursor: cursor, limit: limit)
+    }
+  }
+
   private func withKnowledgeGraphRead<Result: Sendable>(
     _ read: (WikiWorkspace) async throws -> Result
   ) async throws -> Result {

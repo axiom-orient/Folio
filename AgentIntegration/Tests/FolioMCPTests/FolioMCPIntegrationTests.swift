@@ -193,8 +193,13 @@ import MCPStdioClient
   private func binary(_ name: String) throws -> URL {
     let integration = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
       .deletingLastPathComponent().deletingLastPathComponent()
-    return try #require([".build/debug/" + name, ".build/out/Products/Debug/" + name]
-      .map { integration.appendingPathComponent($0) }.first { FileManager.default.isExecutableFile(atPath: $0.path) })
+    var candidates = [URL]()
+    if let path = ProcessInfo.processInfo.environment["FOLIO_TEST_BINARY_DIR"] {
+      candidates.append(URL(fileURLWithPath: path, isDirectory: true).appendingPathComponent(name))
+    }
+    candidates += [".build/debug/" + name, ".build/out/Products/Debug/" + name]
+      .map { integration.appendingPathComponent($0) }
+    return try #require(candidates.first { FileManager.default.isExecutableFile(atPath: $0.path) })
   }
 
   private func cli(_ arguments: [String], input: MCPJSONValue, base: URL, useInputFile: Bool = false) async throws -> (code: Int32, json: MCPJSONValue) {

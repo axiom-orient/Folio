@@ -38,12 +38,12 @@ struct FolioKnowledgeAssertionView: View {
 
   init(model: WikiAppModel, focus: WikiKnowledgeEvidence, candidates: [WikiKnowledgeEvidence] = [],
     conceptID: String? = nil, existing: WikiKnowledgeAssertionRecord? = nil,
-    review: WikiKnowledgeAssertionReview? = nil, onSaved: (() -> Void)? = nil) {
+    review: WikiKnowledgeAssertionReview? = nil, useAllInitialEvidence: Bool = false, onSaved: (() -> Void)? = nil) {
     self.model = model; self.focus = focus; self.existing = existing; self.review = review
     self.onSaved = onSaved
     generation = model.workspaceGeneration; recordID = existing?.assertion.id ?? UUID().uuidString.lowercased()
     let old = existing?.assertion
-    _statement = State(initialValue: old?.statement.text ?? Self.initialStatement(focus.text))
+    _statement = State(initialValue: old?.statement.text ?? (useAllInitialEvidence ? "" : Self.initialStatement(focus.text)))
     _conditions = State(initialValue: old?.conditions.map { ConditionInput(text: $0.text) } ?? [ConditionInput(text: "")])
     _value = State(initialValue: old?.value?.text ?? "")
     _unit = State(initialValue: old?.unit?.text ?? "")
@@ -55,10 +55,11 @@ struct FolioKnowledgeAssertionView: View {
         && $0.source.revision == focus.source.revision
     })
     _evidence = State(initialValue: pool.filter { seen.insert($0.id).inserted })
-    _expandedEvidence = State(initialValue: Set(old?.allEvidence.map(\.id) ?? [focus.id]))
-    _selected = State(initialValue: Set(old?.allEvidence.map(\.id) ?? [focus.id]))
+    let initiallySelected = old?.allEvidence.map(\.id) ?? (useAllInitialEvidence ? pool.map(\.id) : [focus.id])
+    _expandedEvidence = State(initialValue: Set(initiallySelected))
+    _selected = State(initialValue: Set(initiallySelected))
     _roles = State(initialValue: Dictionary(uniqueKeysWithValues: old?.evidence.map { ($0.evidence.id, $0.role) }
-      ?? [(focus.id, .support)]))
+      ?? Set(initiallySelected).map { ($0, .support) }))
     _selectedConcepts = State(initialValue: Set(old?.conceptIDs ?? conceptID.map { [$0] } ?? []))
   }
 

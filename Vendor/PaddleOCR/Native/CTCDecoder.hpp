@@ -42,8 +42,9 @@ struct CTCDecoded {
 // and the final class is space. Production validates the pinned Korean model's
 // 11945 dictionary entries / 11947 classes before calling this generic decoder.
 // Word left/right are pixel x positions in the rectified recognition crop.
-// Invalid tensors, dictionaries or unlocatable non-whitespace text throw
-// std::runtime_error; no partial result or substitute position is published.
+// Non-whitespace tokens wholly in right padding are discarded before decoding
+// the transcript. Invalid tensors, dictionaries or source geometry still throw
+// std::runtime_error without publishing a substitute position.
 CTCDecoded decodeCTC(const float* logits, std::size_t count, int timeSteps, int classes,
                      const std::vector<std::string>& dictionary, int resizedWidth,
                      int paddedWidth, int rectifiedWidth);

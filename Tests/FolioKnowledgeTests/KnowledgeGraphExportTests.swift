@@ -12,6 +12,12 @@ import Testing
 
     let firstExport = try await first.workspace.exportKnowledgeGraphJSONLD(includeDerived: true)
     #expect(firstExport.complete)
+    let json = String(decoding: firstExport.data, as: UTF8.self)
+    #expect(json.range(of: #""@version"\s*:\s*1\.1(?=\s*[,}])"#, options: .regularExpression) != nil)
+    #expect(json.contains("1.1000000000000001"))
+    if let output = ProcessInfo.processInfo.environment["FOLIO_JSONLD_TEST_OUTPUT"] {
+      try firstExport.data.write(to: URL(fileURLWithPath: output), options: .atomic)
+    }
     let firstGraph = try graph(firstExport)
     let firstIDs = try resourceIDs(firstGraph)
     let repeated = try await first.workspace.exportKnowledgeGraphJSONLD(includeDerived: true)
@@ -80,7 +86,7 @@ import Testing
       try await save(relation, in: fixture)
     }
     for id in ["note-old", "note-new"] {
-      let thought = WikiKnowledgeAssertion(id: id, statement: .init(text: "내 기록", citations: [], origin: .unquoted),
+      let thought = WikiKnowledgeAssertion(id: id, statement: .init(text: "내 기록 1.1000000000000001", citations: [], origin: .unquoted),
         conceptIDs: ["a"], evidence: [], form: .text, provenance: .init(origin: .userAuthored),
         revises: id == "note-new" ? .init(kind: .assertion, recordID: "note-old") : nil)
       try await save(thought, in: fixture)

@@ -105,7 +105,9 @@ extension WikiAppModel {
         let saved = snapshot?.documents.first(where: { $0.relativePath == draft.path }), saved.id != id {
         window.selectedDocumentID = saved.id; await loadSelection(window)
       }
-      if snapshot?.documents.contains(where: { $0.relativePath == draft.path }) != true {
+      if let current = snapshot?.documents.first(where: { $0.relativePath == draft.path }) {
+        enqueueKnowledgeSuggestions(documentID: current.id)
+      } else {
         message = "원문을 저장했습니다. 메타데이터 오류를 고치면 검색과 연결을 다시 사용할 수 있습니다."
         await showSourceRepair(path: draft.path)
       }
@@ -227,6 +229,7 @@ extension WikiAppModel {
       drafts[created.id] != nil else { return false }
     window.editorStartsAtEnd = editing
     window.isEditing = editing
+    enqueueKnowledgeSuggestions(documentID: created.id)
     return true
   }
 }

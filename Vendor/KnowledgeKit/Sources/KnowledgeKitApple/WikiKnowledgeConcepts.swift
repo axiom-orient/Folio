@@ -5,8 +5,12 @@ import FolioKnowledge
 public struct WikiKnowledgeConceptMention: Codable, Hashable, Sendable {
   public let evidence: WikiKnowledgeEvidence
   public let isDefinition: Bool
-  public init(evidence: WikiKnowledgeEvidence, isDefinition: Bool = false) {
+  public let proposalProvenance: WikiKnowledgeProvenance?
+  public init(evidence: WikiKnowledgeEvidence, isDefinition: Bool = false,
+    proposalProvenance: WikiKnowledgeProvenance? = nil
+  ) {
     self.evidence = evidence; self.isDefinition = isDefinition
+    self.proposalProvenance = proposalProvenance
   }
 }
 
@@ -64,6 +68,7 @@ public struct WikiKnowledgeConcept: Codable, Hashable, Sendable, Identifiable {
     guard Set(mentions.map { $0.evidence.id }).count == mentions.count else {
       throw WikiError.invalidSource("같은 원문 근거가 중복됐습니다.")
     }
+    for mention in mentions { _ = try mention.proposalProvenance?.validated() }
     if let definition {
       _ = try WikiKnowledgeAssertion(id: id, statement: definition,
         evidence: definition.origin == .unquoted ? [] : mentions.map { .init(evidence: $0.evidence) }, state: .accepted,

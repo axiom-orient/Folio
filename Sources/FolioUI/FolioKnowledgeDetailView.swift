@@ -7,6 +7,7 @@ import SwiftUI
 struct FolioKnowledgeDetailView: View {
   let model: WikiAppModel
   @Bindable var window: WikiWindowState
+  @Binding var navigationPath: [WikiWindowState.KnowledgeRoute]
   let inventory: WikiKnowledgeGraphInventory?
   let route: WikiWindowState.KnowledgeRoute
   var initialNode: WikiKnowledgeGraphNode? = nil
@@ -125,7 +126,7 @@ struct FolioKnowledgeDetailView: View {
     }
   }
   private func claimRow(_ record: WikiKnowledgeAssertionRecord) -> some View {
-    Button { window.knowledgePath.append(.assertion(record.assertion.id)) } label: {
+    Button { navigationPath.append(.assertion(record.assertion.id)) } label: {
       VStack(alignment: .leading, spacing: 4) {
         Text(record.assertion.statement.text).multilineTextAlignment(.leading)
         Text(folioKnowledgeOrigin(record.assertion.provenance, hasEvidence: !record.assertion.evidence.isEmpty))
@@ -159,12 +160,12 @@ struct FolioKnowledgeDetailView: View {
       if let inventory = graphInventory {
         FolioKnowledgeRelationView(model: model, subject: reference, inventory: inventory,
           subjectNode: exactNode ?? initialNode) { savedID in
-          window.knowledgeRefreshID = UUID(); window.knowledgePath.append(.assertion(savedID))
+          window.knowledgeRefreshID = UUID(); navigationPath.append(.assertion(savedID))
         }
       }
     case .thought:
       FolioPersonalKnowledgeView(model: model, kind: .thought, conceptID: concept?.concept.id) { saved in
-        window.knowledgeRefreshID = UUID(); window.knowledgePath.append(saved)
+        window.knowledgeRefreshID = UUID(); navigationPath.append(saved)
       }
     case .edit:
       if let assertion, case .binary(let subject, _, _) = assertion.assertion.form {
@@ -198,7 +199,7 @@ struct FolioKnowledgeDetailView: View {
               }.buttonStyle(.plain)
               DisclosureGroup("계산 근거") {
                 ForEach(relation.proof, id: \.assertionID) { step in
-                  Button { window.knowledgePath.append(.assertion(step.assertionID)) } label: {
+                  Button { navigationPath.append(.assertion(step.assertionID)) } label: {
                     Text(relationSentence(step.subject, predicateID: step.predicateID,
                       object: step.object, in: neighborhood.inventory)).font(.callout).multilineTextAlignment(.leading)
                       .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
@@ -319,7 +320,7 @@ struct FolioKnowledgeDetailView: View {
             Text(assertionTitle(record.assertion))
               .multilineTextAlignment(.leading).frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
           }.buttonStyle(.plain)
-          Button("기록 보기") { window.knowledgePath.append(.assertion(record.assertion.id)) }
+          Button("기록 보기") { navigationPath.append(.assertion(record.assertion.id)) }
             .font(.caption).frame(minHeight: 32)
         }.accessibilityElement(children: .contain)
           .accessibilityLabel(assertionTitle(record.assertion))
@@ -370,7 +371,7 @@ struct FolioKnowledgeDetailView: View {
     }
   }
   private func open(_ node: WikiKnowledgeNodeReference) {
-    window.knowledgePath.append(node.kind == .concept ? .concept(node.recordID) : .assertion(node.recordID))
+    navigationPath.append(node.kind == .concept ? .concept(node.recordID) : .assertion(node.recordID))
   }
   private func nodeName(_ reference: WikiKnowledgeNodeReference) -> String {
     (neighborhood?.inventory ?? inventory).map { folioKnowledgeName(reference, in: $0) } ?? "연결한 기록"

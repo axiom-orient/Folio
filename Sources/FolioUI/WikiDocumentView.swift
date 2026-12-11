@@ -20,6 +20,7 @@ struct WikiDocumentView: View {
   @State private var sendSource: FolioSendSource?
   @State private var assertionSelection: WikiKnowledgeAssertionReview?
   @State private var showingAssertions = false
+  @State private var showingSuggestions = false
   @State private var openingAssertion = false
   private var document: WikiDocument? { model.snapshot?.documents.first { $0.id == (documentID ?? window.selectedDocumentID) } }
   private var unavailableDocument: WikiDocument? {
@@ -87,6 +88,11 @@ struct WikiDocumentView: View {
     }
     .onChange(of: model.workspaceGeneration) { _, _ in window.savedCitation = nil }
     .onChange(of: model.hasOpenWorkspace) { _, open in if !open { window.savedCitation = nil } }
+    .sheet(isPresented: $showingSuggestions) {
+      if let document {
+        FolioKnowledgeSuggestionsView(model: model, window: window, documentID: document.id, revision: document.revision)
+      }
+    }
     .sheet(isPresented: $window.showConnections) {
       if let document {
         NavigationStack {
@@ -247,6 +253,10 @@ struct WikiDocumentView: View {
             model.openKnowledgeSearch(in: window, documentID: document.id)
           }
             .disabled(!model.hasOpenWorkspace).accessibilityIdentifier("knowledge-document-open")
+        }
+        if !isDerivedKnowledgeNote {
+          Button("개념·관계 제안", systemImage: "sparkle") { showingSuggestions = true }
+            .disabled(!model.hasOpenWorkspace)
         }
         Button("연결된 문서", systemImage: "link") { window.showConnections = true }
         if WikiAttachmentImport.unmodifiedPDFPath(in: document) == nil { attachmentMenu(for: document) }

@@ -8,6 +8,7 @@ public actor WikiWorkspace {
   public let projection: WikiProjection
   nonisolated let pdfOCRProfile: WikiPDFOCRProfile
   let receiptDirectory: URL
+  let requestedLocalStatePath: String
   let knowledgeAccountScope: UUID?
   let managedLocalKnowledgeNamespace: UUID?
   private let scanOwnerID = UUID()
@@ -50,7 +51,8 @@ public actor WikiWorkspace {
     self.validateSourceAccess = validateSourceAccess
     self.root = root.standardizedFileURL.resolvingSymlinksInPath()
     workspaceID = try Self.identity(at: self.root, validateSourceAccess: validateSourceAccess)
-    let local = localStateDirectory.standardizedFileURL.resolvingSymlinksInPath()
+    requestedLocalStatePath = localStateDirectory.standardizedFileURL.path
+    let local = try WikiLocalStorage.canonicalDirectoryLocation(localStateDirectory)
     guard !local.path.hasPrefix(self.root.path + "/"), local != self.root else {
       throw WikiError.invalidPath("Derived state must be outside the source workspace.")
     }
