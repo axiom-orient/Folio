@@ -142,6 +142,41 @@ struct ReasonerTests {
       .validate().issues.contains { $0.kind == .changedMeaning })
   }
 
+  @Test func overlappingCyclesExcludeEveryMemberRegardlessOfTraversalOrder() throws {
+    let nodes = ["a", "b", "c", "d", "e"].map { vertex($0) }
+    for (ab, ac) in [("1", "2"), ("2", "1")] {
+      let edges = try [edge(ab, "a", "b", "broader"), edge(ac, "a", "c", "broader"),
+        edge("ba", "b", "a", "broader"), edge("cb", "c", "b", "broader"),
+        edge("cd", "c", "d", "broader"), edge("de", "d", "e", "broader")]
+      let reasoner = Reasoner(nodes: nodes, premises: edges)
+      let cycle = try #require(try reasoner.validate().issues.first { $0.kind == .hierarchyCycle })
+      #expect(Set(cycle.assertionIDs) == [ab, ac, "ba", "cb"])
+      let fromC = try reasoner.relations(from: ref("c"))
+      #expect(fromC.relations.allSatisfy { $0.direct })
+      #expect(Set(fromC.relations.map(\.object)) == [ref("b"), ref("d")])
+      #expect(try reasoner.neighborhood(from: ref("e")).classification.relations.map(\.subject) == [ref("d")])
+    }
+  }
+
+  @Test func relatedConflictBlocksEveryProofButKeepsIndependentBranches() throws {
+    let nodes = ["a", "b", "c", "d", "e", "f"].map { vertex($0) }
+    let edges = try [edge("ab", "a", "b", "broader"), edge("ac", "a", "c", "broader"),
+      edge("bd", "b", "d", "broader"), edge("cd", "c", "d", "broader"),
+      edge("be", "b", "e", "broader"), edge("df", "d", "f", "broader")]
+    #expect(try Reasoner(nodes: nodes, premises: edges).paths(from: ref("a"), to: ref("d")).paths.count == 2)
+    let rules = Reasoner(nodes: nodes, premises: edges + [try edge("mix", "d", "a", "related")])
+    let validation = try rules.validate()
+    let conflict = try #require(validation.issues.first { $0.kind == .relatedHierarchyConflict })
+    #expect(Set(conflict.assertionIDs) == ["mix", "ab", "ac", "bd", "cd"])
+    #expect(try rules.paths(from: ref("a"), to: ref("d")).paths.isEmpty)
+    #expect(try rules.paths(from: ref("a"), to: ref("f")).paths.isEmpty)
+    #expect(try rules.paths(from: ref("a"), to: ref("e")).paths.first?.steps.map(\.assertionID) == ["ab", "be"])
+    let incoming = try rules.neighborhood(from: ref("f")).classification
+    #expect(Set(incoming.relations.map(\.subject)) == [ref("d"), ref("b"), ref("c")])
+    let limited = try rules.validate(maximumWork: validation.work - 1)
+    #expect(limited.truncated && !limited.complete && limited.work == validation.work - 1)
+  }
+
   private func ref(_ id: String, _ kind: RecordReference.Kind = .concept) -> RecordReference {
     .init(kind: kind, recordID: id)
   }

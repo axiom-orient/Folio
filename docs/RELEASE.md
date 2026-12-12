@@ -1,23 +1,23 @@
-# Folio v0.7.0
+# Folio v0.7.1
 
-[GitHub 소스 릴리스](https://github.com/axiom-orient/Folio/releases/tag/v0.7.0) · [개인 온톨로지](KNOWLEDGE_PLATFORM_IMPLEMENTATION.md) · [SDK](SWIFTPM_SDK.md)
+[GitHub 소스 릴리스](https://github.com/axiom-orient/Folio/releases/tag/v0.7.1) · [개인 온톨로지](KNOWLEDGE_PLATFORM_IMPLEMENTATION.md) · [SDK](SWIFTPM_SDK.md)
 
-## 적용 범위
+## 0.7.1의 변경 사항
 
-- **독립 코어**인 `FolioOntology`가 개념 종류, 관계 정의, 명제, 충돌과 추론을 담당한다. 저장·OCR·모델·화면은 코어 밖에 있다. 루트 패키지도 같은 소스를 사용한다.
-- **지식 조회**는 이름·별칭에서 시작해 정의, 직접 주장, 원문 근거, 분류, 추론의 전제와 모순을 함께 반환한다. 동명이의어는 사용자가 선택한다.
-- **자동 추출**은 개념·주장·관계를 제안한다. 채택 전에는 추론에 쓰지 않는다. PDF의 판독 품질이 낮은 구절은 모델 입력에서 제외하고 제외 범위를 기록한다.
-- **개발 API가 변경됐다.** 관계 정의와 참조를 직접 다루면 `FolioOntology`를 가져와 `OntologyProfile`, `RecordReference`, `ConceptKind`, `AssertionPolarity` 등을 사용한다. 기기 내 추출기는 `FolioCore`에서 제공한다. 기존 ID만 참조하는 연결과 개념 자체의 변경을 구분한다.
+- 이름과 별칭 조회는 일치한 개념에만 1,000건 한도를 적용한다. 이름이 겹치면 ID를 선택한다.
+- 저장 대기 중에는 파일 판본을 확인한다. 이번 버전에서 저장한 주장은 연결된 개념의 이름이나 별칭만 바뀌어도 유지된다. 의미 해시가 없는 기존 주장은 판본이 바뀌면 다시 검토해야 한다.
+- 원문과 연결을 확인한 긍정·부정 관계만 모순으로 판정한다. 근거가 바뀐 기록은 보존하고 재확인이 필요하다고 표시한다.
+- 겹친 순환 전체를 추론에서 제외한다. 여러 경로로 이어지는 상하 관계와 관련 관계가 충돌하면 해당 구간을 지나는 추론만 막는다.
 
-모순 판별은 조건·값·단위·판본이 일치하는 구조화된 관계의 긍정과 부정을 비교한다. 자유 문장의 진위 판정, 단위 변환, 임의 논리 규칙 실행은 범위 밖이다.
+모순 판별은 조건·값·단위·판본이 일치하는 구조화된 관계에 적용한다. 자유 문장의 진위 판정이나 단위 변환은 지원하지 않는다.
 
 ## 받기
 
-GitHub에 첨부한 `Folio-0.7.0-source.bundle`에는 태그·Git 이력·소스·라이선스와 LFS 포인터가 들어 있다. `Folio-0.7.0-SHA256SUMS.txt`로 파일을 확인한다. GitHub의 자동 생성 소스 압축 파일과 다른 형식이다.
+GitHub에 첨부한 `Folio-0.7.1-source.bundle`에는 태그·Git 이력·소스·라이선스와 LFS 포인터가 들어 있다. `Folio-0.7.1-SHA256SUMS.txt`로 파일을 확인한다. GitHub의 자동 생성 소스 압축 파일과 다른 형식이다.
 
 ```sh
-shasum -a 256 -c Folio-0.7.0-SHA256SUMS.txt
-GIT_LFS_SKIP_SMUDGE=1 git clone --branch v0.7.0 Folio-0.7.0-source.bundle Folio
+shasum -a 256 -c Folio-0.7.1-SHA256SUMS.txt
+GIT_LFS_SKIP_SMUDGE=1 git clone --branch v0.7.1 Folio-0.7.1-source.bundle Folio
 cd Folio
 git remote set-url origin https://github.com/axiom-orient/Folio.git
 git fetch origin main
@@ -26,7 +26,7 @@ git fetch origin main
 GitHub에서 직접 시작할 때는 위 명령 대신 다음 명령을 사용한다.
 
 ```sh
-GIT_LFS_SKIP_SMUDGE=1 git clone --branch v0.7.0 https://github.com/axiom-orient/Folio.git
+GIT_LFS_SKIP_SMUDGE=1 git clone --branch v0.7.1 https://github.com/axiom-orient/Folio.git
 cd Folio
 ```
 
@@ -48,6 +48,8 @@ python3 script/git_storage.py prepare
 ./script/build_ios.sh --local-simulator
 ```
 
-앱과 Spotlight 확장은 0.7.0(10), MCP 구현은 0.7.0이다. Xcode 27.2에서 독립 규칙, 채택·조회·추론·모순, 기기 내 한국어 추출, PDF 입력 필터를 확인했다. 개발 서명 Mac 앱, arm64 iOS Simulator 앱, CLI와 MCP를 빌드했다. iCloud 다중 기기 동기화, iPhone·iPad 실기기 실행, 개별 문서의 추출 정확도는 이번 확인 범위에서 제외했다.
+앱과 Spotlight 확장은 0.7.1(11), MCP 구현은 0.7.1이다. Xcode 27.2에서 SEMI 연동을 켠 개발 서명 Mac 앱과 Spotlight 확장을 빌드했다. 로컬 연동 빌드는 SEMIProviderSDK가 지정한 SwiftMCP 리비전을 사용한다. 공개 저장소의 독립 빌드는 SwiftMCP 0.4.4를 사용한다.
+
+v0.7.1에서 독립 규칙 7개와 SDK·앱 연동 33개 테스트를 통과했다. 1,001개 개념의 이름 조회, 순환과 다중 경로, 별칭과 정의 수정, 원문이 바뀐 반론, 추출 제안의 채택과 조건 보존을 확인했다. 기기 내 모델의 추출 정확도, iCloud 다중 기기 동기화와 iOS 실행은 이번 검증에 포함하지 않았다.
 
 GitHub에는 소스와 체크섬만 제공한다. 설치 앱·공증 패키지·App Store 배포는 포함하지 않는다. Folio의 [MIT 라이선스](../LICENSE)와 [타사 고지](../Vendor/README.md)를 참고한다.

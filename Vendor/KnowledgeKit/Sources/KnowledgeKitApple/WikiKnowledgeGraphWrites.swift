@@ -129,7 +129,7 @@ extension WikiWorkspace {
       schemaRevision: schema.revision, snapshot: snapshot, review: review)
     // No await follows these checks. Actual writer preparation/execution still
     // binds the profile revision installed by the separate profile commit.
-    try validateKnowledgeGraphBinding(binding, requireSchemaRevision: true, candidateProfile: candidateProfile)
+    try validateKnowledgeGraphBinding(binding, candidateProfile: candidateProfile)
     try validateKnowledgeConceptBindings(conceptBindings)
     _ = try readKnowledgeEvidence(assertion.allEvidence)
     try requireKnowledgeAccess(); try Task.checkCancellation()
@@ -203,22 +203,25 @@ extension WikiWorkspace {
       predicateSemanticDigest: digest, endpoints: endpoints)
   }
 
-  func validateKnowledgeGraphBinding(_ binding: WikiKnowledgeGraphBinding?, requireSchemaRevision: Bool) throws {
-    try validateKnowledgeGraphBinding(binding, requireSchemaRevision: requireSchemaRevision, candidateProfile: nil)
-  }
-
-  private func validateKnowledgeGraphBinding(_ binding: WikiKnowledgeGraphBinding?, requireSchemaRevision: Bool,
-    candidateProfile: OntologyProfile?) throws {
+  func validateKnowledgeGraphBinding(_ binding: WikiKnowledgeGraphBinding?,
+    storedConcepts: [String: WikiKnowledgeConceptBinding]? = nil, candidateProfile: OntologyProfile? = nil
+  ) throws {
     guard let binding else { return }
     let schema = try knowledgeGraphSchema()
     if let predicateID = binding.predicateID {
       guard let profile = candidateProfile ?? schema.profile, let definition = profile.predicate(id: predicateID),
         try definition.semanticDigest(profileID: profile.profileID) == binding.predicateSemanticDigest else { throw WikiError.changedSource }
     }
-    if requireSchemaRevision, schema.revision != binding.schemaRevision { throw WikiError.changedSource }
+    if storedConcepts == nil, schema.revision != binding.schemaRevision { throw WikiError.changedSource }
     for (key, endpoint) in binding.endpoints {
       try requireKnowledgeAccess()
       guard key == endpoint.reference.id, try WikiPath.validate(endpoint.relativePath).hasPrefix("notes/") else { throw WikiError.changedSource }
+      if let storedConcepts, endpoint.reference.kind == .concept {
+        // Stored concepts are checked once, including their meaning and original evidence.
+        guard let stored = storedConcepts[endpoint.reference.recordID],
+          stored.relativePath == endpoint.relativePath, stored.revision == endpoint.revision else { throw WikiError.changedSource }
+        continue
+      }
       let bytes = try knowledgeRead(path: endpoint.relativePath, maximumBytes: 256 * 1024)
       guard SourceDigest.sha256(bytes) == endpoint.revision,
         let metadata = try WikiOntologyRecord.read(bytes: bytes), metadata.recordID == endpoint.reference.recordID else {
@@ -240,6 +243,7 @@ extension WikiWorkspace {
       return false
     }
     if case .assertion(let value) = raw.payload {
+      let bindings = try conceptBindings(in: raw.record, ids: value.conceptIDs)
       if value.form != nil && value.form != .text || value.revises != nil {
         guard let field = raw.record.fields["graphBinding"] else { return false }
         let binding = try JSONDecoder().decode(WikiKnowledgeGraphBinding.self, from: field.encoded())
@@ -247,19 +251,10 @@ extension WikiWorkspace {
         guard Set(binding.endpoints.keys) == Set(references.map(\.id)),
           binding.endpoints.allSatisfy({ $0.key == $0.value.reference.id }),
           Set(binding.endpoints.values.map(\.reference)) == Set(references) else { return false }
-        try validateKnowledgeGraphBinding(binding, requireSchemaRevision: false, candidateProfile: candidateProfile)
+        try validateKnowledgeGraphBinding(binding, storedConcepts: bindings, candidateProfile: candidateProfile)
         guard binding.predicateID == value.form?.predicateID else { return false }
       }
-      let bindings = try conceptBindings(in: raw.record, ids: value.conceptIDs)
-      if validateEvidence { try validateKnowledgeConceptBindings(bindings) }
-      else {
-        for (id, binding) in bindings {
-          let bytes = try knowledgeRead(path: binding.relativePath, maximumBytes: 256 * 1024)
-          guard SourceDigest.sha256(bytes) == binding.revision,
-            let record = try WikiOntologyRecord.read(bytes: bytes), record.recordID == id,
-            case .concept(let concept) = try WikiKnowledgeRecordPayload.decode(record), concept.state == .accepted else { return false }
-        }
-      }
+      try validateKnowledgeConceptBindings(bindings, requireExactRevision: false, validateEvidence: validateEvidence)
     }
     if validateEvidence { _ = try readKnowledgeEvidence(raw.payload.evidence) }
     return true
@@ -298,7 +293,7 @@ extension WikiWorkspace {
       guard let index = document.knowledgeRecordIndex, index.role == "assertion", !index.malformed else { continue }
       do {
         guard let raw = try knowledgeRecord(document), case .assertion(let value) = raw.payload,
-          value.state == .accepted, value.id != assertion.id, value.polarity == .affirmed, value.isUnqualified,
+          value.state == .accepted, value.id != assertion.id, value.polarity != .unspecified, value.isUnqualified,
           let form = value.form, case .binary(let subject, let id, let object) = form,
           let target = object.node,
           let definition = profile.predicate(id: id),
@@ -306,7 +301,7 @@ extension WikiWorkspace {
           let stored = raw.record.fields["graphBinding"]?.objectValue?["predicateSemanticDigest"]?.stringValue,
           stored == (try definition.semanticDigest(profileID: profile.profileID)) else { continue }
         candidates[value.id] = (raw, .init(assertionID: value.id, revision: raw.revision, subject: subject, predicateID: id,
-          object: object, predicateSemanticDigest: stored, polarity: .affirmed))
+          object: object, predicateSemanticDigest: stored, polarity: value.polarity))
         incident[subject, default: []].append(value.id)
         if target != subject { incident[target, default: []].append(value.id) }
       } catch is CancellationError { throw CancellationError() }
@@ -353,7 +348,7 @@ extension WikiWorkspace {
     guard report.complete else { throw WikiError.unavailable("연결 검사를 마치지 못했습니다. 작성 내용은 보존했습니다.") }
     // The resulting affected component must be consistent. A new hierarchy edge
     // can invalidate an older related edge, whose ID alone previously hid that conflict.
-    if let issue = report.issues.first {
+    if let issue = report.issues.first(where: { $0.kind != .contradiction }) {
       throw WikiError.invalidSource(issue.message)
     }
   }

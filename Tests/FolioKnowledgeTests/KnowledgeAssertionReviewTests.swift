@@ -20,7 +20,7 @@ import FolioKnowledge
     _ = try await fixture.workspace.executeKnowledgeAssertion(plan)
     let originalRecord = try await fixture.workspace.readKnowledgeAssertion(id: assertion.id)
     let previousConcept = try await fixture.workspace.readKnowledgeConcept(id: concept.id)
-    let updatedConcept = WikiKnowledgeConcept(id: concept.id,
+    let updatedConcept = WikiKnowledgeConcept(id: concept.id, domain: "physics",
       labels: [.init(language: "ko", preferred: "열전도율", aliases: ["thermal conductivity"])],
       mentions: concept.mentions)
     let conceptUpdate = try await fixture.workspace.prepareKnowledgeConcept(updatedConcept,

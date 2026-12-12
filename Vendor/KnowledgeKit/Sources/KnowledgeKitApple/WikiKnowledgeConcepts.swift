@@ -120,17 +120,32 @@ public struct WikiKnowledgeConceptOperationStatus: Sendable {
 extension WikiWorkspace {
   /// Derived records remain separate from primary source admission.
   public func knowledgeConceptInventory() async throws -> WikiKnowledgeConceptInventory {
+    try await knowledgeConceptInventory(matching: nil, conceptID: nil)
+  }
+
+  /// The listing limit applies to matches, never to the prefix of a workspace.
+  /// For an explicit choice, reopen its record even if no name hint is available.
+  func knowledgeConceptInventory(matching key: String?, conceptID: String?) async throws -> WikiKnowledgeConceptInventory {
     let snapshot = try await refresh()
     try requireKnowledgeAccess()
     var records: [WikiKnowledgeConceptRecord] = []
     var diagnostics = snapshot.diagnostics.map { "\($0.path): \($0.reason)" }
+    var complete = snapshot.coverageComplete
     for document in snapshot.documents {
       try Task.checkCancellation()
-      // The scanner already parsed this revision. Only reopen possible concept records.
+      if let conceptID, document.id != conceptID { continue }
       guard let index = document.knowledgeRecordIndex, index.role == "concept" || index.malformed else { continue }
+      if conceptID == nil, let key, let keys = index.conceptKeys, !keys.contains(key) { continue }
       do {
         guard let raw = try knowledgeRecord(document, role: "concept"), case .concept(let concept) = raw.payload else { continue }
-        guard records.count < 1000 else { throw WikiError.unavailable("개념 레코드 조회 한도를 넘었습니다.") }
+        if let key {
+          guard concept.state == .accepted, concept.labels.contains(where: { $0.matches(key: key) }) else { continue }
+        }
+        guard records.count < 1_000 else {
+          complete = false
+          diagnostics.append("개념 레코드 조회 한도를 넘었습니다. 최대 1,000개를 표시합니다.")
+          break
+        }
         records.append(.init(concept: concept, relativePath: raw.relativePath, revision: raw.revision, record: raw.record))
       } catch is CancellationError { throw CancellationError() }
       catch { diagnostics.append("\(document.relativePath): \(error.localizedDescription)") }
@@ -139,7 +154,7 @@ extension WikiWorkspace {
     let fingerprint = SourceDigest.sha256(try JSONEncoder().encode([knowledgeScopeID, snapshot.revision, diagnostics.joined(separator: "\n")]))
     try requireKnowledgeAccess()
     return .init(records: records, fingerprint: fingerprint, snapshotRevision: snapshot.revision,
-      coverageComplete: snapshot.coverageComplete, diagnostics: diagnostics)
+      coverageComplete: complete, diagnostics: diagnostics)
   }
 
   public func readKnowledgeConcept(id: String) async throws -> WikiKnowledgeConceptRecord {

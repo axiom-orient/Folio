@@ -317,7 +317,12 @@ struct FolioKnowledgeDetailView: View {
             Text(assertionTitle(record.assertion))
               .multilineTextAlignment(.leading).frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
           }.buttonStyle(.plain)
-          if disputed.contains(record.assertion.id) { Text("판단 상충").font(.caption).foregroundStyle(.secondary) }
+          if disputed.contains(record.assertion.id) {
+            Text("판단 상충").font(.caption).foregroundStyle(.secondary)
+          } else if let status = graphInventory?.recordCurrentness[record.assertion.id],
+            status == .changed || status == .inaccessible {
+            Text("원문·연결 재확인 필요").font(.caption).foregroundStyle(.secondary)
+          }
           if !record.assertion.conditions.isEmpty {
             Text(record.assertion.conditions.map(\.text).joined(separator: " · ")).font(.caption).foregroundStyle(.secondary)
           }

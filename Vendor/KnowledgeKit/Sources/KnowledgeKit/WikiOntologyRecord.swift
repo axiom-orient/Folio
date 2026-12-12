@@ -148,6 +148,24 @@ package struct WikiKnowledgeRecordIndex: Codable, Hashable, Sendable {
   package let conceptIDs: [String]
   package let revises: RecordReference?
   package let malformed: Bool
+  /// Missing in older snapshots and for large vocabularies. Absence requires a source read.
+  package let conceptKeys: [String]?
+
+  private static func conceptKeys(_ value: WikiJSONValue?) -> [String]? {
+    guard let value, let labels = try? JSONDecoder().decode([ConceptLabel].self, from: value.encoded()),
+      !labels.isEmpty else { return nil }
+    var keys: [String] = []
+    var bytes = 0
+    for label in labels {
+      for name in [label.preferred] + label.aliases {
+        let key = ConceptLabel.key(name)
+        bytes += key.utf8.count
+        guard keys.count < 64, bytes <= 2_048 else { return nil }
+        keys.append(key)
+      }
+    }
+    return keys
+  }
 
   package static func read(from entry: Node?, documentID: String?) -> Self? {
     guard let entry else { return nil }
@@ -167,10 +185,11 @@ package struct WikiKnowledgeRecordIndex: Codable, Hashable, Sendable {
         _ = try subject.validated()
         if let node = object.node { _ = try node.validated() }
       }
-      return .init(role: record.role, form: form, conceptIDs: ids, revises: revises, malformed: false)
+      return .init(role: record.role, form: form, conceptIDs: ids, revises: revises, malformed: false,
+        conceptKeys: record.role == "concept" ? conceptKeys(fields["labels"]) : nil)
     } catch {
       // A damaged or future record remains a visible coverage limitation.
-      return .init(role: nil, form: nil, conceptIDs: [], revises: nil, malformed: true)
+      return .init(role: nil, form: nil, conceptIDs: [], revises: nil, malformed: true, conceptKeys: nil)
     }
   }
 }

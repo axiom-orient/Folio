@@ -97,7 +97,7 @@ extension WikiWorkspace {
     var originals: [WikiKnowledgeEvidence] = []
     for row in inventory.records {
       try Task.checkCancellation()
-      try validateKnowledgeConceptBindings(try conceptBindings(in: row.record, ids: row.assertion.conceptIDs))
+      try validateKnowledgeConceptBindings(try conceptBindings(in: row.record, ids: row.assertion.conceptIDs), requireExactRevision: false)
       for evidence in row.assertion.allEvidence where seen.insert(evidence).inserted { originals.append(evidence) }
     }
     // The existing reader validates each source/page once per batch. Its public

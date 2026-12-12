@@ -130,6 +130,82 @@ import Testing
     await f.workspace.close()
   }
 
+  @Test func aliasPreservesCommittedRelationsWhileDefinitionChangeRequiresReview() async throws {
+    let f = try KnowledgeFixture(); defer { f.remove() }
+    let w = f.workspace
+    try await installProfile(in: f)
+    for id in ["a", "b", "c"] { try await save(personal(id, name: id), in: f) }
+    let ab = try await saveRelation(relation("ab", "a", "b"), in: f)
+    _ = try await saveRelation(relation("bc", "b", "c"), in: f)
+    func edit(_ definition: String) async throws {
+      let old = try await w.readKnowledgeConcept(id: "b")
+      let value = WikiKnowledgeConcept(id: "b", labels: [.init(language: "ko", preferred: "b", aliases: ["중간"])],
+        mentions: [], nodeKind: .concept, definition: .init(text: definition, citations: [], origin: .unquoted),
+        provenance: .init(origin: .userAuthored))
+      let plan = try await w.prepareKnowledgeConcept(value, relativePath: old.relativePath,
+        expectedRevision: old.revision, operationID: UUID())
+      _ = try await w.executeKnowledgeConcept(plan)
+    }
+    try await edit("내 정의")
+    #expect(try await w.knowledgeContext("중간").concept?.id == "b")
+    #expect(try await w.readKnowledgeAssertion(id: "ab").assertion.id == "ab")
+    #expect(try await w.knowledgeAssertionOperationStatus(operationID: ab.operationID).currentness == .notApplicable)
+    #expect(try await w.knowledgeContext("a").inferences.map(\.object.id) == ["c"])
+    try await edit("바뀐 정의")
+    await #expect(throws: WikiError.changedSource) { try await w.readKnowledgeAssertion(id: "ab") }
+    #expect(try await w.reviewKnowledgeAssertion(id: "ab").requiresConceptReview)
+    #expect(try await w.knowledgeContext("a").inferences.isEmpty)
+    await w.close()
+  }
+
+  @Test func changedDenialRemainsVisibleWithoutBlockingCurrentKnowledge() async throws {
+    let f = try KnowledgeFixture(); defer { f.remove() }
+    try await installProfile(in: f)
+    for id in ["a", "b", "c"] { try await save(personal(id, name: id), in: f) }
+    let w = f.workspace
+    _ = try await saveRelation(relation("ab", "a", "b"), in: f)
+    _ = try await saveRelation(relation("bc", "b", "c"), in: f)
+    let header = "---\nid: original\n---\n# Original\n"
+    try f.write(header + "A is not a kind of B.\n", path: "notes/source.md")
+    let source = try #require(try await w.knowledgeInventory().sources.first)
+    let evidence = try #require(try await w.knowledgeBlocks(for: source).evidence.first)
+    let denial = WikiKnowledgeAssertion(id: "denial",
+      statement: .init(text: evidence.text, citations: [.init(evidenceID: evidence.id, quote: evidence.text)]),
+      polarity: .negated, conceptIDs: ["a", "b"], evidence: [.init(evidence: evidence)],
+      form: relation("ab", "a", "b").form, provenance: .init(origin: .sourceSelection))
+    _ = try await saveRelation(denial, in: f)
+    let conflict = try await w.knowledgeContext("a")
+    #expect(conflict.conflicts.first?.negated == [denial] && conflict.inferences.isEmpty)
+    #expect(conflict.inventory?.disputedAssertionIDs == ["ab", "denial"])
+    try f.write(header + "The denial was withdrawn.\n", path: "notes/source.md")
+    let revised = try await w.knowledgeContext("a")
+    #expect(revised.conflicts.isEmpty && revised.inventory?.disputedAssertionIDs.isEmpty == true)
+    #expect(revised.relations.contains(denial) && revised.inventory?.recordCurrentness["denial"] == .changed)
+    #expect(!revised.complete && revised.inferences.map(\.object.id) == ["c"])
+    #expect(try await w.knowledgeContext("c").classification.map(\.subject.id) == ["b", "a"])
+    await w.close()
+  }
+
+  @Test func shortPathStillChecksTheEntireCycleAfterDenialIsRetired() async throws {
+    let f = try KnowledgeFixture(); defer { f.remove() }
+    try await installProfile(in: f)
+    for id in ["a", "b", "c", "d", "e"] { try await save(personal(id, name: id), in: f) }
+    let w = f.workspace
+    _ = try await saveRelation(relation("denial", "a", "b", polarity: .negated), in: f)
+    for (s, t) in [("a", "b"), ("b", "c"), ("c", "d"), ("d", "e"), ("e", "a")] {
+      _ = try await saveRelation(relation(s + t, s, t), in: f)
+    }
+    let denial = try await w.readKnowledgeAssertion(id: "denial")
+    let retire = try await w.prepareKnowledgeRetirement(.init(kind: .assertion, recordID: "denial"),
+      expectedRevision: denial.revision, operationID: UUID())
+    _ = try await w.executeKnowledgeAssertion(retire)
+    let result = try await w.knowledgeGraphPaths(from: ref("a"), to: ref("c"), maxDepth: 2)
+    #expect(result.result.paths.isEmpty)
+    #expect(result.validation.issues.contains { $0.kind == .hierarchyCycle && $0.assertionIDs.count == 5 })
+    #expect(try await w.knowledgeContext("a").inferences.isEmpty)
+    await w.close()
+  }
+
   @Test func negativeAndConditionalRelationsCannotCreatePositiveClosure() async throws {
     let f = try KnowledgeFixture(); defer { f.remove() }
     try await installProfile(in: f)

@@ -62,13 +62,9 @@ import FolioKnowledgeApple
     let rename = try await session.prepareKnowledgeConcept(renamed, relativePath: record.relativePath,
       expectedRevision: record.revision, operationID: UUID())
     _ = try await session.executeKnowledgeConcept(rename)
-    await #expect(throws: WikiError.changedSource) { try await session.readKnowledgeAssertion(id: assertion.id) }
     let review = try await session.reviewKnowledgeAssertion(id: assertion.id)
-    #expect(review.requiresConceptReview && review.record.assertion == assertion)
-    #expect(review.conceptChanges.map(\.conceptID) == [concept.id])
-    let rebound = try await session.prepareKnowledgeAssertion(review.record.assertion, relativePath: review.record.relativePath,
-      expectedRevision: review.record.revision, expectedConceptRevisions: review.currentConceptRevisions, operationID: UUID())
-    _ = try await session.executeKnowledgeAssertion(rebound)
+    #expect(!review.requiresConceptReview && review.conceptChanges.isEmpty)
+    #expect(try await session.knowledgeAssertionOperationStatus(operationID: assertionPlan.operationID).currentness == .current)
     #expect(try await session.readKnowledgeAssertion(id: assertion.id).assertion == assertion)
     access.revoke()
     await #expect(throws: (any Error).self) { try await session.readKnowledgeEvidence(evidence) }

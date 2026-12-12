@@ -52,7 +52,8 @@ extension WikiWorkspace {
         let binding = WikiKnowledgeConceptBinding(relativePath: current.relativePath, revision: current.revision)
         try validateKnowledgeConceptBindings([conceptID: binding])
         observed[conceptID] = binding
-        if previous[conceptID] != binding {
+        let matches = try previous[conceptID]?.matches(concept, revision: current.revision)
+        if previous[conceptID]?.relativePath != current.relativePath || matches != true {
           changes.append(.init(conceptID: conceptID, name: name, state: .changed, currentConcept: concept))
         }
       } catch is CancellationError { throw CancellationError() }

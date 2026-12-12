@@ -26,7 +26,7 @@ v0.5.0부터 `FolioUI`도 검색 모델 제품에 의존하지 않습니다. `Wi
 
 ## 소비 방법
 
-Xcode의 Add Package Dependencies에서 배포된 Folio 저장소 URL과 버전 요구사항을 지정하고 `FolioCore`, 필요한 경우 `FolioSDKUI`를 앱 타깃에 추가합니다. 이 문서는 v0.7.0 기준입니다. 개념 종류·관계 정의·명제 타입을 직접 쓰는 타깃에는 `FolioOntology`도 추가합니다. 공개 배포 파일과 빌드는 [릴리스 안내](RELEASE.md)를 따릅니다.
+Xcode의 Add Package Dependencies에서 배포된 Folio 저장소 URL과 버전 요구사항을 지정하고 `FolioCore`, 필요한 경우 `FolioSDKUI`를 앱 타깃에 추가합니다. 이 문서는 v0.7.1 기준입니다. 개념 종류·관계 정의·명제 타입을 직접 쓰는 타깃에는 `FolioOntology`도 추가합니다. 공개 배포 파일과 빌드는 [릴리스 안내](RELEASE.md)를 따릅니다.
 
 개발 중에는 한 Folio checkout만 local package로 추가해도 됩니다. [독립 예제](../Examples/FolioSDKHost/README.md)의 `.package(path: "../..")`는 이 개발 소비를 보여 주며 루트 SDK가 예제에 의존하는 것은 아닙니다. 버전 기반 소비를 위해 루트 SDK 그래프에는 filesystem package dependency가 없습니다.
 
@@ -196,7 +196,7 @@ if let record = saved.records.first, let field = record.assertion.unit {
 
 주장 저장도 `prepareKnowledgeAssertion(_:relativePath:expectedRevision:operationID:)` 후 승인된 같은 계획을 `executeKnowledgeAssertion(_:)`으로 실행합니다. 기존 레코드 수정에는 반환된 경로와 revision을 전달합니다. 공통 Concept/Assertion writer가 원문과 연결 개념의 현재 revision, 계획의 경로·내용을 다시 확인합니다. 저장 결과가 불확실하면 같은 작업의 `knowledgeAssertionOperationStatus(operationID:)`만 조회합니다. 그 결과의 `operation`, `sourceObserved`, `currentness`는 앞의 개념 저장과 같은 서로 다른 의미를 유지합니다. 원문 책·논문은 수정하지 않으며, 저장한 주장을 독립적인 1차 출처로 다시 색인하지 않습니다.
 
-연결 개념의 경로·revision은 writer 소유 `conceptBindings`에 기록합니다. prepare·execute·직접 조회에서 현재 채택된 개념과 원문 근거를 다시 확인합니다. 개념이 바뀌면 기존 주장을 자동으로 새 의미에 연결하지 않습니다. 검토한 호출자가 기존 주장 경로·revision을 사용해 명시적으로 CAS 갱신하면 현재 개념에 다시 연결할 수 있습니다. 주장 노트의 생성된 Markdown 구간도 typed 메타데이터와 일치해야 합니다. 일반 원문 편집으로 둘이 달라진 파일은 보존하지만 typed 읽기·저장은 거부하므로 내용을 검토해 복구해야 합니다. 새 assertion 경로를 추가하면서 기존 `ConceptOperations` v1의 작업 필드·근거 digest는 유지합니다.
+`conceptBindings`에 연결 개념의 경로·판본과 의미를 식별하는 해시를 기록합니다. 저장 준비와 실행 사이에 파일이 바뀌면 저장을 중단합니다. 저장 후에는 같은 ID와 경로에서 이름·별칭만 바뀌어도 주장을 계속 읽을 수 있습니다. 종류·분야·정의·정의로 채택한 인용문이 바뀌면 다시 검토해야 합니다. 의미 해시가 없는 이전 기록은 파일 판본이 일치해야 합니다. 채택 상태와 원문 근거는 계속 확인합니다. 검토한 호출자가 기존 주장 경로·revision을 사용해 명시적으로 CAS 갱신하면 현재 개념에 다시 연결할 수 있습니다. 주장 노트의 생성된 Markdown 구간도 typed 메타데이터와 일치해야 합니다. 일반 원문 편집으로 둘이 달라진 파일은 보존하지만 typed 읽기·저장은 거부하므로 내용을 검토해 복구해야 합니다. 새 assertion 경로를 추가하면서 기존 `ConceptOperations` v1의 작업 필드·근거 digest는 유지합니다.
 
 필요한 문맥은 `knowledgeEvidenceContext(_:limit:)`로 더 읽습니다. 기본 8개, 최대 16개이며 Markdown은 해당 구획과 이웃 구획, PDF는 선택한 페이지를 대상으로 합니다. OCR 이미지가 지정된 근거는 그 이미지의 인식 범위를 유지합니다. 반환된 `complete`는 이 제한된 주변 범위의 누락 여부이며, 책 전체나 표의 의미 구조를 완전히 읽었다는 뜻이 아닙니다. [PDF 위치와 해석 범위](PDF_EVIDENCE.md)
 
@@ -215,14 +215,19 @@ let plan = try await session.prepareKnowledgeAssertion(review.record.assertion,
 
 ### 개인 지식과 관계
 
-현재 소스의 `knowledgeContext(_:conceptID:)`는 자료함 전체에서 채택한 개념의 이름과 별칭을 찾습니다. 원문이 없는 개인 개념도 포함합니다. 자료를 지정해 인용과 출처 있는 주장을 찾을 때는 `knowledgeLookup`을 사용합니다.
+`relations`는 저장된 관계를 보여 줍니다. `conflicts`와 추론에는 원문과 연결을 확인한 관계만 사용합니다. `inventory.recordCurrentness`가 `.changed` 또는 `.inaccessible`인 관계는 재확인이 필요합니다.
+
+`knowledgeContext(_:conceptID:)`는 전체 자료함에서 채택한 개념의 이름과 별칭을 찾습니다. 일치하는 후보가 1,000개를 넘으면 일부만 반환하며 자동 선택하지 않습니다. ID를 지정하면 그 개념에서 이름이 일치하는지 직접 확인합니다. 원문이 없는 개인 개념도 포함합니다. 자료를 지정해 인용과 출처 있는 주장을 찾을 때는 `knowledgeLookup`을 사용합니다.
 
 ```swift
 let result = try await session.knowledgeContext("인출 연습")
 if let concept = result.concept {
   print(concept.domain, concept.definition?.text ?? "")
   for claim in result.claims { print(claim.statement.text, claim.conditions) }
-  for relation in result.relations { print(relation.statement.text, relation.polarity) }
+  for relation in result.relations {
+    let state = result.inventory?.recordCurrentness[relation.id]
+    print(relation.id, relation.polarity, state?.rawValue ?? "unknown")
+  }
   for member in result.classification { print(member.subject.labels, member.direct) }
   for conflict in result.conflicts { print(conflict.affirmed, conflict.negated) }
   for inference in result.inferences {

@@ -54,7 +54,7 @@ import FolioKnowledge
     try f.write(sourceB, path: "notes/book-b.md")
 
     let previous = try await f.workspace.readKnowledgeConcept(id: "thermal")
-    let changed = WikiKnowledgeConcept(id: previous.concept.id,
+    let changed = WikiKnowledgeConcept(id: previous.concept.id, domain: "physics",
       labels: [.init(language: "en", preferred: "coefficient", aliases: ["thermal coefficient"])],
       mentions: previous.concept.mentions)
     let update = try await f.workspace.prepareKnowledgeConcept(changed, relativePath: previous.relativePath,

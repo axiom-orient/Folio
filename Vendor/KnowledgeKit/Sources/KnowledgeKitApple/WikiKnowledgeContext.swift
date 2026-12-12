@@ -25,6 +25,8 @@ public struct WikiKnowledgeContext: Sendable {
   public let relations: [WikiKnowledgeAssertion]
   public let inferences: [Inference]
   public let classification: [Member]
+  /// Both sides passed evidence and endpoint checks during this read.
+  /// Retained relations that need review are identified by inventory.recordCurrentness.
   public let conflicts: [Conflict<WikiKnowledgeAssertion>]
   public let complete: Bool
   public let diagnostics: [String]
@@ -41,13 +43,9 @@ extension WikiWorkspace {
     guard !key.isEmpty, name.utf8.count <= 512, !name.contains("\0") else {
       throw WikiError.invalidSource("개념 이름이나 별칭을 입력해 주세요.")
     }
-    let index = try await knowledgeConceptInventory()
+    let index = try await knowledgeConceptInventory(matching: key, conceptID: conceptID)
     try Task.checkCancellation()
-    let matches = index.records.filter { record in
-      record.concept.state == .accepted && record.concept.labels.contains { label in
-        label.matches(key: key)
-      }
-    }
+    let matches = index.records
     let choices = matches.map { record in
       WikiKnowledgeConceptChoice(id: record.concept.id, name: record.concept.labels[0].preferred,
         domain: record.concept.domain, sourceTitle: record.concept.mentions.first?.evidence.source.title ?? "")
@@ -121,17 +119,22 @@ extension WikiKnowledgeGraphInventory {
 
 extension WikiKnowledgeGraphInventory {
   package var disputedAssertionIDs: Set<String> {
-    Set(conflicts().flatMap { ($0.affirmed + $0.negated).map(\.id) })
+    Set(verifiedConflicts.flatMap { ($0.affirmed + $0.negated).map(\.id) })
   }
 
-  package func conflicts(involving node: RecordReference? = nil) -> [Conflict<WikiKnowledgeAssertion>] {
+  func conflicts(involving node: RecordReference) -> [Conflict<WikiKnowledgeAssertion>] {
+    verifiedConflicts.filter { conflict in
+      guard case .binary(let subject, _, let object) = conflict.affirmed.first?.form else { return false }
+      return subject == node || object.node == node
+    }
+  }
+
+  func conflicts(verifiedIDs: Set<String>) -> [Conflict<WikiKnowledgeAssertion>] {
     let definitions = Dictionary(uniqueKeysWithValues: predicates.map { ($0.id, $0) })
     return Conflict.detect(in: assertions.map(\.assertion)) { claim in
-      guard claim.state == .accepted, bindingCurrentness[claim.id] == true,
-        !unresolvedRevisionIDs.contains(claim.id),
+      guard verifiedIDs.contains(claim.id),
         case .binary(let subject, let predicateID, let object) = claim.form,
         let predicate = definitions[predicateID] else { return nil }
-      if let node, subject != node && object.node != node { return nil }
       return (Proposition(subject: subject, predicate: predicate, object: object,
         conditions: claim.conditions.map(\.text), value: claim.value?.text,
         unit: claim.unit?.text, edition: claim.edition?.text), claim.polarity)

@@ -107,7 +107,7 @@ extension WikiWorkspace {
     var derivedComplete = true
     if includeDerived, read.profile != nil {
       let previousDiagnostics = read.inventory.diagnostics.count
-      let rules = try graphRules(read: &read, startingAt: nil, maximumDepth: 16)
+      let rules = try graphRules(read: &read)
       if read.inventory.diagnostics.count > previousDiagnostics {
         diagnostics.append("전제에 충돌이 있거나 전부 확인할 수 없어 일부 관계를 추론에서 제외했습니다.")
       }

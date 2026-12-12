@@ -31,6 +31,30 @@ public struct WikiKnowledgeAssertionOperationStatus: Sendable {
 struct WikiKnowledgeConceptBinding: Codable, Equatable, Sendable {
   let relativePath: String
   let revision: String
+  private let meaningDigest: String?
+
+  init(relativePath: String, revision: String, meaningDigest: String? = nil) {
+    self.relativePath = relativePath
+    self.revision = revision
+    self.meaningDigest = meaningDigest
+  }
+
+  func matches(_ concept: WikiKnowledgeConcept, revision: String) throws -> Bool {
+    if self.revision == revision { return true }
+    guard let meaningDigest else { return false }
+    return try meaningDigest == concept.meaningDigest
+  }
+}
+
+private extension WikiKnowledgeConcept {
+  // Labels identify an existing meaning. A new definition, domain or kind needs review.
+  var meaningDigest: String {
+    get throws {
+      let definitions = mentions.filter(\.isDefinition).map(\.evidence.text).sorted()
+      let fields = [id, effectiveNodeKind.rawValue, domain, definition?.text ?? ""] + definitions
+      return SourceDigest.sha256(try JSONEncoder().encode(fields))
+    }
+  }
 }
 
 enum WikiKnowledgeRecordPayload: Equatable {
@@ -165,9 +189,7 @@ extension WikiWorkspace {
     try requireKnowledgeAccess()
     guard let document = snapshot.documents.first(where: { $0.id == id }), let raw = try knowledgeRecord(document, role: "assertion"),
       case .assertion(let assertion) = raw.payload else { throw WikiError.unavailable("현재 자료함에서 주장을 읽을 수 없습니다.") }
-    try validateKnowledgeConceptBindings(try conceptBindings(in: raw.record, ids: assertion.conceptIDs))
     guard try knowledgeGraphBindingIsCurrent(raw) else { throw WikiError.changedSource }
-    _ = try readKnowledgeEvidence(assertion.allEvidence)
     guard SourceDigest.sha256(try knowledgeRead(path: raw.relativePath, maximumBytes: 256 * 1024)) == raw.revision else { throw WikiError.changedSource }
     return .init(assertion: assertion, relativePath: raw.relativePath, revision: raw.revision, record: raw.record)
   }
@@ -249,8 +271,7 @@ extension WikiWorkspace {
         }
         if let documentID, !assertion.allEvidence.allSatisfy({ $0.source.documentID == documentID }) { continue }
         if records.count == limit { truncated = true; break }
-        try validateKnowledgeConceptBindings(try conceptBindings(in: raw.record, ids: assertion.conceptIDs))
-        _ = try readKnowledgeEvidence(assertion.allEvidence)
+        guard try knowledgeGraphBindingIsCurrent(raw) else { throw WikiError.changedSource }
         guard SourceDigest.sha256(try knowledgeRead(path: raw.relativePath, maximumBytes: 256 * 1024)) == raw.revision else { throw WikiError.changedSource }
         records.append(.init(assertion: assertion, relativePath: raw.relativePath, revision: raw.revision, record: raw.record))
       } catch is CancellationError { throw CancellationError() }
@@ -374,7 +395,7 @@ extension WikiWorkspace {
       replacement: String(decoding: bytes, as: UTF8.self), operationID: operationID)
     if !retiring {
       try validateKnowledgeConceptBindings(bindings)
-      try validateKnowledgeGraphBinding(graphBinding, requireSchemaRevision: true)
+      try validateKnowledgeGraphBinding(graphBinding)
       _ = try readKnowledgeEvidence(payload.evidence)
     }
     if case .ocrMigration(let value) = payload { _ = try validateOCRCitationBinding(value.binding) }
@@ -454,8 +475,8 @@ extension WikiWorkspace {
       .map { SourceDigest.sha256($0) == binding.resultRevision } ?? false
     let currentness: WikiKnowledgeRecordCurrentness
     do {
-      try validateKnowledgeConceptBindings(binding.conceptBindings ?? [:])
-      try validateKnowledgeGraphBinding(binding.graphBinding, requireSchemaRevision: false)
+      try validateKnowledgeConceptBindings(binding.conceptBindings ?? [:], requireExactRevision: false)
+      try validateKnowledgeGraphBinding(binding.graphBinding, storedConcepts: binding.conceptBindings ?? [:])
       _ = try readKnowledgeEvidence(payload.evidence)
       if case .ocrMigration(let value) = payload { _ = try validateOCRCitationBinding(value.binding) }
       currentness = payload.evidence.isEmpty && payload.schemaVersion == 2 ? .notApplicable : (payload.evidence.isEmpty ? .unknown : .current)
@@ -540,7 +561,7 @@ extension WikiWorkspace {
     for id in ids {
       let record = try await readKnowledgeConcept(id: id)
       guard record.concept.state == .accepted else { throw WikiError.changedSource }
-      values[id] = .init(relativePath: record.relativePath, revision: record.revision)
+      values[id] = .init(relativePath: record.relativePath, revision: record.revision, meaningDigest: try record.concept.meaningDigest)
     }
     return values
   }
@@ -553,17 +574,24 @@ extension WikiWorkspace {
     return bindings
   }
 
-  /// Runs synchronously in the writer after refresh and immediately before its intent/publication segment.
-  func validateKnowledgeConceptBindings(_ bindings: [String: WikiKnowledgeConceptBinding]) throws {
+  /// A pending edit always binds the exact bytes the user reviewed.
+  func validateKnowledgeConceptBindings(_ bindings: [String: WikiKnowledgeConceptBinding],
+    requireExactRevision: Bool = true, validateEvidence: Bool = true
+  ) throws {
     for (id, binding) in bindings {
       try requireKnowledgeAccess()
       guard try WikiPath.validate(binding.relativePath).hasPrefix("notes/") else { throw WikiError.changedSource }
       let bytes = try knowledgeRead(path: binding.relativePath, maximumBytes: 256 * 1024)
-      guard SourceDigest.sha256(bytes) == binding.revision,
+      let revision = SourceDigest.sha256(bytes)
+      guard !requireExactRevision || revision == binding.revision,
         try WikiMarkdownParser.document(relativePath: binding.relativePath, bytes: bytes).stableID == id,
-        let record = try WikiOntologyRecord.read(bytes: bytes),
-        case .concept(let value) = try WikiKnowledgeRecordPayload.decode(record), value.state == .accepted else { throw WikiError.changedSource }
-      _ = try readKnowledgeEvidence(value.mentions.map(\.evidence))
+        try WikiMarkdownParser.isDerivedKnowledgeNote(bytes: bytes),
+        let record = try WikiOntologyRecord.read(bytes: bytes), record.recordID == id else { throw WikiError.changedSource }
+      let payload = try WikiKnowledgeRecordPayload.decode(record)
+      guard case .concept(let value) = payload, value.state == .accepted,
+        try binding.matches(value, revision: revision) else { throw WikiError.changedSource }
+      if payload.bindsBody { _ = try knowledgeRenderedRange(payload, in: bytes, path: binding.relativePath) }
+      if validateEvidence { _ = try readKnowledgeEvidence(payload.evidence) }
     }
   }
 

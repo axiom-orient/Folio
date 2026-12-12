@@ -67,7 +67,7 @@ public struct Reasoner: Sendable {
     }
   }
 
-  private struct Denial: Hashable {
+  private struct Exclusion: Hashable {
     let subject: RecordReference
     let predicateID: String
     let object: RecordReference
@@ -78,10 +78,9 @@ public struct Reasoner: Sendable {
     var active: [RelationPremise] = []
     var outgoing: [RecordReference: [ProofStep]] = [:]
     var classification: [RecordReference: [ProofStep]] = [:]
-    var denied = Set<Denial>()
+    var excluded = Set<Exclusion>()
     var issues: [OntologyIssue] = []
     var cyclic = Set<RecordReference>()
-    var conflictingAssertions = Set<String>()
     var complete = true
   }
 
@@ -142,14 +141,14 @@ public struct Reasoner: Sendable {
     }
     for edge in admitted.values where edge.polarity == .negated {
       guard let object = edge.object.node else { continue }
-      kernel.denied.insert(.init(subject: edge.subject, predicateID: edge.predicateID, object: object))
+      kernel.excluded.insert(.init(subject: edge.subject, predicateID: edge.predicateID, object: object))
       if profile.predicate(id: edge.predicateID)?.rule == .symmetric {
-        kernel.denied.insert(.init(subject: object, predicateID: edge.predicateID, object: edge.subject))
+        kernel.excluded.insert(.init(subject: object, predicateID: edge.predicateID, object: edge.subject))
       }
     }
     for edge in admitted.values.sorted(by: { $0.assertionID < $1.assertionID }) where edge.polarity == .affirmed {
       if let object = edge.object.node,
-        kernel.denied.contains(.init(subject: edge.subject, predicateID: edge.predicateID, object: object)) {
+        kernel.excluded.contains(.init(subject: edge.subject, predicateID: edge.predicateID, object: object)) {
         kernel.issues.append(.init(kind: .contradiction, assertionIDs: [edge.assertionID],
           message: "A directly denied relation was excluded from reasoning."))
         continue
@@ -181,38 +180,49 @@ public struct Reasoner: Sendable {
   }
 
   private func checkHierarchy(kernel: inout Kernel, budget: inout Budget) throws {
-    // Separate traversals prevent concept broader premises from becoming class axioms.
+    // Tarjan's pending stack includes finished siblings until their whole
+    // strongly connected component closes. Only the call depth is bounded by 16.
     for rule in [InferenceRule.broaderReachable, .subclassReachable] {
-      var colors: [RecordReference: Int] = [:]
+      let hierarchy = kernel.outgoing.compactMapValues { steps -> [ProofStep]? in
+        let matches = steps.filter { profile.predicate(id: $0.predicateID)?.rule == rule }
+        return matches.isEmpty ? nil : matches
+      }
+      var order: [RecordReference: Int] = [:]
       var stack: [RecordReference] = []
-      var proof: [ProofStep] = []
-      var reported = Set<String>()
-      func visit(_ node: RecordReference) throws {
-        guard kernel.complete else { return }
-        guard try budget.consume() else { kernel.complete = false; return }
-        colors[node] = 1; stack.append(node)
-        defer { stack.removeLast(); colors[node] = 2 }
-        for step in kernel.outgoing[node] ?? [] where profile.predicate(id: step.predicateID)?.rule == rule {
-          guard try budget.consume() else { kernel.complete = false; return }
-          if colors[step.object] == 1, let offset = stack.firstIndex(of: step.object) {
-            let ids = Array(proof.dropFirst(offset)).map(\.assertionID) + [step.assertionID]
-            let key = ids.sorted().joined(separator: "|")
-            if reported.insert(key).inserted {
-              kernel.issues.append(.init(kind: .hierarchyCycle, assertionIDs: ids, message: "A local hierarchy contains a cycle; its nodes are excluded from inference."))
-            }
-            kernel.cyclic.formUnion(stack[offset...])
-          } else if colors[step.object] == nil {
-            guard stack.count <= 16 else { kernel.complete = false; return }
-            proof.append(step); try visit(step.object); proof.removeLast()
+      var pending = Set<RecordReference>()
+      func visit(_ node: RecordReference, depth: Int) throws -> Int? {
+        guard depth <= 16, try budget.consume() else { return nil }
+        let index = order.count
+        order[node] = index
+        stack.append(node)
+        pending.insert(node)
+        var low = index
+        for step in hierarchy[node] ?? [] {
+          guard try budget.consume() else { return nil }
+          if let seen = order[step.object] {
+            if pending.contains(step.object) { low = min(low, seen) }
+          } else {
+            guard let child = try visit(step.object, depth: depth + 1) else { return nil }
+            low = min(low, child)
           }
         }
+        guard low == index else { return low }
+        var component = Set<RecordReference>()
+        repeat {
+          let member = stack.removeLast()
+          pending.remove(member)
+          component.insert(member)
+        } while !component.contains(node)
+        if component.count > 1 || hierarchy[node]?.contains(where: { $0.object == node }) == true {
+          let ids = component.flatMap { hierarchy[$0] ?? [] }.filter { component.contains($0.object) }.map(\.assertionID)
+          kernel.cyclic.formUnion(component)
+          kernel.issues.append(.init(kind: .hierarchyCycle, assertionIDs: ids.sorted(),
+            message: "A local hierarchy contains a cycle; its nodes are excluded from inference."))
+        }
+        return low
       }
-      let roots = kernel.outgoing.keys.sorted { $0.id < $1.id }
-      for root in roots where colors[root] == nil {
-        // Non-hierarchy nodes do not spend a hierarchy traversal slot.
-        guard (kernel.outgoing[root] ?? []).contains(where: { profile.predicate(id: $0.predicateID)?.rule == rule }) else { continue }
-        try visit(root)
-        if !kernel.complete { return }
+      for root in hierarchy.keys.sorted(by: { $0.id < $1.id }) where order[root] == nil {
+        guard try visit(root, depth: 0) != nil else { kernel.complete = false; return }
       }
     }
   }
@@ -220,28 +230,41 @@ public struct Reasoner: Sendable {
   private func checkRelated(kernel: inout Kernel, budget: inout Budget) throws {
     for edge in kernel.active where profile.predicate(id: edge.predicateID)?.rule == .symmetric {
       guard let target = edge.object.node else { continue }
-      var hierarchyProof: [String]?
+      var involved = Set<String>()
       for (start, end) in [(edge.subject, target), (target, edge.subject)] {
-        var queue: [(RecordReference, [String])] = [(start, [])]
-        var cursor = 0
+        // Record every predecessor, including alternative proofs of an already
+        // reached node. Walk back only from the disputed endpoint.
+        var incoming: [RecordReference: [ProofStep]] = [:]
+        var queue = [(start, 0)]
         var seen: Set<RecordReference> = [start]
-        while cursor < queue.count, hierarchyProof == nil {
-          let (node, proof) = queue[cursor]; cursor += 1
+        var cursor = 0
+        while cursor < queue.count {
+          let (node, depth) = queue[cursor]; cursor += 1
           for step in kernel.outgoing[node] ?? [] where profile.predicate(id: step.predicateID)?.rule == .broaderReachable {
-            guard try budget.consume() else { kernel.complete = false; return }
-            if step.object == end { hierarchyProof = proof + [step.assertionID]; break }
-            if seen.insert(step.object).inserted {
-              guard proof.count + 1 <= 16 else { kernel.complete = false; return }
-              queue.append((step.object, proof + [step.assertionID]))
+            guard depth < 16, try budget.consume() else { kernel.complete = false; return }
+            incoming[step.object, default: []].append(step)
+            if step.object != end, seen.insert(step.object).inserted {
+              queue.append((step.object, depth + 1))
             }
           }
         }
-        if hierarchyProof != nil { break }
+        guard let last = incoming[end]?.first else { continue }
+        // Exclude this segment in either traversal, not its individual premises:
+        // another branch may legitimately share its prefix or suffix.
+        kernel.excluded.insert(.init(subject: start, predicateID: last.predicateID, object: end))
+        var pending = [end]
+        while let node = pending.popLast() {
+          for step in incoming.removeValue(forKey: node) ?? [] {
+            guard try budget.consume() else { kernel.complete = false; return }
+            involved.insert(step.assertionID)
+            if step.subject != start { pending.append(step.subject) }
+          }
+        }
       }
-      if let hierarchyProof {
-        let involved = [edge.assertionID] + hierarchyProof
-        kernel.conflictingAssertions.formUnion(involved)
-        kernel.issues.append(.init(kind: .relatedHierarchyConflict, assertionIDs: involved,
+      if !involved.isEmpty {
+        kernel.excluded.insert(.init(subject: edge.subject, predicateID: edge.predicateID, object: target))
+        kernel.excluded.insert(.init(subject: target, predicateID: edge.predicateID, object: edge.subject))
+        kernel.issues.append(.init(kind: .relatedHierarchyConflict, assertionIDs: [edge.assertionID] + involved.sorted(),
           message: "The same concepts have both associative and hierarchical meaning in this local profile."))
       }
     }
@@ -290,20 +313,19 @@ public struct Reasoner: Sendable {
     }
     func permitted(_ step: ProofStep) -> Bool {
       (predicates.isEmpty || predicates.contains(step.predicateID))
-        && !kernel.conflictingAssertions.contains(step.assertionID)
         && (!incoming || (!kernel.cyclic.contains(step.subject) && !kernel.cyclic.contains(step.object)))
     }
     func add(_ state: SearchState) -> Bool {
-      // Only segments touching the new step can introduce a denied conclusion.
+      // Only segments touching the new step can introduce an excluded conclusion.
       // The first premise determines whether the segment is instanceOf or subclassOf.
-      if !kernel.denied.isEmpty, let first = state.steps.first, let last = state.steps.last,
+      if !kernel.excluded.isEmpty, let first = state.steps.first, let last = state.steps.last,
         state.steps.contains(where: { step in
           let from = incoming ? first : step
-          return kernel.denied.contains(.init(subject: from.subject, predicateID: from.predicateID,
+          return kernel.excluded.contains(.init(subject: from.subject, predicateID: from.predicateID,
             object: incoming ? step.object : last.object))
         }) {
         complete = false
-        diagnostics.append("명시적으로 부정한 관계가 있어 해당 추론 경로를 제외했습니다.")
+        diagnostics.append("부정되거나 서로 충돌하는 관계가 있어 해당 추론 경로를 제외했습니다.")
         return false
       }
       guard target == nil || state.node == target else { return true }

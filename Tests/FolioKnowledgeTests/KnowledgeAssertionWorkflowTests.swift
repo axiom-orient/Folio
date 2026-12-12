@@ -149,8 +149,12 @@ import FolioKnowledge
     let plan = try await f.workspace.prepareKnowledgeAssertion(value, operationID: UUID())
     let receipt = try await f.workspace.executeKnowledgeAssertion(plan)
     let saved = try await f.workspace.readKnowledgeAssertion(id: value.id)
-    let conceptBytes = try await f.workspace.source(relativePath: conceptPlan.relativePath)
-    try f.write(String(decoding: conceptBytes, as: UTF8.self) + "\n<!-- reviewed metadata changed -->\n", path: conceptPlan.relativePath)
+    let current = try await f.workspace.readKnowledgeConcept(id: concept.id)
+    let defined = WikiKnowledgeConcept(id: concept.id, labels: expanded.labels,
+      mentions: [.init(evidence: quote, isDefinition: true)])
+    let edit = try await f.workspace.prepareKnowledgeConcept(defined, relativePath: current.relativePath,
+      expectedRevision: current.revision, operationID: UUID())
+    _ = try await f.workspace.executeKnowledgeConcept(edit)
     await #expect(throws: WikiError.changedSource) { try await f.workspace.readKnowledgeAssertion(id: value.id) }
     let list = try await f.workspace.knowledgeAssertionInventory(conceptID: concept.id)
     #expect(!list.complete && list.records.isEmpty)

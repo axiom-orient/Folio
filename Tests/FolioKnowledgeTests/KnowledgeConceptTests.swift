@@ -5,6 +5,36 @@ import FolioKnowledge
 @testable import FolioKnowledgeApple
 
 @Suite struct KnowledgeConceptTests {
+  @Test(.timeLimit(.minutes(2))) func exactNameAndSelectedMeaningAreIndependentOfTheInventoryLimit() async throws {
+    let f = try KnowledgeFixture(); defer { f.remove() }
+    func writeConcept(_ number: Int, aliases: [String]) throws {
+      let id = String(format: "concept%04d", number)
+      let value = WikiKnowledgeConcept(id: id, labels: [.init(language: "en", preferred: id, aliases: aliases)],
+        mentions: [], provenance: .init(origin: .userAuthored))
+      var fields = try #require(try WikiJSONValue.parse(JSONEncoder().encode(value)).objectValue)
+      fields["role"] = .string("concept")
+      fields["schemaVersion"] = .number("2")
+      let line = try WikiOntologyRecord(fields: fields).frontmatterLine()
+      try f.write("---\nid: \(id)\nfolio_knowledge_note: true\n\(line)---\n# \(id)\n\n직접 작성\n", path: "notes/\(id).md")
+    }
+    for number in 0...1_000 {
+      try writeConcept(number, aliases: number == 1_000 ? ["Recall Practice", "Shared"] : ["Shared"])
+    }
+    let last = try await f.workspace.knowledgeContext("  recall   PRACTICE ")
+    #expect(last.complete && last.concept?.id == "concept1000")
+    let selected = try await f.workspace.knowledgeContext("Shared", conceptID: "concept1000")
+    #expect(selected.complete && selected.concept?.id == "concept1000")
+
+    // A changed alias invalidates the earlier unique answer, even with a warm projection.
+    try writeConcept(0, aliases: ["Recall Practice"])
+    let ambiguous = try await f.workspace.knowledgeContext("Recall Practice")
+    #expect(ambiguous.complete && ambiguous.concept == nil)
+    #expect(ambiguous.choices.map(\.id) == ["concept0000", "concept1000"])
+    try f.write("---\nid: concept0000\nfolio_ontology_record: 'broken'\n---\n", path: "notes/concept0000.md")
+    let partial = try await f.workspace.knowledgeContext("Recall Practice")
+    #expect(!partial.complete && partial.concept == nil && partial.choices.map(\.id) == ["concept1000"])
+  }
+
   @Test func conceptSaveUsesOriginalQuotesAndReopensSavedCitationWithoutBecomingPrimaryEvidence() async throws {
     let f = try KnowledgeFixture(); defer { f.remove() }
     let quotes = try await evidence(f)

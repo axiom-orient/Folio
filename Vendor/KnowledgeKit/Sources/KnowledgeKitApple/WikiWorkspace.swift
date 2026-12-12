@@ -330,7 +330,7 @@ public actor WikiWorkspace {
       try Task.checkCancellation()
     }
     try validateKnowledgeConceptBindings(checkingConcepts)
-    try validateKnowledgeGraphBinding(checkingGraphBinding, requireSchemaRevision: true)
+    try validateKnowledgeGraphBinding(checkingGraphBinding)
     if let migration = checkingOCRMigration { _ = try validateOCRCitationBinding(migration.binding) }
     struct Intent: Encodable {
       let operationID: UUID; let workspaceID: UUID; let workspaceRevision: String

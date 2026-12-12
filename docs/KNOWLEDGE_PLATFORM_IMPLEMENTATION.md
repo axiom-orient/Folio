@@ -41,7 +41,7 @@ if let predicate = profile.predicate(id: "urn:folio:predicate:subclassOf") {
 | 계산으로 알게 된 내용 | `inferences`의 관계 정의·대상 개념·순서대로 읽을 수 있는 전제 주장 |
 | 읽지 못한 범위 | `complete`와 `diagnostics`. 기록이 없다는 사실만으로 주장이 거짓이라고 판단하지 않는다. |
 
-[이름 조회](../Vendor/KnowledgeKit/Sources/KnowledgeKitApple/WikiKnowledgeContext.swift)는 채택된 대표 이름·별칭 전체를 대소문자와 공백을 정규화해 대조한다. 개념 목록은 최대 1,000건, 선택한 대상에서 이어지는 기록은 최대 2,000건이다. 여러 파일은 순서대로 읽는다. 원문 인용은 열 때 `readKnowledgeEvidence`로 다시 확인한다.
+[이름 조회](../Vendor/KnowledgeKit/Sources/KnowledgeKitApple/WikiKnowledgeContext.swift)는 채택된 대표 이름·별칭 전체를 대소문자와 공백을 정규화해 대조한다. 자료함 크기와 관계없이 이름이 일치하는 후보를 최대 1,000건 표시한다. ID를 지정하면 해당 개념과 이름을 직접 대조한다. 선택한 대상에서 이어지는 기록은 최대 2,000건이다. 여러 파일은 순서대로 읽는다. 원문 인용은 열 때 `readKnowledgeEvidence`로 다시 확인한다.
 
 ## 자료에서 지식 만들기
 
@@ -56,7 +56,8 @@ if let predicate = profile.predicate(id: "urn:folio:predicate:subclassOf") {
 
 - [관계 규칙](../Ontology/Sources/FolioOntology/Reasoner.swift)은 상위 개념과 상위 분류를 각각 따라간다. 개별 대상은 소속 분류의 상위 분류를 상속한다. 관련 개념은 반대 방향으로 읽을 수 있지만 연쇄 적용하지 않는다. 지지·반론과 사용자 정의 관계는 직접 기록만 사용한다.
 - [전제 선택](../Vendor/KnowledgeKit/Sources/KnowledgeKitApple/WikiKnowledgeGraphQuery.swift)은 채택된 긍정 관계에서 조건·값·단위·판본이 없고 관계 뜻과 양쪽 기록 및 원문이 유효한 경우로 제한한다. 계층을 최대 16단계까지 따라간다. 조건부·부정 주장은 직접 기록으로 읽는다.
-- 같은 주어·관계·목적어에서 조건·값·단위·판본이 일치하고 긍정과 부정이 공존하면 어느 쪽도 전제로 쓰지 않는다. 대칭 관계만 양쪽 순서를 바꿔 비교한다. 자유 문장의 의미나 단위 변환까지 판정하지 않는다. 중간 결론을 명시적으로 부정한 기록이 있으면 그 결론을 거치는 추론도 건너뛴다.
+- 원문과 연결이 유효한 기록끼리 비교한다. 원문이 바뀐 반론은 재확인 대상으로 남고 현재 모순이나 추론에 영향을 주지 않는다. 같은 주어·관계·목적어에서 조건·값·단위·판본이 일치하고 긍정과 부정이 공존하면 어느 쪽도 전제로 쓰지 않는다. 대칭 관계만 양쪽 순서를 바꿔 비교한다. 자유 문장의 의미나 단위 변환까지 판정하지 않는다. 중간 결론을 명시적으로 부정한 기록이 있으면 그 결론을 거치는 추론도 건너뛴다.
+- 겹치는 순환에 속한 모든 개념을 추론에서 제외한다. 두 개념이 상하 관계이면서 관련 개념으로도 기록되면 그 구간을 지나는 경로는 사용하지 않는다. 같은 전제를 공유하는 다른 경로는 유지한다.
 - 개념·주장은 Markdown, 관계 정의는 `_ontology.md`, 자료는 원본 노트와 PDF에 보관한다. SQLite 색인과 지도는 다시 만들 수 있다. [채택과 복구](../Vendor/KnowledgeKit/Sources/KnowledgeKitApple/WikiKnowledgeSuggestionReview.swift)는 기존 저장 절차와 작업 ID를 사용한다. 새 관계 정의와 주장은 따로 저장하므로 중단되면 이전 결과부터 확인한다.
 
 [원문과 저장 주장 검색](SWIFTPM_SDK.md#원문과-저장한-주장-한-번에-찾기) · [PDF와 OCR](PDF_EVIDENCE.md) · [인용 이관](OCR_CITATION_MIGRATION.md) · [JSON-LD 확인 도구](../Tools/verify_knowledge_jsonld.py)

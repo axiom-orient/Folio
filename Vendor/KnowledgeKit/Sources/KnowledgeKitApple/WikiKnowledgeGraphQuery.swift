@@ -25,6 +25,7 @@ public struct WikiKnowledgeGraphInventory: Sendable {
   public let schemaReadable: Bool
   public let recordCurrentness: [String: WikiKnowledgeRecordCurrentness]
   public let bindingCurrentness: [String: Bool]
+  let verifiedConflicts: [Conflict<WikiKnowledgeAssertion>]
   public let unresolvedRevisionIDs: Set<String>
   public let scope: WikiKnowledgeGraphScope
   public let checkedAt: Date
@@ -189,7 +190,7 @@ extension WikiWorkspace {
     guard (1...16).contains(maximumDepth) else { throw WikiError.invalidSource("계층 조회 깊이는 1...16이어야 합니다.") }
     var read = try await knowledgeGraphRead(scope: scope, requiredReferences: [node])
     if let snapshotRevision, read.snapshotRevision != snapshotRevision { throw WikiError.changedSource }
-    let rules = try graphRules(read: &read, startingAt: node, maximumDepth: maximumDepth)
+    let rules = try graphRules(read: &read)
     guard rules.nodes.contains(where: { $0.reference == node }) else {
       throw WikiError.unavailable("선택한 범위에 지식 기록이 없습니다.")
     }
@@ -210,7 +211,7 @@ extension WikiWorkspace {
       !predicateIDs.allSatisfy({ profile.predicate(id: $0) != nil }) {
       throw WikiError.invalidSource("선택한 관계 정의가 없습니다.")
     }
-    let rules = try graphRules(read: &read, startingAt: from, maximumDepth: maxDepth, retainedNodes: [to])
+    let rules = try graphRules(read: &read)
     guard [from, to].allSatisfy({ reference in rules.nodes.contains { $0.reference == reference } }) else {
       throw WikiError.unavailable("선택한 범위에 경로의 두 기록이 모두 있어야 합니다.")
     }
@@ -225,7 +226,7 @@ extension WikiWorkspace {
     includePersonal: Bool = true
   ) async throws -> WikiKnowledgeGraphValidationReport {
     var read = try await knowledgeGraphRead(scope: .init(documentID: documentID, includePersonal: includePersonal))
-    let rules = try graphRules(read: &read, startingAt: nil, maximumDepth: 16)
+    let rules = try graphRules(read: &read)
     let validation = try rules.validate(maximumWork: 2_000)
     try await validateGraphRead(read)
     return .init(inventory: read.inventory, validation: validation)
@@ -266,7 +267,7 @@ extension WikiWorkspace {
     var recordBytes = 0
     var truncated = candidates?.truncated ?? false
     var resumeAfterDocumentID: String?
-    var hasMore = false
+    var hasMore = truncated
     let requiredIDs = Set(requiredReferences.map(\.recordID))
     let documents = snapshot.documents.filter { document in
       (afterDocumentID.map { document.id > $0 } ?? true)
@@ -357,7 +358,7 @@ extension WikiWorkspace {
       predicates: profile?.predicates ?? [], fingerprint: SourceDigest.sha256(manifest),
       diagnostics: diagnostics, complete: snapshot.coverageComplete && diagnostics.isEmpty && !truncated,
       schemaRevision: schemaRevision, profileIdentity: profile?.profileID, schemaReadable: schemaReadable,
-      recordCurrentness: currentness, bindingCurrentness: bindings,
+      recordCurrentness: currentness, bindingCurrentness: bindings, verifiedConflicts: [],
       unresolvedRevisionIDs: unresolvedRevisionIDs,
       scope: scope, checkedAt: Date())
     return .init(inventory: inventory, rawRecords: rawRecords, profile: profile, schemaReadable: schemaReadable, snapshotRevision: snapshot.revision,
@@ -447,9 +448,9 @@ extension WikiWorkspace {
     return .init(recordIDs: selected, diagnostics: diagnostics, truncated: truncated)
   }
 
-  func graphRules(read: inout WikiKnowledgeGraphRead, startingAt node: RecordReference?,
-    maximumDepth: Int, retainedNodes: Set<RecordReference> = []
-  ) throws -> Reasoner {
+  // graphCandidates has already selected the component. Trimming premises to
+  // the requested result depth would hide cycles and conflicting longer paths.
+  func graphRules(read: inout WikiKnowledgeGraphRead) throws -> Reasoner {
     guard read.schemaReadable else { throw WikiError.unavailable("지식 관계 정의를 읽을 수 없습니다.") }
     // Reading a personal node or its text claims does not create a profile.
     // Existing binary claims still require their stored schema/endpoint binding.
@@ -457,51 +458,23 @@ extension WikiWorkspace {
     let inventory = read.inventory
     let vertices = inventory.concepts.map { OntologyNode(concept: $0.concept.id, kind: $0.concept.effectiveNodeKind) }
       + inventory.assertions.map { OntologyNode(assertion: $0.assertion.id) }
-    var allowedIDs = Set<String>()
-    var expansionTruncated = false
-    if let node {
-      var frontier: Set<RecordReference> = [node]
-      var visited = frontier
-      var work = 0
-      for _ in 0..<maximumDepth {
-        var next = Set<RecordReference>()
-        for record in inventory.assertions {
-          try Task.checkCancellation()
-          guard case .binary(let subject, _, let object)? = record.assertion.form,
-            frontier.contains(subject) || object.node.map(frontier.contains) == true else { continue }
-          work += 1
-          if work > 2_000 { expansionTruncated = true; break }
-          allowedIDs.insert(record.assertion.id)
-          if visited.insert(subject).inserted { next.insert(subject) }
-          if let object = object.node, visited.insert(object).inserted { next.insert(object) }
-        }
-        if next.isEmpty || work > 2_000 { break }
-        frontier = next
-      }
-    } else { allowedIDs = Set(inventory.assertions.map { $0.assertion.id }) }
     var currentness = inventory.recordCurrentness
     var diagnostics = inventory.diagnostics
     var checkedEndpoints: [String: Bool] = [:]
-    if expansionTruncated { diagnostics.append("관계 후보 전개 2,000회 한도에 도달했습니다. 계산 결과는 일부 범위입니다.") }
-    let disputedIDs = inventory.disputedAssertionIDs
-    if !allowedIDs.isDisjoint(with: disputedIDs) {
-      diagnostics.append("서로 반대되는 주장이 있어 해당 관계를 추론에서 제외했습니다.")
-    }
+    var verified = Set<String>()
     var edges: [RelationPremise] = []
     for record in inventory.assertions {
       try Task.checkCancellation()
       let assertion = record.assertion
       guard case .binary(let subject, let predicateID, let object)? = assertion.form else { continue }
-      if node != nil && !allowedIDs.contains(assertion.id) { continue }
       let meaning = record.record.fields["graphBinding"]?.objectValue?["predicateSemanticDigest"]?.stringValue ?? ""
-      let rule = profile.predicate(id: predicateID)?.rule ?? .directOnly
-      let denial = assertion.polarity == .negated
-        && [.broaderReachable, .subclassReachable, .instanceInheritance].contains(rule)
-      var eligible = allowedIDs.contains(assertion.id) && assertion.state == .accepted
-        && (denial || (assertion.polarity == .affirmed && !disputedIDs.contains(assertion.id)))
-        && assertion.isUnqualified && inventory.bindingCurrentness[assertion.id] == true
+      // Check both sides before deciding which propositions conflict. Qualified
+      // claims can contradict each other, but never become unqualified premises.
+      var eligible = assertion.state == .accepted && assertion.polarity != .unspecified
+        && inventory.bindingCurrentness[assertion.id] == true
         && !inventory.unresolvedRevisionIDs.contains(assertion.id)
-      if eligible, let raw = read.rawRecords[assertion.id] {
+      if eligible {
+        guard let raw = read.rawRecords[assertion.id] else { throw WikiError.changedSource }
         do {
           eligible = try knowledgeGraphBindingIsCurrent(raw, validateEvidence: true)
           if eligible { read.strictRecordIDs.insert(assertion.id) }
@@ -512,6 +485,7 @@ extension WikiWorkspace {
           diagnostics.append("\(record.relativePath): 원문·연결을 확인하지 못해 계산 전제에서 제외했습니다.")
         }
       }
+      let checkedClaim = eligible
       let endpoints = [subject] + [object.node].compactMap { $0 }
       for endpoint in endpoints {
         eligible = eligible && !inventory.unresolvedRevisionIDs.contains(endpoint.recordID)
@@ -538,21 +512,25 @@ extension WikiWorkspace {
           } else { eligible = false }
         }
       }
+      if eligible { verified.insert(assertion.id) }
+      else if checkedClaim { currentness[assertion.id] = .changed }
       edges.append(.init(assertionID: assertion.id, revision: record.revision, subject: subject,
         predicateID: predicateID, object: object, predicateSemanticDigest: meaning,
-        polarity: eligible ? assertion.polarity : .unspecified))
+        polarity: !read.hasMore && eligible && assertion.isUnqualified ? assertion.polarity : .unspecified))
+    }
+    let conflicts = inventory.conflicts(verifiedIDs: verified)
+    if !conflicts.isEmpty {
+      diagnostics.append("서로 반대되는 주장이 있어 해당 관계를 추론에서 제외했습니다.")
     }
     diagnostics.sort()
     read.inventory = WikiKnowledgeGraphInventory(concepts: inventory.concepts, assertions: inventory.assertions,
       predicates: inventory.predicates, fingerprint: inventory.fingerprint, diagnostics: diagnostics,
       complete: inventory.complete && diagnostics == inventory.diagnostics, schemaRevision: inventory.schemaRevision,
       profileIdentity: inventory.profileIdentity, schemaReadable: inventory.schemaReadable,
-      recordCurrentness: currentness, bindingCurrentness: inventory.bindingCurrentness,
+      recordCurrentness: currentness, bindingCurrentness: inventory.bindingCurrentness, verifiedConflicts: conflicts,
       unresolvedRevisionIDs: inventory.unresolvedRevisionIDs,
       scope: inventory.scope, checkedAt: Date())
-    let used = Set(edges.flatMap { [$0.subject] + [$0.object.node].compactMap { $0 } })
-      .union(retainedNodes).union(node.map { [$0] } ?? [])
-    return .init(profile: profile, nodes: node == nil ? vertices : vertices.filter { used.contains($0.reference) }, premises: edges)
+    return .init(profile: profile, nodes: vertices, premises: edges)
   }
 
   func validateGraphRead(_ read: WikiKnowledgeGraphRead) async throws {
