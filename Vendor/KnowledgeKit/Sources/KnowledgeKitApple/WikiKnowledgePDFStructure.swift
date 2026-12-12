@@ -44,6 +44,9 @@ extension WikiWorkspace {
   public func knowledgePDFStructure(_ evidence: WikiKnowledgeEvidence) async throws -> WikiKnowledgePDFStructure {
     try Task.checkCancellation()
     try requireKnowledgeAccess()
+    guard #available(iOS 26, macOS 26, *) else {
+      throw WikiError.unavailable("PDF 문서 구조 인식은 iOS 26, iPadOS 26 또는 macOS 26 이상에서 사용할 수 있습니다.")
+    }
     guard !knowledgePDFStructureInFlight else {
       throw WikiError.unavailable("다른 PDF 문서 구조를 확인하고 있습니다.")
     }

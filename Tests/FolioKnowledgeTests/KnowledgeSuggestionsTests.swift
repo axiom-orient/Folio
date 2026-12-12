@@ -3,7 +3,7 @@ import FolioKnowledge
 @testable import FolioKnowledgeApple
 import FolioOCR
 import CoreGraphics
-import Synchronization
+import os
 import Foundation
 import Testing
 
@@ -260,7 +260,7 @@ import Testing
   private final class WideSuggestionProvider: WikiKnowledgeSuggestionProvider {
     let identifier = "fixture-wide-suggestion-batches"
     let maximumBlocksPerRequest = 12
-    let calls = Mutex<[[String]]>([])
+    let calls = OSAllocatedUnfairLock<[[String]]>(initialState: [])
 
     func extract(_ input: WikiKnowledgeSuggestionInput) async throws -> WikiKnowledgeSuggestionOutput {
       calls.withLock { $0.append(input.blocks.map(\.text)) }
@@ -273,7 +273,7 @@ import Testing
 
   private final class SuggestionTestOCR: WikiPDFOCRProvider {
     private let underlying = FolioPaddleOCR()
-    private let count = Mutex(0)
+    private let count = OSAllocatedUnfairLock(initialState: 0)
     var identifier: String { underlying.identifier }
     var calls: Int { count.withLock { $0 } }
     func recognize(_ image: CGImage) throws -> [WikiPDFOCRObservation] {

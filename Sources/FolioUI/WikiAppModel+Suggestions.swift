@@ -2,6 +2,15 @@ import FolioKnowledgeApple
 import Foundation
 
 extension WikiAppModel {
+  /// Only generation depends on the provider. Existing proposals remain reviewable.
+  var knowledgeSuggestionUnavailableReason: String? {
+    guard let knowledgeSuggestionProvider else { return "자동 제안 기능이 연결되어 있지 않습니다." }
+    do {
+      try knowledgeSuggestionProvider.checkAvailability()
+      return nil
+    } catch { return error.localizedDescription }
+  }
+
   var automaticKnowledgeSuggestions: Bool {
     get { knowledgeSuggestionSettingsKey.map { UserDefaults.standard.bool(forKey: $0) } ?? false }
     set {
@@ -17,7 +26,7 @@ extension WikiAppModel {
   }
 
   func enqueueKnowledgeSuggestions(documentID: String, attachment: String? = nil) {
-    guard automaticKnowledgeSuggestions, knowledgeSuggestionProvider != nil, hasOpenWorkspace else { return }
+    guard automaticKnowledgeSuggestions, hasOpenWorkspace, knowledgeSuggestionUnavailableReason == nil else { return }
     queuedKnowledgeSources[documentID] = .some(attachment)
     guard knowledgeSuggestionTask == nil else { return }
     let generation = workspaceGeneration

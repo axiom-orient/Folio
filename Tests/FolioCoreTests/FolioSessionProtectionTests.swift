@@ -1,5 +1,5 @@
 import Foundation
-import Synchronization
+import os
 import Testing
 import FolioCore
 import FolioKnowledge
@@ -152,7 +152,7 @@ struct FolioSessionProtectionTests {
     defer { fixture.remove() }
     let root = try fixture.makeWorkspace(named: "reviewed-source")
     let original = try Data(contentsOf: fixture.noteURL(in: root))
-    let revoked = Mutex(false)
+    let revoked = OSAllocatedUnfairLock(initialState: false)
     let workspace = try WikiWorkspace(root: root,
       localStateDirectory: fixture.directory.appendingPathComponent("writer-state"),
       validateSourceAccess: {

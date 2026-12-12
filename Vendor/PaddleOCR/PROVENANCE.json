@@ -3410,8 +3410,8 @@
     },
     {
       "file": "Swift/FolioPaddleOCR.swift",
-      "bytes": 6834,
-      "sha256": "58580792a4523104945903d191f4faeaf02fdf5354333b61b22317e6585fb0d6"
+      "bytes": 6830,
+      "sha256": "dff61377f248fa5368d0a539b90ede47f5fff5dbcdd87e3b84a153495db32542"
     },
     {
       "file": "ThirdParty/clipper.LICENSE.txt",

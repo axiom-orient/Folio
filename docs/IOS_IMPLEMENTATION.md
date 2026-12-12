@@ -1,6 +1,16 @@
 # iOS 구현
 
-FolioIOS는 iPhone·iPad의 native SwiftUI 앱입니다. iOS 27을 대상으로 공통 FolioUI와 KnowledgeKit·KnowledgeKitApple을 사용합니다. SEMI provider는 Mac 전용입니다.
+FolioIOS는 iPhone·iPad의 native SwiftUI 앱입니다. iOS·iPadOS 17부터 공통 FolioUI와 FolioKnowledge·FolioKnowledgeApple을 사용합니다. SEMI provider는 Mac 전용입니다.
+
+앱과 Spotlight 확장은 Xcode의 배포 대상 설정을 사용합니다. [설계 원칙](../AGENTS.md)에 따라 선택 기능의 버전 조건은 해당 기능의 진입점에서 검사합니다.
+
+| 기능 | 사용 조건 |
+| --- | --- |
+| 지식 작성과 조회, 추론, 모순 확인, 일반 PDF 열람·OCR·인용 | iOS·iPadOS 17 이상 |
+| PDF 문서 구조 및 표 인식 | 26 이상 |
+| Apple 기기 내 자동 추출 | 26.4 이상, Apple Intelligence 지원 기기에서 기능 활성화와 모델 준비 완료 |
+
+새 제안을 만들 수 없을 때도 기존 제안을 검토하고 채택할 수 있습니다. iOS 17에서는 Spotlight가 조건부 색인 저장을 지원하지 않아 저장 직전에 색인 상태를 다시 확인합니다. 이 검사는 원문 저장과 별개입니다.
 
 - 자료함은 이 기기·iCloud 선택 목록, 새 자료함은 이름·저장 위치, 관리는 추가·공유·연결로 구성합니다. 폴더·ZIP을 local 자료함으로 복사하며 live 외부 폴더 lease는 Mac 전용입니다.
 - iPhone은 목록에서 문서를 열고 링크로 이어 갑니다. 첫 문서는 detail root이므로 목록 복귀에 빈 화면 단계를 추가하지 않습니다. iPad는 split navigation을 사용합니다.

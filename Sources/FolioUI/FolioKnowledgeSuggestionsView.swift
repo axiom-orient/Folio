@@ -22,6 +22,7 @@ struct FolioKnowledgeSuggestionsView: View {
   @State private var automatic = false
 
   var body: some View {
+    let unavailableReason = model.knowledgeSuggestionUnavailableReason
     NavigationStack {
       List {
         if sources.count > 1 {
@@ -35,7 +36,7 @@ struct FolioKnowledgeSuggestionsView: View {
               Text("확인한 범위 \(review.processedSections) / \(review.totalSections)")
                 .foregroundStyle(.secondary)
             }
-            if review.source.kind == .pdf {
+            if #available(iOS 26, macOS 26, *), review.source.kind == .pdf {
               Button("표 근거 검토", systemImage: "tablecells") { reviewingTables = true }
                 .disabled(work != nil)
                 .accessibilityIdentifier("knowledge-table-review")
@@ -44,7 +45,7 @@ struct FolioKnowledgeSuggestionsView: View {
             else if review.finished && review.incomplete {
               Text("일부 페이지 또는 구간에서 제안을 만들지 못했습니다.").foregroundStyle(.secondary)
             }
-            if !review.finished, model.knowledgeSuggestionProvider != nil {
+            if !review.finished, unavailableReason == nil {
               Button(review.totalSections > 0 ? "계속 찾기" : "개념·주장·관계 찾기", systemImage: "sparkle") { generate(review.source) }
                 .disabled(work != nil)
                 .accessibilityIdentifier("knowledge-generate")
@@ -70,7 +71,9 @@ struct FolioKnowledgeSuggestionsView: View {
         } else if let message = model.knowledgeSuggestionMessage {
           Text(message).foregroundStyle(.secondary)
         }
-        if model.knowledgeSuggestionProvider != nil {
+        if let unavailableReason {
+          Text(unavailableReason).foregroundStyle(.secondary)
+        } else {
           Toggle("이 자료함에서 저장한 문서 자동 분석", isOn: $automatic)
             .onChange(of: automatic) { _, value in
               if model.automaticKnowledgeSuggestions != value { model.automaticKnowledgeSuggestions = value }

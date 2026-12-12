@@ -1,6 +1,6 @@
 import Darwin
 import Foundation
-import Synchronization
+import os
 
 /// DispatchIO owns a duplicate descriptor, so cancellation does not close host stdio.
 final class FolioMCPDescriptorIO: Sendable {
@@ -16,7 +16,7 @@ final class FolioMCPDescriptorIO: Sendable {
   }
   private let channel: DispatchIO
   private let queue: DispatchQueue
-  private let readState = Mutex(ReadState())
+  private let readState = OSAllocatedUnfairLock(initialState: ReadState())
 
   init(handle: FileHandle) throws {
     let descriptor = dup(handle.fileDescriptor)
@@ -113,7 +113,7 @@ final class FolioMCPDescriptorIO: Sendable {
     let channel = channel
     try await withTaskCancellationHandler {
       try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, any Error>) in
-        let pending = Mutex<CheckedContinuation<Void, any Error>?>(continuation)
+        let pending = OSAllocatedUnfairLock<CheckedContinuation<Void, any Error>?>(initialState: continuation)
         let bytes = data.withUnsafeBytes { DispatchData(bytes: $0) }
         channel.write(offset: 0, data: bytes, queue: queue) { done, _, error in
           guard done || error != 0 else { return }

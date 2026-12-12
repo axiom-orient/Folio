@@ -5,7 +5,7 @@ import PackageDescription
 // manifest has no dependency on the example or on a neighboring repository.
 let package = Package(
   name: "FolioSDKHost",
-  platforms: [.macOS("27.0"), .iOS("27.0")],
+  platforms: [.macOS("27.0"), .iOS(.v17)],
   products: [
     .executable(name: "FolioSDKHost", targets: ["FolioSDKHost"]),
     .library(name: "FolioResearchExample", targets: ["FolioResearchExample"]),

@@ -1,6 +1,6 @@
 # Folio SwiftPM SDK
 
-Folio SDK는 Apple 앱에서 개인 개념과 주장을 기록하고, 원문에서 관계 후보를 찾고, 채택한 지식과 그 근거를 조회하는 라이브러리입니다. Swift tools 6.3과 Swift 6을 사용합니다. 루트 SDK는 iOS·macOS 27 이상, 독립 패키지 `Ontology/`는 iOS 16·macOS 13 이상을 대상으로 합니다.
+Folio SDK는 Apple 앱에서 개인 개념과 주장을 기록하고, 원문에서 관계 후보를 찾고, 채택한 지식과 그 근거를 조회하는 라이브러리입니다. Swift tools 6.3과 Swift 6을 사용합니다. 루트 SDK는 iOS·iPadOS 17 이상과 macOS 27 이상, 독립 패키지 `Ontology/`는 iOS 16·macOS 13 이상을 대상으로 합니다.
 
 ## 제품과 의존 방향
 
@@ -26,7 +26,7 @@ v0.5.0부터 `FolioUI`도 검색 모델 제품에 의존하지 않습니다. `Wi
 
 ## 소비 방법
 
-Xcode의 Add Package Dependencies에서 배포된 Folio 저장소 URL과 버전 요구사항을 지정하고 `FolioCore`, 필요한 경우 `FolioSDKUI`를 앱 타깃에 추가합니다. 이 문서는 v0.7.1 기준입니다. 개념 종류·관계 정의·명제 타입을 직접 쓰는 타깃에는 `FolioOntology`도 추가합니다. 공개 배포 파일과 빌드는 [릴리스 안내](RELEASE.md)를 따릅니다.
+Xcode의 Add Package Dependencies에서 배포된 Folio 저장소 URL과 버전 요구사항을 지정하고 `FolioCore`, 필요한 경우 `FolioSDKUI`를 앱 타깃에 추가합니다. 이 문서는 v0.7.2 기준입니다. 개념 종류·관계 정의·명제 타입을 직접 쓰는 타깃에는 `FolioOntology`도 추가합니다. 공개 배포 파일과 빌드는 [릴리스 안내](RELEASE.md)를 따릅니다.
 
 개발 중에는 한 Folio checkout만 local package로 추가해도 됩니다. [독립 예제](../Examples/FolioSDKHost/README.md)의 `.package(path: "../..")`는 이 개발 소비를 보여 주며 루트 SDK가 예제에 의존하는 것은 아닙니다. 버전 기반 소비를 위해 루트 SDK 그래프에는 filesystem package dependency가 없습니다.
 
@@ -258,7 +258,9 @@ for source in sources {
 }
 ```
 
-기본 추출기 `FolioOnDeviceKnowledgeSuggestions`는 Apple의 기기 내 모델을 사용합니다. `FolioUI`나 별도 모델 패키지가 필요하지 않습니다. 다른 추출기는 `provider:`에 전달합니다. 기기 내 모델을 쓸 수 없으면 오류를 반환합니다. 온라인 모델로 자동 전환하지 않습니다.
+기본 추출기 `FolioOnDeviceKnowledgeSuggestions`는 iOS·iPadOS 26.4 이상에서 Apple Intelligence의 기기 내 모델을 사용합니다. `checkAvailability()`로 OS, 기기, 설정, 모델 준비 상태를 확인할 수 있습니다. 생성할 수 없어도 기존 제안의 검토와 채택은 가능합니다. 다른 추출기는 `WikiKnowledgeSuggestionProvider`를 구현해 `provider:`에 전달합니다. 온라인 모델로 자동 전환하지 않습니다.
+
+PDF 표·문서 구조를 인식하는 `knowledgePDFStructure(_:)`와 `inspectKnowledgePDFTables(for:pageIndex:)`는 iOS·iPadOS 26 미만에서 `WikiError.unavailable`을 반환합니다. 일반 텍스트 인식과 저장한 인용 열기는 계속 사용할 수 있습니다.
 
 한 번에 기본 8개 배치를 처리합니다. `finished`가 거짓이면 같은 원본으로 다시 호출해 이어갑니다. 완료 뒤에도 `incomplete`가 참일 수 있으므로 `pdfInputIssues`와 함께 확인합니다. `knowledgeSuggestionReview(for:)`는 기존 결과를 읽습니다. 사용자가 원문을 확인한 뒤 `reviewKnowledgeSuggestion(_:source:decision:)`으로 기존 개념 연결, 새 개념 작성, 주장·관계 채택 또는 제외를 선택합니다. `.acceptClaim(conceptID:revision:)`에는 사용자가 연결한 개념의 ID와 검토한 판본을 전달합니다. `.acceptRelation`에는 양쪽 개념의 판본을 전달합니다.
 

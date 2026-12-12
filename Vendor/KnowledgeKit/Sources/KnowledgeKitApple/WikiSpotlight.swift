@@ -70,8 +70,17 @@ public actor WikiSpotlight {
       }
       guard Data((try await projection.storeID() + "/spotlight-v2").utf8) == storeID else { throw WikiError.changedSource }
       // Client state identifies the projection, not a promise that the entire backlog is empty.
-      index.beginBatch()
-      try await index.endIndexBatch(expectedClientState: previousState == storeID ? previousState : nil, newClientState: storeID)
+      if #available(iOS 18, macOS 15, *) {
+        index.beginBatch()
+        try await index.endIndexBatch(expectedClientState: previousState == storeID ? previousState : nil, newClientState: storeID)
+      } else {
+        // iOS 17 has no conditional batch commit. Avoid overwriting an observed replacement.
+        guard try await index.fetchLastClientState() == previousState else { throw WikiError.changedSource }
+        if previousState != storeID {
+          index.beginBatch()
+          try await index.endBatch(withClientState: storeID)
+        }
+      }
       state = try await projection.pendingJobs(adapter: "spotlight", limit: 1).isEmpty ? "ready" : "indexing"
     } catch { state = "degraded: \(error.localizedDescription)"; throw error }
   }
@@ -82,7 +91,8 @@ public actor WikiSpotlight {
     }
     guard CSSearchableIndex.isIndexingAvailable() else { throw WikiError.unavailable("Core Spotlight is unavailable.") }
     let context = CSUserQueryContext()
-    context.enableRankedResults = true; context.maxResultCount = limit; context.maxRankedResultCount = limit
+    context.enableRankedResults = true; context.maxResultCount = limit
+    if #available(iOS 18, macOS 15, *) { context.maxRankedResultCount = limit }
     context.filterQueries = ["com_axient_folio_workspace == \"\(workspaceID.uuidString.lowercased())\""]
     let query = CSUserQuery(userQueryString: text, userQueryContext: context)
     #if os(iOS)

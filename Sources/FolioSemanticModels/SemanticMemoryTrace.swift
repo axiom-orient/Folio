@@ -1,11 +1,11 @@
 import Foundation
 import FolioKnowledgeApple
-import Synchronization
+import os
 
 /// Opt-in diagnostics: phase names and process memory only, never source text.
 package enum SemanticMemoryTrace {
   private static let enabled = ProcessInfo.processInfo.environment["FOLIO_SEMANTIC_MEMORY_TRACE"] == "1"
-  private static let output = Mutex<URL?>(nil)
+  private static let output = OSAllocatedUnfairLock<URL?>(initialState: nil)
   package static func sample(_ phase: String) {
     guard enabled else { return }
     var fields: [String: Any] = ["phase": phase, "uptime": ProcessInfo.processInfo.systemUptime]

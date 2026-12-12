@@ -1,7 +1,7 @@
 import CoreGraphics
 import Foundation
 import PDFKit
-import Synchronization
+import os
 import Testing
 import FolioKnowledge
 @testable import FolioKnowledgeApple
@@ -88,17 +88,17 @@ import FolioKnowledge
 }
 
 /// Test-only observations exercise the adapter's authority boundaries without
-/// loading an OCR engine. Mutex state permits deliberate model-ID changes.
+/// loading an OCR engine. Locked state permits deliberate model-ID changes.
 private final class ContractOCRProvider: WikiPDFOCRProvider {
   private struct State {
     var identifier: String
     var calls = 0
   }
-  private let state: Mutex<State>
+  private let state: OSAllocatedUnfairLock<State>
   private let observations: [WikiPDFOCRObservation]
 
   init(identifier: String, observations: [WikiPDFOCRObservation] = []) {
-    state = Mutex(State(identifier: identifier))
+    state = OSAllocatedUnfairLock(initialState: State(identifier: identifier))
     self.observations = observations
   }
 

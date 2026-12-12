@@ -1,6 +1,6 @@
 import CoreGraphics
 import Foundation
-import Synchronization
+import os
 import FolioKnowledge
 import FolioKnowledgeApple
 import FolioPaddleBridge
@@ -8,7 +8,7 @@ import FolioPaddleBridge
 /// Optional, local Korean/English OCR. No model is loaded at construction.
 /// A call owns its CPU sessions; no downloads, worker process or failure fallback.
 public struct FolioPaddleOCR: WikiPDFOCRProvider {
-  private static let gate = Mutex(())
+  private static let gate = OSAllocatedUnfairLock()
   private static let files = [
     "det.mnn": "945745e4ee741fca2cce057c1f900132516425120b6d62e2d76a8e7fda0d8018",
     "rec.mnn": "c55ecd24f787a9fdcb33c3987ba220d291370c4691503a822f742d625422a830",
@@ -30,7 +30,7 @@ public struct FolioPaddleOCR: WikiPDFOCRProvider {
 
   public func recognize(_ image: CGImage) throws -> [WikiPDFOCRObservation] {
     try Task.checkCancellation()
-    return try Self.gate.withLock { _ in
+    return try Self.gate.withLock {
       try Task.checkCancellation()
       return try autoreleasepool { try recognizeLocked(image) }
     }

@@ -3,7 +3,7 @@ import FolioKnowledge
 import FolioOCR
 import Foundation
 import ImageIO
-import Synchronization
+import os
 import Testing
 @testable import FolioKnowledgeApple
 
@@ -125,7 +125,7 @@ private struct QualityFixtureOCR: WikiPDFOCRProvider {
 private final class CapturingSuggestionModel: WikiKnowledgeSuggestionProvider {
   let identifier = "fixture-quality-capturing-model"
   let maximumBlocksPerRequest = 12
-  private let captured = Mutex<[[String]]>([])
+  private let captured = OSAllocatedUnfairLock<[[String]]>(initialState: [])
   var callCount: Int { captured.withLock { $0.count } }
   var received: [String] { captured.withLock { $0.flatMap { $0 } } }
 

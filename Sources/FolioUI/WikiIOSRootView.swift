@@ -21,12 +21,12 @@ public struct WikiRootView: View {
 
   public var body: some View {
     TabView(selection: $window.destination) {
-      Tab("지식", systemImage: "lightbulb", value: WikiWindowState.Destination.knowledge) {
-        FolioKnowledgeHomeView(model: model, window: window, openLibrary: { showLibrary = true })
-      }
-      Tab("자료", systemImage: "books.vertical", value: WikiWindowState.Destination.library) {
-        libraryNavigation
-      }
+      FolioKnowledgeHomeView(model: model, window: window, openLibrary: { showLibrary = true })
+        .tabItem { Label("지식", systemImage: "lightbulb") }
+        .tag(WikiWindowState.Destination.knowledge)
+      libraryNavigation
+        .tabItem { Label("자료", systemImage: "books.vertical") }
+        .tag(WikiWindowState.Destination.library)
     }
     .task {
       await model.attach(window)

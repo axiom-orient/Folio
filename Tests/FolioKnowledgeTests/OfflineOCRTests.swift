@@ -1,7 +1,7 @@
 import CoreGraphics
 import Darwin
 import Foundation
-import Synchronization
+import os
 import Testing
 import FolioKnowledge
 @testable import FolioKnowledgeApple
@@ -144,7 +144,7 @@ private func ocrMemory() -> [String: UInt64] {
 
 private final class CountingOCR: WikiPDFOCRProvider {
   let identifier = "test-counting-ocr.v1"
-  private let count = Mutex(0)
+  private let count = OSAllocatedUnfairLock(initialState: 0)
   var calls: Int { count.withLock { $0 } }
   func recognize(_ image: CGImage) throws -> [WikiPDFOCRObservation] { count.withLock { $0 += 1 }; return [] }
 }

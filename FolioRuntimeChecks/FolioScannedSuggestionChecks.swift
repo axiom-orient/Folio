@@ -2,11 +2,12 @@
 import CoreGraphics
 import Foundation
 import FoundationModels
-import Synchronization
+import os
 import XCTest
 import FolioKnowledge
 import FolioKnowledgeApple
 import FolioOCR
+import FolioOntology
 
 @MainActor final class FolioScannedSuggestionChecks: XCTestCase {
   func testLongKoreanScanResumesAndReopensAdoptedEvidence() async throws {
@@ -108,9 +109,12 @@ import FolioOCR
     XCTAssertEqual(noteOriginal, noteConcept.evidence.text)
     XCTAssertEqual(try Data(contentsOf: attachment), scannedPDF)
 
+    let modelAvailability = if #available(iOS 26.4, *) {
+      String(describing: SystemLanguageModel.default.availability)
+    } else { "requires iOS 26.4" }
     let metrics: [String: Any] = [
       "schemaVersion": 1, "os": ProcessInfo.processInfo.operatingSystemVersionString,
-      "systemModelAvailability": String(describing: SystemLanguageModel.default.availability),
+      "systemModelAvailability": modelAvailability,
       "suggestionProvider": provider.identifier, "ocrProvider": ocr.identifier,
       "pages": pageCount, "pdfBytes": scannedPDF.count, "initialSeconds": coldSeconds,
       "resumeSeconds": resumeSeconds, "cancellationSeconds": cancellationSeconds,
@@ -150,7 +154,7 @@ import FolioOCR
 
 private final class InstrumentedOCR: WikiPDFOCRProvider {
   private let underlying = FolioPaddleOCR()
-  private let count = Mutex(0)
+  private let count = OSAllocatedUnfairLock(initialState: 0)
   var identifier: String { underlying.identifier }
   var calls: Int { count.withLock { $0 } }
 

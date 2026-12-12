@@ -42,7 +42,7 @@ targets += [
 #endif
 
 let package = Package(
-  name: "FolioAgentIntegration", platforms: [.macOS("27.0"), .iOS("27.0")],
+  name: "FolioAgentIntegration", platforms: [.macOS("27.0"), .iOS(.v17)],
   products: products,
   dependencies: [
     .package(name: "Folio", path: ".."),

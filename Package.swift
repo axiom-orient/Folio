@@ -24,7 +24,7 @@ let platformTargets: [Target] = []
 #endif
 
 let package = Package(
-  name: "Folio", platforms: [.macOS("27.0"), .iOS("27.0")],
+  name: "Folio", platforms: [.macOS("27.0"), .iOS(.v17)],
   products: [
     .library(name: "FolioSemanticModels", targets: ["FolioSemanticModels"]),
     .library(name: "FolioOntology", targets: ["FolioOntology"]),

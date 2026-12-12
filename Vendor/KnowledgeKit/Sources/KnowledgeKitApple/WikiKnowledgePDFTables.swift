@@ -42,6 +42,9 @@ extension WikiWorkspace {
   /// review action and never changes the OCR used to read saved citations.
   public func inspectKnowledgePDFTables(for source: WikiKnowledgeSource, pageIndex: Int) async throws
     -> WikiKnowledgePDFTablePage {
+    guard #available(iOS 26, macOS 26, *) else {
+      throw WikiError.unavailable("PDF 표 인식은 iOS 26, iPadOS 26 또는 macOS 26 이상에서 사용할 수 있습니다.")
+    }
     guard source.kind == .pdf else { throw WikiError.invalidSource("PDF 원본을 선택해 주세요.") }
     let (_, bytes) = try knowledgeCurrentSource(source)
     guard let document = PDFDocument(data: bytes), (0..<document.pageCount).contains(pageIndex),
@@ -136,6 +139,7 @@ extension WikiWorkspace {
     return anchors
   }
 
+  @available(iOS 26, macOS 26, *)
   private static func reviewTable(_ input: DocumentObservation.Container.Table, crop: CGRect, raster: WikiPDFOCR.Raster,
     anchors: [TableAnchor], id: Int) throws -> WikiKnowledgePDFTablePage.Table? {
     let rows = input.rows

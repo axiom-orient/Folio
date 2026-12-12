@@ -19,11 +19,15 @@ struct FolioLibrarySuggestionsView: View {
           ProgressView("원문에서 지식 제안을 찾는 중…")
           Button("중단") { analyzing = false }
         } else if let overview {
-          if overview.entries.contains(where: { !$0.finished }), model.knowledgeSuggestionProvider != nil {
-            Section {
-              Button("미완료 자료 분석", systemImage: "sparkles") { analyzing = true }
-            } footer: {
-              Text("이 기기에서 제안을 준비합니다. 직접 채택한 기록만 지식에 추가됩니다.")
+          if overview.entries.contains(where: { !$0.finished }) {
+            if let reason = model.knowledgeSuggestionUnavailableReason {
+              Text(reason).foregroundStyle(.secondary)
+            } else {
+              Section {
+                Button("미완료 자료 분석", systemImage: "sparkles") { analyzing = true }
+              } footer: {
+                Text("이 기기에서 제안을 준비합니다. 직접 채택한 기록만 지식에 추가됩니다.")
+              }
             }
           } else if overview.entries.isEmpty && overview.diagnostics.isEmpty {
             Text("분석할 원본 노트나 PDF가 없습니다.")

@@ -32,11 +32,23 @@ enum FolioMCPTLS {
     return .service(name: profile.serviceName, type: serviceType, domain: "local.", interface: nil)
   }
 
+  private static func negotiatedProtocol(_ metadata: sec_protocol_metadata_t) -> String? {
+    #if os(iOS)
+    guard #available(iOS 18.5, *) else {
+      // The earlier API lends the string for the lifetime of the metadata.
+      return withExtendedLifetime(metadata) {
+        sec_protocol_metadata_get_negotiated_protocol(metadata).map { String(cString: $0) }
+      }
+    }
+    #endif
+    guard let name = sec_protocol_metadata_copy_negotiated_protocol(metadata) else { return nil }
+    defer { free(UnsafeMutableRawPointer(mutating: name)) }
+    return String(cString: name)
+  }
+
   static func isAuthenticated(_ connection: NWConnection, alpn: String) -> Bool {
     guard let tls = connection.metadata(definition: NWProtocolTLS.definition) as? NWProtocolTLS.Metadata,
-      let negotiated = sec_protocol_metadata_copy_negotiated_protocol(tls.securityProtocolMetadata) else { return false }
-    defer { free(UnsafeMutableRawPointer(mutating: negotiated)) }
-    guard String(cString: negotiated) == alpn,
+      negotiatedProtocol(tls.securityProtocolMetadata) == alpn,
       sec_protocol_metadata_get_negotiated_tls_protocol_version(tls.securityProtocolMetadata) == .TLSv12,
       sec_protocol_metadata_get_negotiated_tls_ciphersuite(tls.securityProtocolMetadata).rawValue == UInt16(TLS_PSK_WITH_AES_128_GCM_SHA256) else { return false }
     return true

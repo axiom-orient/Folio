@@ -16,7 +16,7 @@ import MCP
     }.sorted { $0.name < $1.name }
     let byName = Dictionary(uniqueKeysWithValues: catalog.map { ($0.name, $0) })
     var builder = try MCPServerBuilder(
-      implementation: try MCPImplementation(name: "FolioMCP", version: "0.7.1"),
+      implementation: try MCPImplementation(name: "FolioMCP", version: "0.7.2"),
       instructions: "Use the command catalogue to read before editing. Prepare an exact plan and execute only the user's authorized change. Observe uncertain operations without repeating a write. File and artifact IDs are host-scoped grants, not filesystem paths.")
     builder.setToolResolver { name, _ in byName[name] }
     try builder.register(MCPStandardMethods.listTools) { parameters, _ in
