@@ -1,3 +1,4 @@
+import FolioOntology
 import Foundation
 import FolioKnowledge
 
@@ -64,12 +65,12 @@ public struct WikiKnowledgeAssertion: Codable, Hashable, Sendable, Identifiable 
     }
   }
   """#
-  public enum Polarity: String, Codable, Hashable, Sendable { case unspecified, affirmed, negated }
   public enum State: String, Codable, Hashable, Sendable { case draft, accepted, retired }
   public let id: String
   public let statement: WikiKnowledgeAssertionText
   /// A caller assessment; the literal statement and its negation are preserved in the citations.
-  public let polarity: Polarity
+  var isUnqualified: Bool { conditions.isEmpty && edition == nil && value == nil && unit == nil }
+  public let polarity: AssertionPolarity
   public let conceptIDs: [String]
   public let conditions: [WikiKnowledgeAssertionText]
   public let value: WikiKnowledgeAssertionText?
@@ -77,20 +78,20 @@ public struct WikiKnowledgeAssertion: Codable, Hashable, Sendable, Identifiable 
   public let edition: WikiKnowledgeAssertionText?
   public let evidence: [WikiKnowledgeAssertionEvidence]
   public let state: State
-  public let form: WikiKnowledgeAssertionForm?
-  public let provenance: WikiKnowledgeProvenance?
-  public let revises: WikiKnowledgeNodeReference?
+  public let form: AssertionForm?
+  public let provenance: KnowledgeProvenance?
+  public let revises: RecordReference?
   public var schemaVersion: Int {
     form != nil || provenance != nil || revises != nil || state == .retired
       || ([statement] + conditions + [value, unit, edition].compactMap { $0 }).contains(where: { $0.origin == .unquoted }) ? 2 : 1
   }
 
-  public init(id: String, statement: WikiKnowledgeAssertionText, polarity: Polarity = .unspecified,
+  public init(id: String, statement: WikiKnowledgeAssertionText, polarity: AssertionPolarity = .unspecified,
     conceptIDs: [String] = [], conditions: [WikiKnowledgeAssertionText] = [],
     value: WikiKnowledgeAssertionText? = nil, unit: WikiKnowledgeAssertionText? = nil,
     edition: WikiKnowledgeAssertionText? = nil, evidence: [WikiKnowledgeAssertionEvidence], state: State = .accepted,
-    form: WikiKnowledgeAssertionForm? = nil, provenance: WikiKnowledgeProvenance? = nil,
-    revises: WikiKnowledgeNodeReference? = nil
+    form: AssertionForm? = nil, provenance: KnowledgeProvenance? = nil,
+    revises: RecordReference? = nil
   ) {
     self.id = id; self.statement = statement; self.polarity = polarity; self.conceptIDs = conceptIDs
     self.conditions = conditions; self.value = value; self.unit = unit; self.edition = edition

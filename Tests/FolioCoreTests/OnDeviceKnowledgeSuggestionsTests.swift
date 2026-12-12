@@ -1,6 +1,6 @@
 import FolioKnowledge
 import FolioKnowledgeApple
-@testable import FolioUI
+import FolioCore
 import Foundation
 import Testing
 

@@ -1,3 +1,4 @@
+import FolioOntology
 import Foundation
 import Yams
 
@@ -138,19 +139,39 @@ private struct JSONReader {
   func invalid() -> WikiError { .invalidSource("Invalid, duplicate or oversized JSON knowledge metadata.") }
 }
 
-public struct WikiConceptLabel: Codable, Hashable, Sendable {
-  public let language: String
-  public let preferred: String
-  public let aliases: [String]
-  public init(language: String, preferred: String, aliases: [String] = []) {
-    self.language = language; self.preferred = preferred; self.aliases = aliases
-  }
-  private enum CodingKeys: String, CodingKey { case language, preferred, aliases }
-  public init(from decoder: any Decoder) throws {
-    let fields = try decoder.container(keyedBy: CodingKeys.self)
-    language = try fields.decode(String.self, forKey: .language)
-    preferred = try fields.decode(String.self, forKey: .preferred)
-    aliases = try fields.decodeIfPresent([String].self, forKey: .aliases) ?? []
+/// Rebuildable candidate hints, never evidence or permission to use a premise.
+/// Kept with parsed document metadata so unrelated files do not consume a
+/// selected node's record-reading budget.
+package struct WikiKnowledgeRecordIndex: Codable, Hashable, Sendable {
+  package let role: String?
+  package let form: AssertionForm?
+  package let conceptIDs: [String]
+  package let revises: RecordReference?
+  package let malformed: Bool
+
+  package static func read(from entry: Node?, documentID: String?) -> Self? {
+    guard let entry else { return nil }
+    do {
+      guard entry.tag.rawValue == "tag:yaml.org,2002:str", let text = entry.scalar?.string,
+        let fields = try WikiJSONValue.parse(Data(text.utf8)).objectValue else { throw WikiError.changedSource }
+      let record = try WikiOntologyRecord(fields: fields)
+      guard record.recordID == documentID, [1, 2].contains(record.schemaVersion),
+        ["concept", "assertion", "ocrMigration"].contains(record.role) else { throw WikiError.changedSource }
+      let decoder = JSONDecoder()
+      let form = try fields["form"].flatMap { try decoder.decode(AssertionForm?.self, from: $0.encoded()) }
+      let revises = try fields["revises"].flatMap { try decoder.decode(RecordReference?.self, from: $0.encoded())?.validated() }
+      let ids = try fields["conceptIDs"].map { try decoder.decode([String].self, from: $0.encoded()) } ?? []
+      guard ids.count <= 256 else { throw WikiError.changedSource }
+      for id in ids { try RecordReference.validateIdentity(id) }
+      if case .binary(let subject, _, let object)? = form {
+        _ = try subject.validated()
+        if let node = object.node { _ = try node.validated() }
+      }
+      return .init(role: record.role, form: form, conceptIDs: ids, revises: revises, malformed: false)
+    } catch {
+      // A damaged or future record remains a visible coverage limitation.
+      return .init(role: nil, form: nil, conceptIDs: [], revises: nil, malformed: true)
+    }
   }
 }
 

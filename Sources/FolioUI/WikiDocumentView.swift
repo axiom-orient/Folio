@@ -255,7 +255,7 @@ struct WikiDocumentView: View {
             .disabled(!model.hasOpenWorkspace).accessibilityIdentifier("knowledge-document-open")
         }
         if !isDerivedKnowledgeNote {
-          Button("개념·관계 제안", systemImage: "sparkle") { showingSuggestions = true }
+          Button("개념·주장·관계 제안", systemImage: "sparkle") { showingSuggestions = true }
             .disabled(!model.hasOpenWorkspace)
         }
         Button("연결된 문서", systemImage: "link") { window.showConnections = true }

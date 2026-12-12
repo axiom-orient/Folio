@@ -1,3 +1,4 @@
+import FolioOntology
 import FolioKnowledge
 @testable import FolioKnowledgeApple
 import FolioOCR
@@ -31,22 +32,26 @@ import Testing
       == completed.candidates.map(\.evidence.text))
   }
 
-  @Test func oldCandidateLimitCheckpointCanContinue() async throws {
+  @Test func preClaimCheckpointRescansWithoutLosingDecisions() async throws {
     let fixture = try KnowledgeFixture()
     defer { fixture.remove() }
     try fixture.write("---\nid: original\n---\n# 학습\n간격 반복은 반복 학습의 한 방식이다.\n",
       path: "notes/original.md")
     let source = try #require(try await fixture.workspace.knowledgeSuggestionSources(documentID: "original").first)
-    var legacy = WikiKnowledgeSuggestionRun(sourceRevision: source.indexRevision)
-    legacy.total = 1
-    legacy.finished = true
-    legacy.incomplete = true
-    try await fixture.workspace.storeSuggestionRun(legacy, source: source, previous: nil)
+    let first = try await fixture.workspace.generateKnowledgeSuggestions(for: source, provider: StudyProvider())
+    let candidate = try #require(first.candidates.first)
+    _ = try await fixture.workspace.reviewKnowledgeSuggestion(candidate.id, source: source, decision: .reject)
+    var (legacy, previous) = try await fixture.workspace.suggestionRun(source)
+    legacy.version = 1
+    try await fixture.workspace.storeSuggestionRun(legacy, source: source, previous: previous)
 
     let checkpoint = try await fixture.workspace.knowledgeSuggestionReview(for: source)
     #expect(!checkpoint.finished && checkpoint.processedSections == 0)
     let completed = try await fixture.workspace.generateKnowledgeSuggestions(for: source, provider: StudyProvider())
-    #expect(completed.finished && completed.processedSections == 1 && !completed.candidates.isEmpty)
+    #expect(completed.finished && completed.processedSections == 1)
+    #expect(completed.candidates.count == first.candidates.count)
+    #expect(completed.candidates.first { $0.id == candidate.id }?.state == .rejected)
+    #expect(try await fixture.workspace.knowledgeSuggestionReview(for: source).finished)
   }
 
   @Test func reviewLinksAnExistingConceptAndPublishesOnlyAnAcceptedRelation() async throws {
@@ -60,6 +65,8 @@ import Testing
     let prepared = try await fixture.workspace.prepareKnowledgeConcept(existing, operationID: UUID())
     _ = try await fixture.workspace.executeKnowledgeConcept(prepared)
 
+    let context = try await fixture.workspace.knowledgeContext("누적 연습")
+    #expect(context.concept == existing && context.claims.isEmpty)
     let sources = try await fixture.workspace.knowledgeSuggestionSources(documentID: "original")
     let source = try #require(sources.first)
     let results = try await fixture.workspace.generateKnowledgeSuggestions(for: source, provider: StudyProvider())
@@ -73,7 +80,7 @@ import Testing
 
     let found = try await fixture.workspace.readKnowledgeConcept(id: "learning")
     _ = try await fixture.workspace.reviewKnowledgeSuggestion(object.id, source: source,
-      decision: .linkConcept(id: found.concept.id, revision: found.revision, addAlias: false))
+      decision: .linkConcept(id: found.concept.id, revision: found.revision, as: .mention))
     let after = try await fixture.workspace.readKnowledgeConcept(id: "learning").concept
     #expect(after.labels == existing.labels)
     #expect(after.definition == definition)
@@ -113,6 +120,57 @@ import Testing
     let stale = try await fixture.workspace.knowledgeMapPage()
     #expect(stale.connections.isEmpty)
     await #expect(throws: WikiError.changedSource) { try await fixture.workspace.knowledgeSuggestionReview(for: source) }
+  }
+
+  @Test func verbatimClaimRequiresReviewedConceptAndPreservesConditions() async throws {
+    let fixture = try KnowledgeFixture(); defer { fixture.remove() }
+    let workspace = fixture.workspace
+    let provider = ClaimProvider()
+    try fixture.write("---\nid: note\n---\n# 관찰\n\(provider.quote)\n", path: "notes/note.md")
+    try fixture.write("---\nid: other\n---\n# 다른 노트\n", path: "notes/other.md")
+    let overview = try await workspace.analyzeKnowledgeLibrary(provider: provider)
+    #expect(overview.entries.count == 2 && overview.entries.allSatisfy(\.finished))
+    let source = try #require(overview.entries.first?.source)
+    #expect(source.documentID == "note")
+    let review = try await workspace.knowledgeSuggestionReview(for: source)
+    let item = try #require(review.candidates.first { $0.claim != nil })
+    #expect(review.candidates.filter { $0.claim != nil }.count == 1)
+    let subject = try #require(item.claim?.subject)
+    let linked = try await workspace.reviewKnowledgeSuggestion(subject, source: source,
+      decision: .createConcept(name: "인출 연습", kind: .concept, domain: "학습"))
+    let id = try #require(linked.candidates.first { $0.id == subject }?.recordID)
+    let revision = try await workspace.readKnowledgeConcept(id: id).revision
+    await #expect(throws: WikiError.changedSource) {
+      try await workspace.reviewKnowledgeSuggestion(item.id, source: source,
+        decision: .acceptClaim(conceptID: id, revision: "old"))
+    }
+    #expect(try await workspace.knowledgeContext("인출 연습").claims.isEmpty)
+    let decision = WikiKnowledgeSuggestionDecision.acceptClaim(conceptID: id, revision: revision)
+    _ = try await workspace.reviewKnowledgeSuggestion(item.id, source: source, decision: decision)
+    _ = try await workspace.reviewKnowledgeSuggestion(item.id, source: source, decision: decision)
+    let context = try await workspace.knowledgeContext("인출 연습")
+    #expect(context.claims.count == 1 && context.relations.isEmpty)
+    let claim = try #require(context.claims.first)
+    #expect(claim.statement.text == provider.quote && claim.statement.origin == .quoted)
+    #expect(claim.polarity == .negated && claim.conditions.map(\.text) == ["피곤할 때"])
+    #expect(claim.allEvidence == [item.evidence] && claim.provenance?.providerID == provider.identifier)
+    let resumed = try await workspace.analyzeKnowledgeLibrary(provider: provider)
+    #expect(resumed.entries.count == 2 && resumed.entries.first?.pending == 1)
+  }
+
+  @Test func sourceAliasPrioritizesAndReusesAnExistingPersonalPredicate() async throws {
+    let fixture = try KnowledgeFixture(); defer { fixture.remove() }
+    try fixture.write("---\nid: study\n---\n# Study\n간격 반복은 반복 학습의 한 방식이다.\n", path: "notes/study.md")
+    let custom = (1...5).map { index in
+      PredicateDefinition(id: "urn:study:\(index)", label: "방식 \(index)",
+        aliases: index == 5 ? ["한 방식이다"] : [], definition: "정의 \(index)", subjectKinds: [.concept], objectKinds: [.class])
+    }
+    let profile = OntologyProfile(predicates: OntologyProfile.personal.predicates + custom)
+    let plan = try await fixture.workspace.prepareKnowledgeProfile(profile, expectedRevision: nil, operationID: UUID())
+    _ = try await fixture.workspace.executeKnowledgeProfile(plan)
+    let source = try #require(try await fixture.workspace.knowledgeSuggestionSources(documentID: "study").first)
+    let review = try await fixture.workspace.generateKnowledgeSuggestions(for: source, provider: StudyProvider(useAlias: true))
+    #expect(review.candidates.compactMap { $0.relation?.predicate.id } == ["urn:study:5"])
   }
 
   @Test func pdfSourceUsesTheSelectedAttachmentAndRetainsExactEvidenceAfterReopen() async throws {
@@ -235,18 +293,39 @@ import Testing
     }
   }
 
+  private struct ClaimProvider: WikiKnowledgeSuggestionProvider {
+    let identifier = "fixture-claim"
+    let quote = "피곤할 때 인출 연습은 효과가 없었다."
+    func extract(_ input: WikiKnowledgeSuggestionInput) async throws -> WikiKnowledgeSuggestionOutput {
+      guard let block = input.blocks.first(where: { $0.text.contains(quote) }) else {
+        return .init(concepts: [], relations: [])
+      }
+      return .init(concepts: [
+        .init(key: 1, name: "인출 연습", kind: .concept, block: block.key, quote: "인출 연습",
+          claim: .init(quote: quote, polarity: .negated, conditions: ["피곤할 때"])),
+        .init(key: 2, name: "효과", kind: .concept, block: block.key, quote: "효과",
+          claim: .init(quote: quote, conditions: ["다음 날"])),
+      ], relations: [])
+    }
+  }
+
   private struct StudyProvider: WikiKnowledgeSuggestionProvider {
+    var useAlias = false
     let identifier = "fixture"
     func extract(_ input: WikiKnowledgeSuggestionInput) async throws -> WikiKnowledgeSuggestionOutput {
       guard let block = input.blocks.first(where: { $0.text.contains("간격 반복") }) else {
         return .init(concepts: [], relations: [])
+      }
+      if useAlias {
+        #expect(input.predicates.contains { $0.id == "urn:study:5" })
+        #expect(!input.predicates.contains { $0.subjectKinds == [.assertion] })
       }
       return .init(concepts: [
         .init(key: 1, name: "간격 반복", kind: .concept, block: block.key, quote: "간격 반복"),
         .init(key: 2, name: "반복 학습", kind: .class, block: block.key, quote: "반복 학습"),
         .init(key: 3, name: "가짜", kind: .class, block: block.key, quote: "가짜")
       ], relations: [
-        .init(subject: 1, object: 2, predicate: "subclassOf",
+        .init(subject: 1, object: 2, predicate: useAlias ? "한 방식이다" : "subclassOf",
           polarity: .affirmed, block: block.key, quote: "간격 반복은 반복 학습의 한 방식이다."),
         .init(subject: 1, object: 3, predicate: "urn:folio:predicate:subclassOf",
           polarity: .affirmed, block: block.key, quote: "간격 반복은 반복 학습의 한 방식이다.")

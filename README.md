@@ -1,20 +1,37 @@
 # Folio
 
-Mac·iPhone·iPad에서 자료와 자신의 생각을 개념·주장·관계로 연결하고, 필요한 맥락과 원문 근거를 다시 사용하는 개인 온톨로지입니다.
+Folio는 Mac·iPhone·iPad에서 쓰는 개인 온톨로지 라이브러리와 앱입니다. 개념 이름이나 별칭으로 **내가 정한 뜻, 기록한 주장, 원문 근거, 추론의 전제**를 함께 읽습니다.
 
-v0.6.1은 자료 없는 개인 작성, 분류·관계 탐색, Mac CLI와 외부 앱 연결을 제공합니다. 앱 안 에이전트는 SDK를 직접 호출하고, 외부 앱·Mac은 같은 기능을 MCP로 사용합니다. iOS에는 CLI를 넣지 않습니다. [구현 범위·실행 근거](docs/ONTOLOGY_IMPLEMENTATION_PLAN.md) · [CLI·앱 연결](docs/SWIFTPM_SDK.md#에이전트-도구와-mcp)
+## 라이브러리
 
-## 사용
+| 필요한 기능 | 사용할 제품 |
+| --- | --- |
+| 개념·분류·사례, 관계 정의, 모순 판별, 전제가 있는 추론 | [`FolioOntology`](Ontology/Package.swift) |
+| 개인 자료함, 근거·판본 관리, 자동 추출과 검토, 지식 조회 | [`FolioCore`](Sources/FolioCore/FolioSession.swift) |
 
-**지식**에서 내 개념·생각을 만들고, 상세의 **연결**에서 관계를 저장합니다. 직접 기록과 계산된 연결·전제, 원문 근거를 구분해서 읽습니다. 자료를 읽는 흐름은 다음과 같습니다.
+온톨로지만 쓰려면 체크아웃의 `Ontology/`를 Swift 패키지로 열면 됩니다. 외부 패키지나 모델 파일 없이 `swift test --package-path Ontology`로 실행할 수 있습니다. 루트 패키지에서도 같은 소스로 `FolioOntology` 제품을 제공합니다.
 
-1. **자료 추가**에서 PDF·Markdown을 가져오거나 노트를 만듭니다.
-2. **자료에서 검색**을 열고 찾을 내용을 입력합니다. 원문 인용과 일치하는 저장 주장을 함께 읽습니다. 키워드가 기본이며 **검색 옵션 → 뜻으로 찾기**에서 기기 내 한국어·영어 의미 검색을 선택할 수 있습니다.
-3. 인용의 출처를 눌러 원문 페이지·영역·행을 확인하고 **이 인용을 노트로 저장**으로 바로 보관합니다. 저장 노트의 출처를 누르면 같은 원문 위치를 다시 엽니다. **용어 연결**·**주장 저장**은 인용의 더 보기에서 실행합니다.
+`FolioCore`로 자료함을 열면 직접 쓴 생각과 채택한 지식을 이름으로 조회할 수 있습니다.
 
-문서 옵션의 **개념·관계 제안**을 열면 기기 내 모델이 선택한 PDF 또는 노트에서 후보를 찾습니다. 인용을 열어 위치를 확인한 뒤 기존 개념에 연결하거나 새 개념으로 저장합니다. 두 개념을 확인한 관계는 따로 채택할 수 있습니다. 자료함별 자동 분석 옵션은 저장·가져오기가 끝난 자료에 적용됩니다. **지식 → 개인 지식 지도**에서 채택한 관계를 누르면 주장과 원문을 다시 열 수 있습니다. [제안·지도 계약](docs/PERSONAL_KNOWLEDGE_SUGGESTIONS_PLAN.md)
+```swift
+let context = try await session.knowledgeContext("인출 연습")
+if let concept = context.concept {
+  print(concept.definition?.text ?? "")
+  for claim in context.claims { print(claim.statement.text) }
+  for member in context.classification { print(member.subject.labels) }
+  for inference in context.inferences { print(inference.object.labels, inference.premises) }
+}
+```
 
-텍스트·스캔 PDF와 본문에 이미지 표·수식이 섞인 PDF를 지원합니다. 읽지 못한 페이지와 OCR의 한계도 표시합니다. 개념·주장에는 다른 이름, 조건·값·단위·판본을 연결할 수 있습니다. 원문 일치와 사용자의 채택을 객관적 진실의 인증으로 표시하지 않습니다. [PDF·OCR 지원 범위](docs/PDF_EVIDENCE.md) · [현재 구현과 후속 범위](docs/ONTOLOGY_IMPLEMENTATION_PLAN.md)
+같은 조건의 관계에 긍정과 부정이 함께 있으면 `conflicts`에 양쪽을 남기고 추론에서 제외합니다. 같은 이름이 여러 뜻이면 `choices`에서 고른 ID를 `conceptID`로 전달합니다. `complete`가 거짓이면 `diagnostics`에서 조회 범위를 확인합니다.
+
+[개인 온톨로지](docs/KNOWLEDGE_PLATFORM_IMPLEMENTATION.md) · [SDK 사용법](docs/SWIFTPM_SDK.md) · [CLI와 MCP](docs/SWIFTPM_SDK.md#에이전트-도구와-mcp)
+
+## 앱
+
+1. **지식**에서 개념과 내 생각을 작성합니다. 상세의 **연결**에서 관계를 저장합니다.
+2. **자료 추가**에서 PDF·Markdown을 가져오거나 노트를 만듭니다. **지식 → 더 보기 → 자료함 지식 제안**에서 미완료 자료를 분석합니다. 원문을 확인하고 기존 개념에 연결하거나 새 개념을 만듭니다. 주장과 관계는 각각 채택합니다.
+3. **자료에서 검색**으로 저장한 주장과 원문을 찾습니다. 인용을 누르면 페이지·영역·행을 확인할 수 있습니다. 뜻 검색은 검색 옵션에서 선택합니다. 채택한 관계만 둘러보려면 **지식 → 더 보기 → 개인 지식 지도**를 엽니다.
 
 ## 원문·승인·복구
 
@@ -24,12 +41,12 @@ v0.6.1은 자료 없는 개인 작성, 분류·관계 탐색, Mac CLI와 외부 
 
 ## 소스 배포와 빌드
 
-[GitHub Releases · v0.6.1](https://github.com/axiom-orient/Folio/releases/tag/v0.6.1)에서 **Folio-0.6.1-source.bundle**와 **Folio-0.6.1-SHA256SUMS.txt**를 받습니다. 소스 bundle에는 Git 이력과 LFS 포인터를 담고, 검색/OCR 모델·토크나이저와 OCR 네이티브 런타임은 첫 빌드 전에 LFS에서 받습니다. 설치용 앱·DMG·IPA는 제공하지 않습니다. [배포 범위·체크섬·검증](docs/RELEASE.md) · [화면과 사용 흐름](docs/FOLIO_REDESIGN.md)
+[GitHub Releases · v0.7.0](https://github.com/axiom-orient/Folio/releases/tag/v0.7.0)에서 **Folio-0.7.0-source.bundle**와 **Folio-0.7.0-SHA256SUMS.txt**를 받습니다. 소스 bundle에는 Git 이력과 LFS 포인터를 담고, 검색/OCR 모델·토크나이저와 OCR 네이티브 런타임은 첫 빌드 전에 LFS에서 받습니다. 설치용 앱·DMG·IPA는 제공하지 않습니다. [배포 범위·체크섬·검증](docs/RELEASE.md) · [화면과 사용 흐름](docs/FOLIO_REDESIGN.md)
 
 Xcode 27.2에서 확인했으며 macOS 27 / iOS·iPadOS 27 이상을 대상으로 합니다. 앱과 선택형 OCR 런타임은 Apple Silicon Mac·iOS arm64·Simulator arm64를 제공합니다. Git으로 받으면 Git LFS를 설치한 뒤 모델을 내려받습니다.
 
 ```sh
-GIT_LFS_SKIP_SMUDGE=1 git clone --branch v0.6.1 https://github.com/axiom-orient/Folio.git
+GIT_LFS_SKIP_SMUDGE=1 git clone --branch v0.7.0 https://github.com/axiom-orient/Folio.git
 cd Folio
 python3 script/git_storage.py setup
 python3 script/git_storage.py prepare
@@ -44,6 +61,6 @@ Mac 명령은 로컬 자료함 개발 앱을 만듭니다. iOS 명령은 개발�
 
 ## SDK와 라이선스
 
-호스트 앱은 `FolioCore`와 선택형 `FolioSDKUI`를 사용합니다. 로컬 CPU OCR은 `FolioOCR`를 명시 추가합니다. 기존 앱의 호환 제품과 선택형 Mac SEMI 연결도 유지합니다. [SDK 계약](docs/SWIFTPM_SDK.md) · [통합 예제](Examples/FolioSDKHost/README.md) · [플랫폼 경계](docs/PLATFORM_DECISIONS.md)
+호스트 앱은 `FolioCore`와 선택형 `FolioSDKUI`를 사용합니다. 로컬 CPU OCR은 `FolioOCR`를 명시 추가합니다. Mac의 SEMI 연결은 선택 사항입니다. [SDK 계약](docs/SWIFTPM_SDK.md) · [통합 예제](Examples/FolioSDKHost/README.md) · [플랫폼 경계](docs/PLATFORM_DECISIONS.md)
 
 Folio는 [MIT 라이선스](LICENSE)를 따릅니다. 타사 소스·모델의 출처와 라이선스는 [Vendor 고지](Vendor/README.md)와 [의미 검색 문서](docs/SEMANTIC_SEARCH_IMPLEMENTATION.md)에 있습니다. 개인 자료, 원시 검증 기록과 날짜별 조사 이력은 공개 배포에서 제외합니다.

@@ -136,7 +136,7 @@ public struct WikiKnowledgeInventory: Sendable {
   public let sources: [WikiKnowledgeSource]
   public let diagnostics: [String]
   public let fingerprint: String
-  let admittedDocumentIDs: Set<String>
+  let documentScopes: [String: String]
 }
 
 public struct WikiKnowledgeMaterial: Sendable {

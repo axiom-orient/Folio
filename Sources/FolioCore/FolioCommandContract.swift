@@ -79,6 +79,10 @@ public enum FolioCommandResponse {
     // Unknown additive domain fields remain forward-readable. Stable metadata
     // and every declared major payload field still have a machine schema.
     properties["node"] = ["anyOf": [ref, object]]
+    if command == "folio_query" {
+      properties["concept"] = object
+      for key in ["choices", "claims", "inferences", "classification", "conflicts"] { properties[key] = objects }
+    }
     let schema: [String: Any] = ["type": "object", "properties": properties,
       "required": ["schemaVersion", "command", "ok", "status", "scope"]]
     let bytes = try! JSONSerialization.data(withJSONObject: schema, options: [.sortedKeys])

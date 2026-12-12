@@ -10,6 +10,6 @@ import FolioCore
       await connection.connect(service: service, status: status)
     }, disconnectProvider: { await connection.disconnect() },
       nearbyEnabled: nearbyEnabled, migrateLegacyStorage: migrateLegacyStorage,
-      knowledgeSearchProviders: knowledgeSearchProviders, knowledgeSuggestionProvider: FolioOnDeviceKnowledgeSuggestions())
+      knowledgeSearchProviders: knowledgeSearchProviders)
   }
 }

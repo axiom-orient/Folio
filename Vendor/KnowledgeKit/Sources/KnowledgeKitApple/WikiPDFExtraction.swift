@@ -30,13 +30,25 @@ public struct WikiPDFTextRegion: Codable, Hashable, Sendable {
   public let bounds: WikiPDFBounds
   // Only extractor-confirmed ranges can anchor a highlight in a quotation.
   let byteRange: Range<Int>?
+  // Extractor diagnostics are transient. They never change a saved quotation's representation.
+  var recognitionConfidence: Double? = nil
+  private enum CodingKeys: String, CodingKey { case text, bounds, byteRange }
 
   public init(text: String, bounds: WikiPDFBounds) {
     self.init(text: text, bounds: bounds, byteRange: nil)
   }
 
-  init(text: String, bounds: WikiPDFBounds, byteRange: Range<Int>?) {
+  init(text: String, bounds: WikiPDFBounds, byteRange: Range<Int>? = nil, recognitionConfidence: Double? = nil) {
     self.text = text; self.bounds = bounds; self.byteRange = byteRange
+    self.recognitionConfidence = recognitionConfidence
+  }
+
+  public static func == (lhs: Self, rhs: Self) -> Bool {
+    lhs.text == rhs.text && lhs.bounds == rhs.bounds && lhs.byteRange == rhs.byteRange
+  }
+
+  public func hash(into hasher: inout Hasher) {
+    hasher.combine(text); hasher.combine(bounds); hasher.combine(byteRange)
   }
 }
 
@@ -263,7 +275,8 @@ public enum WikiPDFExtractor {
       if !text.isEmpty { text += "\n" }
       let start = text.utf8.count
       text += region.text
-      return WikiPDFTextRegion(text: region.text, bounds: region.bounds, byteRange: start..<text.utf8.count)
+      return WikiPDFTextRegion(text: region.text, bounds: region.bounds, byteRange: start..<text.utf8.count,
+        recognitionConfidence: region.recognitionConfidence)
     }
     return WikiPDFPage(pageIndex: native.pageIndex, label: native.label, text: text,
       regions: positioned, extraction: extraction)

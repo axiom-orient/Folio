@@ -1,3 +1,4 @@
+import FolioOntology
 import Foundation
 import FolioKnowledge
 import FolioKnowledgeApple
@@ -9,7 +10,7 @@ public struct FolioSourceDocument: Sendable {
 }
 
 extension FolioSession {
-  public func validateKnowledgeRelation(_ assertion: WikiKnowledgeAssertion, candidateProfile: WikiKnowledgeProfile,
+  public func validateKnowledgeRelation(_ assertion: WikiKnowledgeAssertion, candidateProfile: OntologyProfile,
     expectedSchemaRevision: String?, expectedEndpointRevisions: [String: String]) async throws -> WikiKnowledgeGraphReview {
     try await withWorkspaceRead { try await $0.validateKnowledgeRelation(assertion, candidateProfile: candidateProfile,
       expectedSchemaRevision: expectedSchemaRevision, expectedEndpointRevisions: expectedEndpointRevisions) }

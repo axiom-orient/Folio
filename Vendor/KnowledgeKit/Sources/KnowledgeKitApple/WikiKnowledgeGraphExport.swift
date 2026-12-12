@@ -1,3 +1,4 @@
+import FolioOntology
 import Foundation
 import FolioKnowledge
 
@@ -105,10 +106,14 @@ extension WikiWorkspace {
     }
     var derivedComplete = true
     if includeDerived, read.profile != nil {
+      let previousDiagnostics = read.inventory.diagnostics.count
       let rules = try graphRules(read: &read, startingAt: nil, maximumDepth: 16)
+      if read.inventory.diagnostics.count > previousDiagnostics {
+        diagnostics.append("전제에 충돌이 있거나 전부 확인할 수 없어 일부 관계를 추론에서 제외했습니다.")
+      }
       var remaining = 2_000
       var results = 0
-      for vertex in rules.vertices.sorted(by: { $0.reference.id < $1.reference.id }) {
+      for vertex in rules.nodes.sorted(by: { $0.reference.id < $1.reference.id }) {
         guard remaining > 0, results < 20 else { derivedComplete = false; break }
         let relations = try rules.relations(from: vertex.reference, maximumDepth: 16, maximumWork: remaining)
         remaining -= relations.work
@@ -133,7 +138,7 @@ extension WikiWorkspace {
           results += 1
         }
       }
-      if !derivedComplete { diagnostics.append("계산 관계는 2,000회 전개·20개 결과 한도 안에서 일부만 내보냈습니다.") }
+      if !derivedComplete { diagnostics.append("추론 경로가 제외되거나 조회 한도에 도달해 계산 관계를 일부만 내보냈습니다.") }
     } else if includeDerived {
       derivedComplete = false; diagnostics.append("관계 정의가 없어 계산 관계를 내보내지 않았습니다.")
     }
@@ -189,7 +194,7 @@ private struct GraphJSONLD {
       "correspondingPredicate": ["@type": "@id"]]
   }
 
-  func iri(_ reference: WikiKnowledgeNodeReference) -> String {
+  func iri(_ reference: RecordReference) -> String {
     namespace + "knowledge:" + reference.kind.rawValue + ":" + Self.component(reference.recordID)
   }
   func evidenceIRI(_ id: String) -> String { namespace + "evidence:" + Self.component(id) }
@@ -200,7 +205,7 @@ private struct GraphJSONLD {
     let allowed = CharacterSet(charactersIn: "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-._~")
     return value.addingPercentEncoding(withAllowedCharacters: allowed) ?? SourceDigest.sha256(value)
   }
-  static func provenance(_ value: WikiKnowledgeProvenance) -> [String: Any] {
+  static func provenance(_ value: KnowledgeProvenance) -> [String: Any] {
     var result: [String: Any] = ["origin": value.origin.rawValue]
     if let digest = value.inputDigest { result["inputDigest"] = digest }
     return result
@@ -237,7 +242,7 @@ private struct GraphJSONLD {
     }
     return result
   }
-  static func standardPredicate(_ value: WikiKnowledgePredicateDefinition) -> String? {
+  static func standardPredicate(_ value: PredicateDefinition) -> String? {
     switch (value.id, value.rule) {
     case ("urn:folio:predicate:broader", .broaderReachable): "http://www.w3.org/2004/02/skos/core#broader"
     case ("urn:folio:predicate:related", .symmetric): "http://www.w3.org/2004/02/skos/core#related"

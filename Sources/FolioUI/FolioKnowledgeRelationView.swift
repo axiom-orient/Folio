@@ -1,3 +1,4 @@
+import FolioOntology
 import Foundation
 import FolioKnowledge
 import FolioKnowledgeApple
@@ -6,7 +7,7 @@ import SwiftUI
 /// One sentence, one explicit save; schema and record commits stay with the model.
 struct FolioKnowledgeRelationView: View {
   let model: WikiAppModel
-  let subject: WikiKnowledgeNodeReference
+  let subject: RecordReference
   let existing: WikiKnowledgeAssertionRecord?
   let subjectNode: WikiKnowledgeGraphNode?
   let onSaved: (String) -> Void
@@ -36,10 +37,10 @@ struct FolioKnowledgeRelationView: View {
   }
   private struct Target: Identifiable {
     let node: WikiKnowledgeGraphNode
-    let reference: WikiKnowledgeNodeReference
+    let reference: RecordReference
     let name: String
     let detail: String
-    let kind: WikiKnowledgeEndpointKind
+    let kind: EndpointKind
     let revision: String
     var id: String { reference.id }
   }
@@ -50,7 +51,7 @@ struct FolioKnowledgeRelationView: View {
     let loaded: Bool
   }
 
-  init(model: WikiAppModel, subject: WikiKnowledgeNodeReference, inventory: WikiKnowledgeGraphInventory,
+  init(model: WikiAppModel, subject: RecordReference, inventory: WikiKnowledgeGraphInventory,
     existing: WikiKnowledgeAssertionRecord? = nil, subjectNode: WikiKnowledgeGraphNode? = nil,
     onSaved: @escaping (String) -> Void) {
     self.model = model; self.subject = subject; self.onSaved = onSaved; generation = model.workspaceGeneration
@@ -65,6 +66,7 @@ struct FolioKnowledgeRelationView: View {
     }
     if let existing, case .binary(_, let predicateID, let object) = existing.assertion.form {
       initial.id = existing.assertion.id; initial.predicateID = predicateID; initial.target = object.node
+      initial.polarity = existing.assertion.polarity
       initial.condition = existing.assertion.conditions.map(\.text).joined(separator: "\n")
       initial.evidence = existing.assertion.allEvidence
       initial.expectedRevisions[existing.assertion.id] = existing.revision
@@ -75,21 +77,21 @@ struct FolioKnowledgeRelationView: View {
     _draft = State(initialValue: initial)
   }
   private var key: String { existing.map { "relation:edit:" + $0.assertion.id } ?? "relation:" + subject.id }
-  private var subjectKind: WikiKnowledgeEndpointKind? {
+  private var subjectKind: EndpointKind? {
     if let node = admittedSubject, node.reference == subject {
-      return node.nodeKind.map(WikiKnowledgeEndpointKind.init) ?? .assertion
+      return node.nodeKind.map(EndpointKind.init) ?? .assertion
     }
     return folioKnowledgeEndpointKind(subject, in: inventory)
   }
   private var subjectName: String {
     admittedSubject?.reference == subject ? admittedSubject?.title ?? "지식" : folioKnowledgeName(subject, in: inventory)
   }
-  private var predicates: [WikiKnowledgePredicateDefinition] {
+  private var predicates: [PredicateDefinition] {
     guard inventory.schemaReadable else { return [] }
-    return (inventory.profileIdentity == nil ? WikiKnowledgeProfile.personal.predicates : inventory.predicates)
+    return (inventory.profileIdentity == nil ? OntologyProfile.personal.predicates : inventory.predicates)
       .filter { subjectKind.map($0.subjectKinds.contains) ?? false }
   }
-  private var predicate: WikiKnowledgePredicateDefinition? { predicates.first { $0.id == draft.predicateID } }
+  private var predicate: PredicateDefinition? { predicates.first { $0.id == draft.predicateID } }
   private var customPredicate: Bool { draft.predicateID == Self.custom }
   private var selectedTarget: Target? {
     if let selectedTargetNode, selectedTargetNode.reference == draft.target { return target(selectedTargetNode) }
@@ -98,7 +100,7 @@ struct FolioKnowledgeRelationView: View {
   private var matchingTargets: [Target] { targetNodes.compactMap(target) }
   private func target(_ node: WikiKnowledgeGraphNode) -> Target? {
     guard node.reference != subject, node.state == "accepted", let subjectKind else { return nil }
-    let kind = node.nodeKind.map(WikiKnowledgeEndpointKind.init) ?? .assertion
+    let kind = node.nodeKind.map(EndpointKind.init) ?? .assertion
     guard customPredicate || predicate?.allows(subject: subjectKind, object: kind) == true else { return nil }
     let detail: String
     switch node.record {
@@ -114,18 +116,18 @@ struct FolioKnowledgeRelationView: View {
     .init(query: query.trimmingCharacters(in: .whitespacesAndNewlines), predicateID: draft.predicateID,
       fingerprint: inventory.fingerprint, loaded: loaded)
   }
-  private var allowedKinds: Set<WikiKnowledgeEndpointKind> {
+  private var allowedKinds: Set<EndpointKind> {
     Set(customPredicate ? [.concept, .class, .individual, .assertion] : predicate?.objectKinds ?? [])
   }
-  private var targetRecordKinds: Set<WikiKnowledgeNodeReference.Kind> {
-    var kinds: Set<WikiKnowledgeNodeReference.Kind> = []
+  private var targetRecordKinds: Set<RecordReference.Kind> {
+    var kinds: Set<RecordReference.Kind> = []
     if allowedKinds.contains(.assertion) { kinds.insert(.assertion) }
     if !allowedKinds.isDisjoint(with: [.concept, .class, .individual]) { kinds.insert(.concept) }
     return kinds
   }
-  private var targetNodeKinds: Set<WikiKnowledgeNodeKind> {
+  private var targetNodeKinds: Set<ConceptKind> {
     if allowedKinds.contains(.assertion) { return [] }
-    return Set(WikiKnowledgeNodeKind.allCases.filter { allowedKinds.contains(.init($0)) })
+    return Set(ConceptKind.allCases.filter { allowedKinds.contains(.init($0)) })
   }
   private var canSave: Bool {
     loaded && !saving && inventory.schemaReadable && subjectKind != nil && selectedTarget != nil
@@ -238,6 +240,11 @@ struct FolioKnowledgeRelationView: View {
   @ViewBuilder private var selectedSection: some View {
     if selectedTarget != nil {
       Section {
+        Picker("관계 판단", selection: Binding(get: { draft.polarity ?? .affirmed }, set: { draft.polarity = $0 })) {
+          Text("긍정").tag(AssertionPolarity.affirmed)
+          Text("부정").tag(AssertionPolarity.negated)
+          Text("미정").tag(AssertionPolarity.unspecified)
+        }.pickerStyle(.segmented)
         Text(sentence).font(.body.weight(.medium)).fixedSize(horizontal: false, vertical: true)
           .accessibilityIdentifier("knowledge-relation-sentence")
         Text(folioKnowledgeOrigin(existing?.assertion.provenance ?? .init(origin: .userAuthored), hasEvidence: !draft.evidence.isEmpty))
@@ -280,7 +287,7 @@ struct FolioKnowledgeRelationView: View {
       })
     }
   }
-  private var newTargetKind: WikiKnowledgeNodeKind {
+  private var newTargetKind: ConceptKind {
     if predicate?.objectKinds == [.class] { return .class }
     if predicate?.objectKinds == [.individual] { return .individual }
     return .concept
@@ -349,7 +356,7 @@ struct FolioKnowledgeRelationView: View {
     do { try model.storeKnowledgeDraft(draft, for: key) }
     catch { message = error.localizedDescription }
   }
-  private func reload(selecting reference: WikiKnowledgeNodeReference? = nil) {
+  private func reload(selecting reference: RecordReference? = nil) {
     guard !saving, let workspace = model.workspace else { return }
     task?.cancel()
     task = Task { @MainActor in
@@ -374,12 +381,16 @@ struct FolioKnowledgeRelationView: View {
   }
   private func save() {
     guard canSave, let target = selectedTarget, let subjectKind, generation == model.workspaceGeneration else { return }
-    let definition: WikiKnowledgePredicateDefinition?
+    let definition: PredicateDefinition?
     if customPredicate {
       definition = .init(id: draft.customPredicateID, label: draft.customPredicateName,
         definition: draft.customPredicateDefinition, subjectKinds: [subjectKind], objectKinds: [target.kind])
     } else { definition = nil }
     let submitted = draft
+    let original = existing?.assertion.conditions.map(\.text) ?? []
+    let conditions = submitted.condition == original.joined(separator: "\n") ? original
+      : submitted.condition.split(whereSeparator: \.isNewline).map(String.init)
+        .filter { !$0.trimmingCharacters(in: .whitespaces).isEmpty }
     saving = true; message = nil; persist()
     task = Task { @MainActor in
       defer { saving = false; task = nil }
@@ -387,7 +398,8 @@ struct FolioKnowledgeRelationView: View {
         predicateID: definition?.id ?? submitted.predicateID, object: target.reference,
         expectedConceptRevisions: submitted.expectedRevisions.filter { $0.key == subject.recordID || $0.key == target.reference.recordID },
         schemaRevision: submitted.schemaRevision,
-        predicateDefinition: definition, conditions: submitted.condition.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? [] : [submitted.condition],
+        predicateDefinition: definition, polarity: submitted.polarity ?? .affirmed,
+        conditions: conditions,
         evidence: submitted.evidence, expectedRevision: submitted.expectedRevisions[submitted.id])
       guard generation == model.workspaceGeneration, !Task.isCancelled else { return }
       if saved {
@@ -400,14 +412,14 @@ struct FolioKnowledgeRelationView: View {
   }
 }
 
-func folioKnowledgeRevision(_ reference: WikiKnowledgeNodeReference, in inventory: WikiKnowledgeGraphInventory) -> String? {
+func folioKnowledgeRevision(_ reference: RecordReference, in inventory: WikiKnowledgeGraphInventory) -> String? {
   switch reference.kind {
   case .concept: inventory.concepts.first { $0.concept.id == reference.recordID }?.revision
   case .assertion: inventory.assertions.first { $0.assertion.id == reference.recordID }?.revision
   }
 }
-func folioKnowledgeEndpointKind(_ reference: WikiKnowledgeNodeReference,
-  in inventory: WikiKnowledgeGraphInventory) -> WikiKnowledgeEndpointKind? {
+func folioKnowledgeEndpointKind(_ reference: RecordReference,
+  in inventory: WikiKnowledgeGraphInventory) -> EndpointKind? {
   switch reference.kind {
   case .concept: inventory.concepts.first { $0.concept.id == reference.recordID }.map { .init($0.concept.effectiveNodeKind) }
   case .assertion: inventory.assertions.contains { $0.assertion.id == reference.recordID } ? .assertion : nil

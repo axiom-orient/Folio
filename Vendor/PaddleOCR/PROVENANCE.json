@@ -3400,18 +3400,18 @@
     },
     {
       "file": "Native/Pipeline.cpp",
-      "bytes": 10490,
-      "sha256": "2d12b774528aa9a1f579fd4f6864e2504039f34166fff0a243a9e5cd6f73d763"
+      "bytes": 10795,
+      "sha256": "7f0452fb1aea1bbc2fe17402140fb6af765972fba158f89dc6842f21ee648d31"
     },
     {
       "file": "Native/include/FolioPaddleOCR.h",
-      "bytes": 1523,
-      "sha256": "390e370006e2d517a4d09b7f7419dddb071cd6f5d76adc1e05497895c1950039"
+      "bytes": 1606,
+      "sha256": "c635b03c8ab293b52bd24fc2b95008d2fb4f538bffce6c7cae3dee0d7d81dbc5"
     },
     {
       "file": "Swift/FolioPaddleOCR.swift",
-      "bytes": 6606,
-      "sha256": "ae6eb0873262a159231be7065d81ac9a66d120354a804ed9d5ddee967444b296"
+      "bytes": 6834,
+      "sha256": "58580792a4523104945903d191f4faeaf02fdf5354333b61b22317e6585fb0d6"
     },
     {
       "file": "ThirdParty/clipper.LICENSE.txt",

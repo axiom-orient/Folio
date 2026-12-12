@@ -1,3 +1,4 @@
+import FolioOntology
 import FolioKnowledge
 import FolioKnowledgeApple
 import SwiftUI
@@ -8,7 +9,7 @@ struct FolioKnowledgeMapView: View {
   @Environment(\.dismiss) private var dismiss
   @State private var path: [WikiWindowState.KnowledgeRoute] = []
   @State private var page: WikiKnowledgeMapPage?
-  @State private var focus: WikiKnowledgeNodeReference?
+  @State private var focus: RecordReference?
   @State private var query = ""
   @State private var depth = 1
   @State private var cursor: String?
@@ -22,7 +23,7 @@ struct FolioKnowledgeMapView: View {
   private struct Request: Hashable {
     let revision: String?
     let refresh: UUID
-    let focus: WikiKnowledgeNodeReference?
+    let focus: RecordReference?
     let query: String
     let depth: Int
     let cursor: String?
@@ -155,11 +156,11 @@ struct FolioKnowledgeMapView: View {
     }
   }
 
-  private func route(_ reference: WikiKnowledgeNodeReference) -> WikiWindowState.KnowledgeRoute {
+  private func route(_ reference: RecordReference) -> WikiWindowState.KnowledgeRoute {
     reference.kind == .assertion ? .assertion(reference.recordID) : .concept(reference.recordID)
   }
 
-  private func title(_ ref: WikiKnowledgeNodeReference, in page: WikiKnowledgeMapPage) -> String {
+  private func title(_ ref: RecordReference, in page: WikiKnowledgeMapPage) -> String {
     page.nodes.first { $0.reference == ref }?.title ?? ref.recordID
   }
 
@@ -169,7 +170,7 @@ struct FolioKnowledgeMapView: View {
       claim.conditions.isEmpty ? nil : "조건 있음"].compactMap { $0 }.joined(separator: " · ")
   }
 
-  private func computedTitle(_ relation: WikiKnowledgeGraphRelation, inventory: WikiKnowledgeGraphInventory) -> String {
+  private func computedTitle(_ relation: Conclusion, inventory: WikiKnowledgeGraphInventory) -> String {
     let predicate = inventory.predicates.first { $0.id == relation.predicateID }?.label ?? "관계"
     return predicate + " · " + folioKnowledgeName(relation.object, in: inventory)
   }
@@ -178,8 +179,8 @@ struct FolioKnowledgeMapView: View {
 private struct FolioKnowledgeMapDiagram: View {
   let nodes: [WikiKnowledgeGraphNode]
   let edges: [WikiKnowledgeMapPage.Connection]
-  let focus: WikiKnowledgeNodeReference?
-  let select: (WikiKnowledgeNodeReference) -> Void
+  let focus: RecordReference?
+  let select: (RecordReference) -> Void
 
   var body: some View {
     GeometryReader { geometry in
@@ -228,9 +229,9 @@ private struct FolioKnowledgeMapDiagram: View {
     .frame(height: 290)
   }
 
-  private func positions(center: CGPoint, radius: CGFloat) -> [WikiKnowledgeNodeReference: CGPoint] {
+  private func positions(center: CGPoint, radius: CGFloat) -> [RecordReference: CGPoint] {
     let around = nodes.filter { $0.reference != focus }
-    var result: [WikiKnowledgeNodeReference: CGPoint] = [:]
+    var result: [RecordReference: CGPoint] = [:]
     if let focus { result[focus] = center }
     for (index, node) in around.enumerated() {
       let angle = Double(index) * 2 * .pi / Double(around.count) - .pi / 2

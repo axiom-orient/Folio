@@ -1,3 +1,4 @@
+import FolioOntology
 import Foundation
 import FolioKnowledge
 
@@ -160,7 +161,7 @@ public actor WikiKnowledgeAssertionProposer {
       let role: WikiKnowledgeAssertionEvidence.Role
     }
     let statement: WikiKnowledgeAssertionText
-    let polarity: WikiKnowledgeAssertion.Polarity
+    let polarity: AssertionPolarity
     let conceptIDs: [String]
     let conditions: [WikiKnowledgeAssertionText]
     let value: WikiKnowledgeAssertionText?

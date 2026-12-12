@@ -1,3 +1,4 @@
+import FolioOntology
 import Foundation
 import Testing
 import FolioKnowledge
@@ -44,9 +45,9 @@ import FolioKnowledgeApple
         mentions: [], nodeKind: .concept, provenance: .init(origin: .userAuthored))
       _ = try await session.executeKnowledgeConcept(session.prepareKnowledgeConcept(concept, operationID: UUID()))
     }
-    let center = WikiKnowledgeNodeReference(kind: .concept, recordID: "node-0")
+    let center = RecordReference(kind: .concept, recordID: "node-0")
     for index in 1...21 {
-      let target = WikiKnowledgeNodeReference(kind: .concept, recordID: "node-\(index)")
+      let target = RecordReference(kind: .concept, recordID: "node-\(index)")
       let assertion = WikiKnowledgeAssertion(id: "edge-\(index)", statement: .init(text: "관련", citations: [], origin: .unquoted),
         polarity: .affirmed, conceptIDs: [center.recordID, target.recordID], evidence: [],
         form: .binary(subject: center, predicateID: "urn:folio:predicate:broader", object: .node(target)), provenance: .init(origin: .userAuthored))
@@ -76,6 +77,34 @@ import FolioKnowledgeApple
     _ = try await session.executeKnowledgeConcept(session.prepareKnowledgeConcept(changed, expectedRevision: currentCenter.revision, operationID: UUID()))
     let expired = try await tools.call("folio_query", argumentsJSON: encode(["node": ref, "cursor": cursor]))
     #expect(expired.isError && expired.exitCode == 3)
+    try await session.close()
+  }
+
+  @Test func nameQueryKeepsMeaningsSeparateAndNeverPublishesStoredQuotations() async throws {
+    let f = try ToolFixture(); defer { f.remove() }
+    let quote = "인출 연습으로 기억을 되살린다."
+    try Data("---\nid: note\n---\n# 학습\n\(quote)\n".utf8).write(to: f.root.appendingPathComponent("notes/note.md"))
+    let session = try await f.open()
+    let evidence = try #require(try await session.knowledgeAnswer("인출 연습").evidence.first)
+    for id in ["study", "bank"] {
+      let concept = WikiKnowledgeConcept(id: id, domain: id, labels: [.init(language: "ko", preferred: id, aliases: ["인출"])],
+        mentions: [], definition: .init(text: id + " 뜻", citations: [], origin: .unquoted), provenance: .init(origin: .userAuthored))
+      _ = try await session.executeKnowledgeConcept(session.prepareKnowledgeConcept(concept, operationID: UUID()))
+    }
+    let claim = WikiKnowledgeAssertion(id: "recall", statement: .init(text: quote,
+      citations: [.init(evidenceID: evidence.id, quote: quote)]), polarity: .affirmed, conceptIDs: ["study"], evidence: [.init(evidence: evidence)])
+    _ = try await session.executeKnowledgeAssertion(session.prepareKnowledgeAssertion(claim, operationID: UUID()))
+    let tools = try session.knowledgeTools()
+    let ambiguous = try await object(tools, "folio_query", ["name": "인출"])
+    #expect((ambiguous["choices"] as? [Any])?.count == 2 && ambiguous["concept"] == nil && ambiguous["claims"] == nil)
+    let selected = try await object(tools, "folio_query", ["name": "인출", "conceptID": "study"])
+    #expect((selected["concept"] as? [String: Any])?["definition"] as? String == "study 뜻")
+    let row = try #require((selected["claims"] as? [[String: Any]])?.first)
+    #expect(row["polarity"] as? String == "affirmed" && row["evidenceIDs"] as? [String] == [evidence.id])
+    let summary = try encode(selected)
+    #expect(!summary.contains(quote))
+    let outside = try await tools.call("folio_query", argumentsJSON: encode(["name": "인출", "documentID": "note"]))
+    #expect(outside.isError && outside.exitCode == 2)
     try await session.close()
   }
 

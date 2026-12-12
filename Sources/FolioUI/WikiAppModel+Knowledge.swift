@@ -1,3 +1,4 @@
+import FolioOntology
 import Foundation
 import FolioKnowledge
 import FolioKnowledgeApple
@@ -159,7 +160,7 @@ extension WikiAppModel {
     try draftStore.removeKnowledgeDraft(for: key)
   }
 
-  @discardableResult func retireKnowledgeRecord(_ reference: WikiKnowledgeNodeReference,
+  @discardableResult func retireKnowledgeRecord(_ reference: RecordReference,
     expectedRevision: String
   ) async -> Bool {
     let identity = "retire:" + reference.id + ":" + expectedRevision
@@ -176,7 +177,7 @@ extension WikiAppModel {
   }
 
   @discardableResult func savePersonalKnowledgeConcept(id: String, name: String, aliases: [String],
-    domain: String, definition: String, nodeKind: WikiKnowledgeNodeKind, expectedRevision: String? = nil
+    domain: String, definition: String, nodeKind: ConceptKind, expectedRevision: String? = nil
   ) async -> Bool {
     let concept = WikiKnowledgeConcept(id: id, domain: domain,
       labels: [.init(language: "und", preferred: name.trimmingCharacters(in: .whitespacesAndNewlines),
@@ -238,10 +239,10 @@ extension WikiAppModel {
     } catch { message = error.localizedDescription; return false }
   }
 
-  @discardableResult func saveKnowledgeBinaryRelation(id: String, subject: WikiKnowledgeNodeReference,
-    predicateID: String, object: WikiKnowledgeNodeReference, expectedConceptRevisions: [String: String],
-    schemaRevision: String?, predicateDefinition: WikiKnowledgePredicateDefinition? = nil,
-    conditions: [String] = [], evidence: [WikiKnowledgeEvidence] = [], expectedRevision: String? = nil
+  @discardableResult func saveKnowledgeBinaryRelation(id: String, subject: RecordReference,
+    predicateID: String, object: RecordReference, expectedConceptRevisions: [String: String],
+    schemaRevision: String?, predicateDefinition: PredicateDefinition? = nil,
+    polarity: AssertionPolarity = .affirmed, conditions: [String] = [], evidence: [WikiKnowledgeEvidence] = [], expectedRevision: String? = nil
   ) async -> Bool {
     let generation = workspaceGeneration
     let recoveryScope = draftStore.recoveryScopeURL
@@ -251,10 +252,10 @@ extension WikiAppModel {
         Set(expectedConceptRevisions.keys).isSuperset(of: references.map(\.recordID)) else { throw WikiError.changedSource }
       let conceptIDs = references.filter { $0.kind == .concept }.map(\.recordID).sorted()
       let citations = evidence.map { WikiKnowledgeAssertionCitation(evidenceID: $0.id, quote: $0.text) }
-      let label = predicateDefinition?.label ?? WikiKnowledgeProfile.personal.predicate(id: predicateID)?.label ?? "관계"
+      let label = predicateDefinition?.label ?? OntologyProfile.personal.predicate(id: predicateID)?.label ?? "관계"
       let assertion = WikiKnowledgeAssertion(id: id,
         statement: .init(text: label, citations: citations, origin: evidence.isEmpty ? .unquoted : .interpretation),
-        polarity: .affirmed, conceptIDs: conceptIDs,
+        polarity: polarity, conceptIDs: conceptIDs,
         conditions: conditions.map { .init(text: $0, citations: [], origin: .unquoted) },
         evidence: evidence.map { .init(evidence: $0) }, form: .binary(subject: subject, predicateID: predicateID, object: .node(object)),
         provenance: .init(origin: .userAuthored))
@@ -348,7 +349,7 @@ extension WikiAppModel {
     let identity: String
     do { identity = "concept:" + SourceDigest.sha256(try JSONEncoder().encode([name, domain, existing?.concept.id ?? ""] + aliases)) }
     catch { message = error.localizedDescription; return false }
-    let label: WikiConceptLabel
+    let label: ConceptLabel
     if let current = existing?.concept.labels.first {
       label = .init(language: current.language, preferred: current.preferred,
         aliases: Array(Set([name] + aliases)).filter { $0 != current.preferred }.sorted())
@@ -547,7 +548,7 @@ func folioKnowledgeCanEditPersonalAssertion(_ value: WikiKnowledgeAssertion) -> 
   if value.provenance?.origin == .modelProposal || value.provenance?.origin == .automation,
     value.statement.origin != .unquoted || !value.evidence.isEmpty { return false }
   if case .binary(_, _, let object) = value.form {
-    return object.node != nil && value.polarity == .affirmed && value.value == nil && value.unit == nil
+    return object.node != nil && value.value == nil && value.unit == nil
       && value.edition == nil && value.revises == nil && value.evidence.allSatisfy { $0.role == .support }
       && value.conditions.allSatisfy { $0.origin == .unquoted }
   }

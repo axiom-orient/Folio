@@ -1,3 +1,4 @@
+import FolioOntology
 import Foundation
 import Testing
 import FolioCore
@@ -26,7 +27,7 @@ import FolioKnowledgeApple
     #expect(evidence.text.contains("빛 에너지"))
     #expect(try await session.readKnowledgeEvidence(evidence) == evidence.text)
     let concept = WikiKnowledgeConcept(id: "photosynthesis", labels: [
-      WikiConceptLabel(language: "ko", preferred: "광합성", aliases: ["photosynthesis"])
+      ConceptLabel(language: "ko", preferred: "광합성", aliases: ["photosynthesis"])
     ], mentions: [.init(evidence: evidence)])
     let operationID = UUID()
     let plan = try await session.prepareKnowledgeConcept(concept, operationID: operationID)
@@ -56,7 +57,7 @@ import FolioKnowledgeApple
     await #expect(throws: WikiError.self) { try await session.proposeKnowledgeAssertions("광합성", evidence: [evidence]) }
     #expect(try await session.reviewKnowledgeAssertion(id: assertion.id).requiresConceptReview == false)
     let renamed = WikiKnowledgeConcept(id: concept.id, labels: [
-      WikiConceptLabel(language: "ko", preferred: "광합성", aliases: ["photosynthesis", "광 에너지 이용"])
+      ConceptLabel(language: "ko", preferred: "광합성", aliases: ["photosynthesis", "광 에너지 이용"])
     ], mentions: [.init(evidence: evidence)])
     let rename = try await session.prepareKnowledgeConcept(renamed, relativePath: record.relativePath,
       expectedRevision: record.revision, operationID: UUID())

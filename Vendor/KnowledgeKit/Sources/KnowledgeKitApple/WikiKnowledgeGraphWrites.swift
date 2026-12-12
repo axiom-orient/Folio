@@ -1,3 +1,4 @@
+import FolioOntology
 import Foundation
 import FolioKnowledge
 
@@ -13,7 +14,7 @@ public struct WikiKnowledgeGraphReview: Codable, Hashable, Sendable {
 }
 
 struct WikiKnowledgeGraphEndpointBinding: Codable, Equatable {
-  let reference: WikiKnowledgeNodeReference
+  let reference: RecordReference
   let relativePath: String
   let revision: String
 }
@@ -26,11 +27,11 @@ struct WikiKnowledgeGraphBinding: Codable, Equatable {
 }
 
 extension WikiWorkspace {
-  public func readKnowledgeProfile() throws -> (profile: WikiKnowledgeProfile?, revision: String?) {
+  public func readKnowledgeProfile() throws -> (profile: OntologyProfile?, revision: String?) {
     try knowledgeGraphSchema()
   }
 
-  func knowledgeGraphSchema() throws -> (profile: WikiKnowledgeProfile?, revision: String?) {
+  func knowledgeGraphSchema() throws -> (profile: OntologyProfile?, revision: String?) {
     try requireKnowledgeAccess()
     let path = "_ontology.md", url = root.appendingPathComponent(path)
     guard NSFileVersion.unresolvedConflictVersionsOfItem(at: url)?.isEmpty != false else { throw WikiError.conflict(path) }
@@ -49,7 +50,7 @@ extension WikiWorkspace {
   }
 
   /// Uses the same source writer; a profile edit and a relation are distinct commits.
-  public func prepareKnowledgeProfile(_ profile: WikiKnowledgeProfile, expectedRevision: String?,
+  public func prepareKnowledgeProfile(_ profile: OntologyProfile, expectedRevision: String?,
     operationID: UUID
   ) async throws -> WikiPreparedEdit {
     _ = try profile.validated()
@@ -97,7 +98,7 @@ extension WikiWorkspace {
   /// Checks a relation against a prospective profile without publishing source,
   /// preparing a writer operation or treating this review as permission to write.
   public func validateKnowledgeRelation(_ assertion: WikiKnowledgeAssertion,
-    candidateProfile: WikiKnowledgeProfile, expectedSchemaRevision: String?,
+    candidateProfile: OntologyProfile, expectedSchemaRevision: String?,
     expectedEndpointRevisions: [String: String]
   ) async throws -> WikiKnowledgeGraphReview {
     _ = try assertion.validated()
@@ -135,8 +136,8 @@ extension WikiWorkspace {
     return review
   }
 
-  private static func validateKnowledgeProfileTransition(_ profile: WikiKnowledgeProfile,
-    from previous: WikiKnowledgeProfile?) throws {
+  private static func validateKnowledgeProfileTransition(_ profile: OntologyProfile,
+    from previous: OntologyProfile?) throws {
     _ = try profile.validated()
     guard let previous else { return }
     for existing in previous.predicates {
@@ -162,19 +163,16 @@ extension WikiWorkspace {
       schemaRevision: schema.revision, snapshot: snapshot, review: review)
   }
 
-  private func knowledgeRelationBinding(_ assertion: WikiKnowledgeAssertion, profile: WikiKnowledgeProfile?,
+  private func knowledgeRelationBinding(_ assertion: WikiKnowledgeAssertion, profile: OntologyProfile?,
     schemaRevision: String?, snapshot: WikiSnapshot, review: WikiKnowledgeGraphReview
   ) throws -> WikiKnowledgeGraphBinding {
     var endpoints: [String: WikiKnowledgeGraphEndpointBinding] = [:]
-    var vertices: [WikiKnowledgeGraphVertex] = []
+    var vertices: [OntologyNode] = []
     for reference in Self.graphReferences(assertion) {
       let raw = try graphEndpoint(reference, snapshot: snapshot)
       guard review.endpointRevisions[reference.recordID] == raw.revision else { throw WikiError.changedSource }
       endpoints[reference.id] = .init(reference: reference, relativePath: raw.relativePath, revision: raw.revision)
-      vertices.append(.init(reference: reference, nodeKind: {
-        if case .concept(let value) = raw.payload { return value.effectiveNodeKind }
-        return nil
-      }(), revision: raw.revision))
+      vertices.append(try raw.payload.ontologyNode())
     }
     guard Set(review.endpointRevisions.keys) == Set(Self.graphReferences(assertion).map(\.recordID)) else {
       throw WikiError.changedSource
@@ -187,7 +185,7 @@ extension WikiWorkspace {
       let meaning = try definition.semanticDigest(profileID: profile.profileID)
       guard meaning == review.predicateSemanticDigest,
         let subjectKind = vertices.first(where: { $0.reference == subject })?.endpointKind else { throw WikiError.changedSource }
-      let targetKind: WikiKnowledgeEndpointKind?
+      let targetKind: EndpointKind?
       switch object {
       case .node(let target): targetKind = vertices.first(where: { $0.reference == target })?.endpointKind
       case .valueField: targetKind = .valueField
@@ -196,8 +194,8 @@ extension WikiWorkspace {
         throw WikiError.invalidSource("이 관계에 맞는 대상을 선택해 주세요.")
       }
       predicateID = id; digest = meaning
-      if assertion.state == .accepted && assertion.polarity == .affirmed && assertion.conditions.isEmpty
-        && assertion.edition == nil && [.broaderReachable, .subclassReachable, .symmetric].contains(definition.rule) {
+      if assertion.state == .accepted && assertion.polarity == .affirmed && assertion.isUnqualified
+        && [.broaderReachable, .subclassReachable, .symmetric].contains(definition.rule) {
         try validateNewGraphHierarchy(assertion, profile: profile, snapshot: snapshot)
       }
     }
@@ -210,7 +208,7 @@ extension WikiWorkspace {
   }
 
   private func validateKnowledgeGraphBinding(_ binding: WikiKnowledgeGraphBinding?, requireSchemaRevision: Bool,
-    candidateProfile: WikiKnowledgeProfile?) throws {
+    candidateProfile: OntologyProfile?) throws {
     guard let binding else { return }
     let schema = try knowledgeGraphSchema()
     if let predicateID = binding.predicateID {
@@ -236,7 +234,7 @@ extension WikiWorkspace {
   }
 
   private func knowledgeGraphBindingIsCurrent(_ raw: WikiKnowledgeRawRecord, validateEvidence: Bool,
-    candidateProfile: WikiKnowledgeProfile?) throws -> Bool {
+    candidateProfile: OntologyProfile?) throws -> Bool {
     try requireKnowledgeAccess()
     guard SourceDigest.sha256(try knowledgeRead(path: raw.relativePath, maximumBytes: 256 * 1024)) == raw.revision else {
       return false
@@ -267,7 +265,7 @@ extension WikiWorkspace {
     return true
   }
 
-  private func graphEndpoint(_ reference: WikiKnowledgeNodeReference, snapshot: WikiSnapshot) throws -> WikiKnowledgeRawRecord {
+  private func graphEndpoint(_ reference: RecordReference, snapshot: WikiSnapshot) throws -> WikiKnowledgeRawRecord {
     _ = try reference.validated()
     guard let document = snapshot.documents.first(where: { $0.id == reference.recordID }),
       let raw = try knowledgeRecord(document, role: reference.kind.rawValue),
@@ -275,8 +273,8 @@ extension WikiWorkspace {
     return raw
   }
 
-  private static func graphReferences(_ value: WikiKnowledgeAssertion) -> [WikiKnowledgeNodeReference] {
-    var references: [WikiKnowledgeNodeReference] = []
+  private static func graphReferences(_ value: WikiKnowledgeAssertion) -> [RecordReference] {
+    var references: [RecordReference] = []
     if let form = value.form, case .binary(let subject, _, let object) = form {
       references.append(subject)
       if case .node(let target) = object { references.append(target) }
@@ -285,7 +283,7 @@ extension WikiWorkspace {
     return Array(Set(references)).sorted { $0.id < $1.id }
   }
 
-  private func validateNewGraphHierarchy(_ assertion: WikiKnowledgeAssertion, profile: WikiKnowledgeProfile,
+  private func validateNewGraphHierarchy(_ assertion: WikiKnowledgeAssertion, profile: OntologyProfile,
     snapshot: WikiSnapshot
   ) throws {
     guard let form = assertion.form, case .binary(let subject, let id, let object) = form,
@@ -293,22 +291,22 @@ extension WikiWorkspace {
     // Discover candidate incidence without giving unrelated records validation authority.
     // Current endpoint, meaning and original-evidence checks happen only as the
     // selected weak component is expanded.
-    var candidates: [String: (raw: WikiKnowledgeRawRecord, edge: WikiKnowledgeGraphEdge)] = [:]
-    var incident: [WikiKnowledgeNodeReference: [String]] = [:]
+    var candidates: [String: (raw: WikiKnowledgeRawRecord, edge: RelationPremise)] = [:]
+    var incident: [RecordReference: [String]] = [:]
     for document in snapshot.documents {
       try Task.checkCancellation()
       guard let index = document.knowledgeRecordIndex, index.role == "assertion", !index.malformed else { continue }
       do {
         guard let raw = try knowledgeRecord(document), case .assertion(let value) = raw.payload,
-          value.state == .accepted, value.id != assertion.id, value.polarity == .affirmed, value.conditions.isEmpty,
-          value.edition == nil, let form = value.form, case .binary(let subject, let id, let object) = form,
+          value.state == .accepted, value.id != assertion.id, value.polarity == .affirmed, value.isUnqualified,
+          let form = value.form, case .binary(let subject, let id, let object) = form,
           let target = object.node,
           let definition = profile.predicate(id: id),
           [.broaderReachable, .subclassReachable, .symmetric].contains(definition.rule),
           let stored = raw.record.fields["graphBinding"]?.objectValue?["predicateSemanticDigest"]?.stringValue,
           stored == (try definition.semanticDigest(profileID: profile.profileID)) else { continue }
         candidates[value.id] = (raw, .init(assertionID: value.id, revision: raw.revision, subject: subject, predicateID: id,
-          object: object, predicateSemanticDigest: stored, eligibleForInference: true))
+          object: object, predicateSemanticDigest: stored, polarity: .affirmed))
         incident[subject, default: []].append(value.id)
         if target != subject { incident[target, default: []].append(value.id) }
       } catch is CancellationError { throw CancellationError() }
@@ -318,9 +316,9 @@ extension WikiWorkspace {
         try requireKnowledgeAccess()
       }
     }
-    var edges = [WikiKnowledgeGraphEdge(assertionID: assertion.id, revision: SourceDigest.sha256(try JSONEncoder().encode(assertion)), subject: subject, predicateID: id,
+    var edges = [RelationPremise(assertionID: assertion.id, revision: SourceDigest.sha256(try JSONEncoder().encode(assertion)), subject: subject, predicateID: id,
       object: object, predicateSemanticDigest: try definition.semanticDigest(profileID: profile.profileID),
-      eligibleForInference: true)]
+      polarity: .affirmed)]
     var queue = Array(Set([subject, target])).sorted { $0.id < $1.id }
     var selected = Set(queue)
     var checked = Set<String>()
@@ -346,14 +344,11 @@ extension WikiWorkspace {
     guard selected.count + edges.count <= 2_000 else {
       throw WikiError.unavailable("이 연결 범위의 구조 검사를 마치지 못했습니다. 작성 내용은 보존했습니다.")
     }
-    let vertices = try selected.sorted { $0.id < $1.id }.map { reference -> WikiKnowledgeGraphVertex in
+    let vertices = try selected.sorted { $0.id < $1.id }.map { reference -> OntologyNode in
       let raw = try graphEndpoint(reference, snapshot: snapshot)
-      return .init(reference: reference, nodeKind: {
-        if case .concept(let value) = raw.payload { return value.effectiveNodeKind }
-        return nil
-      }(), revision: raw.revision)
+      return try raw.payload.ontologyNode()
     }
-    let rules = WikiKnowledgeGraphRules(profile: profile, vertices: vertices, edges: edges)
+    let rules = Reasoner(profile: profile, nodes: vertices, premises: edges)
     let report = try rules.validate()
     guard report.complete else { throw WikiError.unavailable("연결 검사를 마치지 못했습니다. 작성 내용은 보존했습니다.") }
     // The resulting affected component must be consistent. A new hierarchy edge
@@ -369,8 +364,18 @@ extension WikiWorkspace {
   }
 }
 
-extension WikiKnowledgeAssertionForm {
+extension AssertionForm {
   var predicateID: String? {
     if case .binary(_, let id, _) = self { id } else { nil }
+  }
+}
+
+private extension WikiKnowledgeRecordPayload {
+  func ontologyNode() throws -> OntologyNode {
+    switch self {
+    case .concept(let concept): .init(concept: concept.id, kind: concept.effectiveNodeKind)
+    case .assertion(let assertion): .init(assertion: assertion.id)
+    case .ocrMigration: throw WikiError.changedSource
+    }
   }
 }

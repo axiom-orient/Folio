@@ -1,3 +1,4 @@
+import FolioOntology
 import Foundation
 import FolioKnowledge
 import FolioKnowledgeApple
@@ -13,13 +14,14 @@ struct FolioKnowledgeDraft: Codable, Equatable, Identifiable {
   var aliases = ""
   var domain = ""
   var definition = ""
-  var nodeKind: WikiKnowledgeNodeKind = .concept
+  var nodeKind: ConceptKind = .concept
   var statement = ""
   var condition = ""
+  var polarity: AssertionPolarity?
   var evidence: [WikiKnowledgeEvidence] = []
-  var subject: WikiKnowledgeNodeReference?
+  var subject: RecordReference?
   var predicateID = ""
-  var target: WikiKnowledgeNodeReference?
+  var target: RecordReference?
   var expectedRevisions: [String: String] = [:]
   var schemaRevision: String?
   var customPredicateID = "urn:folio:predicate:" + UUID().uuidString.lowercased()
@@ -47,6 +49,7 @@ struct FolioKnowledgeHomeView: View {
   @State private var exportDocument: FolioKnowledgeJSONDocument?
   @State private var showingExport = false
   @State private var showingMap = false
+  @State private var reviewingLibrary = false
   @State private var preparingExport = false
   @State private var exportTask: Task<Void, Never>?
   #if os(iOS)
@@ -108,6 +111,7 @@ struct FolioKnowledgeHomeView: View {
         }
       }
     }
+    .sheet(isPresented: $reviewingLibrary) { FolioLibrarySuggestionsView(model: model, window: window) }
     .sheet(isPresented: $showingMap) { FolioKnowledgeMapView(model: model, window: window) }
     .task(id: loadID) { await load(loadID) }
     .sheet(item: $editor) { selection in
@@ -135,8 +139,6 @@ struct FolioKnowledgeHomeView: View {
   }
   private var listing: some View {
     List {
-      Button("개인 지식 지도", systemImage: "point.3.connected.trianglepath.dotted") { showingMap = true }
-        .accessibilityIdentifier("knowledge-map-open")
       if loading { ProgressView("지식 불러오는 중…") }
       if preparingExport { ProgressView("내보낼 지식 준비 중…") }
       if let message {
@@ -170,8 +172,8 @@ struct FolioKnowledgeHomeView: View {
             ForEach(assertionNodes) { node in
               routeRow(.assertion(node.reference.recordID)) {
                 VStack(alignment: .leading, spacing: 4) {
-                  Text(node.title).lineLimit(3)
                   if case .assertion(let record) = node.record {
+                    Text(folioKnowledgeStatement(record.assertion)).lineLimit(3)
                     Text(folioKnowledgeOrigin(record.assertion.provenance, hasEvidence: !record.assertion.evidence.isEmpty))
                       .font(.caption).foregroundStyle(.secondary)
                   }
@@ -211,6 +213,9 @@ struct FolioKnowledgeHomeView: View {
         Menu("더 보기", systemImage: "ellipsis") {
           Button("내 생각 쓰기", systemImage: "pencil") { editor = .thought }
           Button("자료에서 연결", systemImage: "doc.text.magnifyingglass") { model.openKnowledgeSearch(in: window) }
+          Button("자료함 지식 제안", systemImage: "sparkles") { reviewingLibrary = true }
+          Button("개인 지식 지도", systemImage: "point.3.connected.trianglepath.dotted") { showingMap = true }
+            .accessibilityIdentifier("knowledge-map-open")
           Picker("보기", selection: $filter) { ForEach(Filter.allCases) { Text($0.rawValue).tag($0) } }
           Button("자료함 선택", systemImage: "books.vertical", action: openLibrary)
           #if os(iOS)
@@ -245,10 +250,10 @@ struct FolioKnowledgeHomeView: View {
     pageLoaded && !loading && conceptNodes.isEmpty && assertionNodes.isEmpty && nextCursor == nil
       && window.knowledgeQuery.isEmpty && filter == .all
   }
-  private func nodeKinds(for filter: Filter) -> Set<WikiKnowledgeNodeKind> {
+  private func nodeKinds(for filter: Filter) -> Set<ConceptKind> {
     switch filter { case .concept: [.concept]; case .classification: [.class]; case .individual: [.individual]; default: [] }
   }
-  private func recordKinds(for filter: Filter) -> Set<WikiKnowledgeNodeReference.Kind> {
+  private func recordKinds(for filter: Filter) -> Set<RecordReference.Kind> {
     switch filter { case .all: []; case .assertion: [.assertion]; default: [.concept] }
   }
   private func conceptSubtitle(_ concept: WikiKnowledgeConcept) -> String {
@@ -341,7 +346,7 @@ struct FolioPersonalKnowledgeView: View {
   private let generation: Int
 
   init(model: WikiAppModel, kind: FolioKnowledgeDraft.Kind, conceptID: String? = nil,
-    initialNodeKind: WikiKnowledgeNodeKind = .concept,
+    initialNodeKind: ConceptKind = .concept,
     existingConcept: WikiKnowledgeConceptRecord? = nil, existingAssertion: WikiKnowledgeAssertionRecord? = nil,
     onSaved: @escaping (WikiWindowState.KnowledgeRoute) -> Void) {
     self.model = model; self.kind = kind; self.conceptID = conceptID; self.onSaved = onSaved
@@ -380,7 +385,7 @@ struct FolioPersonalKnowledgeView: View {
                 LabeledContent("종류", value: folioKnowledgeKindName(existingConcept.concept.effectiveNodeKind))
               } else {
                 Picker("종류", selection: $draft.nodeKind) {
-                  ForEach(WikiKnowledgeNodeKind.allCases, id: \.self) { Text(folioKnowledgeKindName($0)).tag($0) }
+                  ForEach(ConceptKind.allCases, id: \.self) { Text(folioKnowledgeKindName($0)).tag($0) }
                 }
               }
             }
@@ -455,11 +460,11 @@ struct FolioPersonalKnowledgeView: View {
 }
 
 func folioKnowledgeConceptName(_ concept: WikiKnowledgeConcept) -> String { concept.labels.first?.preferred ?? "이름 없음" }
-func folioKnowledgeKindName(_ kind: WikiKnowledgeNodeKind) -> String {
+func folioKnowledgeKindName(_ kind: ConceptKind) -> String {
   switch kind { case .concept: "개념"; case .class: "분류"; case .individual: "개별 대상" }
 }
-func folioKnowledgePredicateHelp(_ predicate: WikiKnowledgePredicateDefinition) -> String {
-  guard let standard = WikiKnowledgeProfile.personal.predicate(id: predicate.id),
+func folioKnowledgePredicateHelp(_ predicate: PredicateDefinition) -> String {
+  guard let standard = OntologyProfile.personal.predicate(id: predicate.id),
     standard == predicate else { return predicate.definition }
   switch predicate.id {
   case "urn:folio:predicate:broader": return "더 넓은 개념을 연결합니다."
@@ -471,7 +476,7 @@ func folioKnowledgePredicateHelp(_ predicate: WikiKnowledgePredicateDefinition) 
   default: return predicate.definition
   }
 }
-func folioKnowledgeOrigin(_ provenance: WikiKnowledgeProvenance?, hasEvidence: Bool) -> String {
+func folioKnowledgeOrigin(_ provenance: KnowledgeProvenance?, hasEvidence: Bool) -> String {
   switch provenance?.origin {
   case .userAuthored: "직접 작성" + (hasEvidence ? " · 자료 연결" : " · 외부 인용 없음")
   case .modelProposal: "모델 제안에서 시작" + (hasEvidence ? " · 자료 연결" : " · 외부 인용 없음")
@@ -481,16 +486,28 @@ func folioKnowledgeOrigin(_ provenance: WikiKnowledgeProvenance?, hasEvidence: B
   default: hasEvidence ? "자료 연결" : "외부 인용 없음"
   }
 }
-func folioKnowledgeName(_ reference: WikiKnowledgeNodeReference, in inventory: WikiKnowledgeGraphInventory) -> String {
+func folioKnowledgeName(_ reference: RecordReference, in inventory: WikiKnowledgeGraphInventory) -> String {
   switch reference.kind {
   case .concept: inventory.concepts.first { $0.concept.id == reference.recordID }.map { folioKnowledgeConceptName($0.concept) } ?? "찾을 수 없는 개념"
   case .assertion: inventory.assertions.first { $0.assertion.id == reference.recordID }?.assertion.statement.text ?? "찾을 수 없는 주장"
   }
 }
+func folioKnowledgeStatement(_ assertion: WikiKnowledgeAssertion, wording: String? = nil) -> String {
+  let prefix: String
+  switch assertion.polarity {
+  case .negated: prefix = "부정 · "
+  case .unspecified:
+    if case .binary = assertion.form { prefix = "미정 · " } else { prefix = "" }
+  default: prefix = ""
+  }
+  return prefix + (wording ?? assertion.statement.text)
+}
+
 func folioKnowledgeAssertionTitle(_ assertion: WikiKnowledgeAssertion, in inventory: WikiKnowledgeGraphInventory) -> String {
   guard case .binary(let subject, let predicateID, let object) = assertion.form, case .node(let target) = object else {
-    return assertion.statement.text
+    return folioKnowledgeStatement(assertion)
   }
   let predicate = inventory.predicates.first { $0.id == predicateID }?.label ?? "관계"
-  return folioKnowledgeName(subject, in: inventory) + " → " + predicate + " → " + folioKnowledgeName(target, in: inventory)
+  return folioKnowledgeStatement(assertion, wording:
+    folioKnowledgeName(subject, in: inventory) + " → " + predicate + " → " + folioKnowledgeName(target, in: inventory))
 }

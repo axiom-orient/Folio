@@ -1,3 +1,4 @@
+import FolioOntology
 import Foundation
 import SEMIControl
 import SEMICore
@@ -207,8 +208,8 @@ import Testing
   let service = WikiSearchService(workspace: workspace, workspaceID: workspace.workspaceID)
   let evidence = try #require(try await service.knowledgeAnswer("Fictional").evidence.first)
   let concept = WikiKnowledgeConcept(id: "factor", domain: "fictional fixture",
-    labels: [WikiConceptLabel(language: "ko", preferred: "가상 물성 계수"),
-      WikiConceptLabel(language: "en", preferred: "fictional material factor")],
+    labels: [ConceptLabel(language: "ko", preferred: "가상 물성 계수"),
+      ConceptLabel(language: "en", preferred: "fictional material factor")],
     mentions: [WikiKnowledgeConceptMention(evidence: evidence, isDefinition: true)])
   let provider = WikiCapabilityProvider(service: service)
   let registry = ControlPlaneRegistry()

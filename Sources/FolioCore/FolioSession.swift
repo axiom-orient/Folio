@@ -1,3 +1,4 @@
+import FolioOntology
 import Darwin
 import Foundation
 import Observation
@@ -588,7 +589,7 @@ public final class FolioSession {
 extension FolioSession {
   /// One mounted host context; tool arguments cannot change its workspace or source admission.
   public func knowledgeTools(access: FolioKnowledgeToolAccess = .readOnly,
-    producerID: String = "folio.agent-tools", origin: WikiKnowledgeProvenance.Origin = .modelProposal
+    producerID: String = "folio.agent-tools", origin: KnowledgeProvenance.Origin = .modelProposal
   ) throws -> FolioKnowledgeTools {
     _ = try knowledgeToolRecovery(contextID: editingContextID)
     return try FolioKnowledgeTools(session: self, contextID: editingContextID, access: access, producerID: producerID, origin: origin)
@@ -665,12 +666,17 @@ extension FolioSession {
     return recovery
   }
 
-  public func prepareKnowledgeRetirement(_ reference: WikiKnowledgeNodeReference,
+  public func prepareKnowledgeRetirement(_ reference: RecordReference,
     expectedRevision: String, operationID: UUID
   ) async throws -> WikiPreparedEdit {
     try await withKnowledgeGraphRead {
       try await $0.prepareKnowledgeRetirement(reference, expectedRevision: expectedRevision, operationID: operationID)
     }
+  }
+
+  /// Resolve one personal term without searching the source corpus or calling a model.
+  public func knowledgeContext(_ name: String, conceptID: String? = nil) async throws -> WikiKnowledgeContext {
+    try await withKnowledgeGraphRead { try await $0.knowledgeContext(name, conceptID: conceptID) }
   }
 
   /// Personal knowledge is an explicit scope, separate from the source-only answer contract.
@@ -681,8 +687,8 @@ extension FolioSession {
     }
   }
 
-  public func knowledgeGraphNodes(query: String? = nil, nodeKinds: Set<WikiKnowledgeNodeKind> = [],
-    recordKinds: Set<WikiKnowledgeNodeReference.Kind> = [], documentID: String? = nil, includePersonal: Bool = true, cursor: String? = nil,
+  public func knowledgeGraphNodes(query: String? = nil, nodeKinds: Set<ConceptKind> = [],
+    recordKinds: Set<RecordReference.Kind> = [], documentID: String? = nil, includePersonal: Bool = true, cursor: String? = nil,
     limit: Int = 50) async throws -> WikiKnowledgeGraphNodePage {
     try await withKnowledgeGraphRead {
       try await $0.knowledgeGraphNodes(query: query, nodeKinds: nodeKinds, recordKinds: recordKinds, documentID: documentID,
@@ -691,14 +697,14 @@ extension FolioSession {
   }
 
   /// Structural existence and evidence currentness remain separate; quotations still use the strict reader.
-  public func knowledgeGraphNode(_ reference: WikiKnowledgeNodeReference, documentID: String? = nil,
+  public func knowledgeGraphNode(_ reference: RecordReference, documentID: String? = nil,
     includePersonal: Bool = true) async throws -> WikiKnowledgeGraphNode {
     try await withKnowledgeGraphRead {
       try await $0.knowledgeGraphNode(reference, documentID: documentID, includePersonal: includePersonal)
     }
   }
 
-  public func knowledgeGraphNeighborhood(node: WikiKnowledgeNodeReference, depth: Int = 1,
+  public func knowledgeGraphNeighborhood(node: RecordReference, depth: Int = 1,
     documentID: String? = nil, includePersonal: Bool = true) async throws -> WikiKnowledgeGraphNeighborhood {
     try await withKnowledgeGraphRead {
       try await $0.knowledgeGraphNeighborhood(node: node, depth: depth,
@@ -706,7 +712,7 @@ extension FolioSession {
     }
   }
 
-  public func knowledgeGraphRelations(node: WikiKnowledgeNodeReference, maximumDepth: Int = 16,
+  public func knowledgeGraphRelations(node: RecordReference, maximumDepth: Int = 16,
     documentID: String? = nil, includePersonal: Bool = true) async throws -> WikiKnowledgeGraphNeighborhood {
     try await withKnowledgeGraphRead {
       try await $0.knowledgeGraphRelations(node: node, maximumDepth: maximumDepth,
@@ -714,7 +720,7 @@ extension FolioSession {
     }
   }
 
-  public func knowledgeGraphPaths(from: WikiKnowledgeNodeReference, to: WikiKnowledgeNodeReference,
+  public func knowledgeGraphPaths(from: RecordReference, to: RecordReference,
     maxDepth: Int = 2, predicateIDs: Set<String> = [], documentID: String? = nil,
     includePersonal: Bool = true) async throws -> WikiKnowledgeGraphPaths {
     try await withKnowledgeGraphRead {
@@ -730,7 +736,7 @@ extension FolioSession {
     }
   }
 
-  public func readKnowledgeProfile() async throws -> (profile: WikiKnowledgeProfile?, revision: String?) {
+  public func readKnowledgeProfile() async throws -> (profile: OntologyProfile?, revision: String?) {
     try await withKnowledgeGraphRead { try await $0.readKnowledgeProfile() }
   }
 
@@ -739,7 +745,7 @@ extension FolioSession {
     try await withKnowledgeGraphRead { try await $0.knowledgeGraphReview(for: assertion) }
   }
 
-  public func prepareKnowledgeProfile(_ profile: WikiKnowledgeProfile, expectedRevision: String?,
+  public func prepareKnowledgeProfile(_ profile: OntologyProfile, expectedRevision: String?,
     operationID: UUID) async throws -> WikiPreparedEdit {
     try await withKnowledgeGraphRead {
       try await $0.prepareKnowledgeProfile(profile, expectedRevision: expectedRevision, operationID: operationID)
@@ -769,6 +775,16 @@ extension FolioSession {
     }
   }
 
+  public func knowledgeSuggestionOverview() async throws -> WikiKnowledgeSuggestionOverview {
+    try await withKnowledgeGraphRead { try await $0.knowledgeSuggestionOverview() }
+  }
+
+  public func analyzeKnowledgeLibrary(
+    provider: any WikiKnowledgeSuggestionProvider = FolioOnDeviceKnowledgeSuggestions()
+  ) async throws -> WikiKnowledgeSuggestionOverview {
+    try await withKnowledgeGraphRead { try await $0.analyzeKnowledgeLibrary(provider: provider) }
+  }
+
   public func knowledgeSuggestionSources(documentID: String) async throws -> [WikiKnowledgeSource] {
     try await withKnowledgeGraphRead { try await $0.knowledgeSuggestionSources(documentID: documentID) }
   }
@@ -777,11 +793,16 @@ extension FolioSession {
     try await withKnowledgeGraphRead { try await $0.knowledgeSuggestionReview(for: source) }
   }
 
-  public func generateKnowledgeSuggestions(for source: WikiKnowledgeSource, provider: any WikiKnowledgeSuggestionProvider,
-    maximumBatches: Int = 8) async throws -> WikiKnowledgeSuggestionReview {
-    try await withKnowledgeGraphRead {
-      try await $0.generateKnowledgeSuggestions(for: source, provider: provider, maximumBatches: maximumBatches)
-    }
+  public func generateKnowledgeSuggestions(for source: WikiKnowledgeSource,
+    provider: any WikiKnowledgeSuggestionProvider = FolioOnDeviceKnowledgeSuggestions(), maximumBatches: Int = 8) async throws -> WikiKnowledgeSuggestionReview {
+    // The workspace serializes extraction and checks source revisions after inference.
+    // Do not hold the editor busy while an on-device model is generating.
+    guard let workspace else { throw FolioError.noWorkspace }
+    try admission?.validate()
+    let result = try await workspace.generateKnowledgeSuggestions(for: source, provider: provider, maximumBatches: maximumBatches)
+    guard self.workspace === workspace else { throw FolioError.changedSource }
+    try admission?.validate()
+    return result
   }
 
   public func reviewKnowledgeSuggestion(_ id: String, source: WikiKnowledgeSource,
@@ -789,7 +810,7 @@ extension FolioSession {
     try await withWorkspaceWrite { try await $0.reviewKnowledgeSuggestion(id, source: source, decision: decision) }
   }
 
-  public func knowledgeMapPage(scope: WikiKnowledgeGraphScope = .init(), focus: WikiKnowledgeNodeReference? = nil,
+  public func knowledgeMapPage(scope: WikiKnowledgeGraphScope = .init(), focus: RecordReference? = nil,
     query: String = "", depth: Int = 1, cursor: String? = nil, limit: Int = 40) async throws -> WikiKnowledgeMapPage {
     try await withKnowledgeGraphRead {
       try await $0.knowledgeMapPage(scope: scope, focus: focus, query: query, depth: depth, cursor: cursor, limit: limit)

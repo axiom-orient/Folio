@@ -1,3 +1,4 @@
+import FolioOntology
 import Foundation
 import Yams
 
@@ -9,7 +10,7 @@ public struct WikiOntology: Codable, Hashable, Sendable {
   public let revision: String
   public let types: Set<String>
   public let relations: [String: Constraint]
-  public let knowledgeProfile: WikiKnowledgeProfile?
+  public let knowledgeProfile: OntologyProfile?
   /// Unsupported knowledge semantics do not invalidate the existing document ontology.
   public let knowledgeProfileDiagnostic: String?
 
@@ -37,7 +38,7 @@ public struct WikiOntology: Codable, Hashable, Sendable {
     if let knowledge = fields["knowledge"] {
       do {
         try Self.validateKnowledgeKeys(knowledge)
-        let profile = try YAMLDecoder().decode(WikiKnowledgeProfile.self, from: Yams.serialize(node: knowledge))
+        let profile = try YAMLDecoder().decode(OntologyProfile.self, from: Yams.serialize(node: knowledge))
         knowledgeProfile = profile
         do { _ = try profile.validated(); knowledgeProfileDiagnostic = nil }
         catch { knowledgeProfileDiagnostic = error.localizedDescription }
@@ -49,7 +50,7 @@ public struct WikiOntology: Codable, Hashable, Sendable {
   }
 
   /// Replaces only the knowledge value. Unrelated YAML and the Markdown body retain their bytes.
-  public static func replacingKnowledgeProfile(in bytes: Data, with profile: WikiKnowledgeProfile) throws -> Data {
+  public static func replacingKnowledgeProfile(in bytes: Data, with profile: OntologyProfile) throws -> Data {
     guard bytes.count <= 65_536 else { throw WikiError.invalidSource("Ontology source exceeds 64 KiB.") }
     _ = try profile.validated()
     let previous = try Self(bytes: bytes)
@@ -130,5 +131,15 @@ public struct WikiOntology: Codable, Hashable, Sendable {
         throw WikiError.invalidSource("Unknown predicate fields are preserved but cannot be interpreted or overwritten.")
       }
     }
+  }
+}
+
+extension OntologyProfile {
+  /// A template only. The existing source writer owns edits and approval.
+  public func frontmatterSection() throws -> String {
+    _ = try validated()
+    let encoded = try YAMLEncoder().encode(self)
+    return "knowledge:\n" + encoded.split(separator: "\n", omittingEmptySubsequences: false)
+      .filter { !$0.isEmpty }.map { "  " + $0 }.joined(separator: "\n") + "\n"
   }
 }

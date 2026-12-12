@@ -1,3 +1,4 @@
+import FolioOntology
 import Foundation
 import FolioKnowledge
 import FolioKnowledgeApple
@@ -39,13 +40,13 @@ struct FolioDraftRepository {
     func validated() throws -> Self {
       for (key, draft) in drafts {
         try Self.validateKey(key)
-        _ = try WikiKnowledgeNodeReference(kind: .concept, recordID: draft.id).validated()
+        _ = try RecordReference(kind: .concept, recordID: draft.id).validated()
         if let subject = draft.subject { _ = try subject.validated() }
         if let target = draft.target { _ = try target.validated() }
       }
       for (key, submission) in submissions {
         try Self.validateKey(key)
-        _ = try WikiKnowledgeNodeReference(kind: .concept, recordID: submission.id).validated()
+        _ = try RecordReference(kind: .concept, recordID: submission.id).validated()
         _ = try WikiPath.validate(submission.path)
         guard submission.sourceRoot.isFileURL, submission.sourceRevision.utf8.count == 64,
           submission.sourceRevision.utf8.allSatisfy({ (48...57).contains($0) || (97...102).contains($0) }),

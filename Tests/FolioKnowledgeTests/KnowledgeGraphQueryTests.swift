@@ -1,3 +1,4 @@
+import FolioOntology
 import Foundation
 import Testing
 @testable import FolioKnowledge
@@ -24,6 +25,56 @@ import Testing
     #expect(neighborhood.complete && neighborhood.inventory.concepts.count == 1)
     #expect(neighborhood.result.relations.isEmpty && neighborhood.inventory.profileIdentity == nil)
     await fixture.workspace.close()
+  }
+
+  @Test func personalContextSeparatesMeaningsStatementsAndInferences() async throws {
+    let fixture = try KnowledgeFixture(); defer { fixture.remove() }
+    let workspace = fixture.workspace
+    let profile = try await workspace.prepareKnowledgeProfile(.personal, expectedRevision: nil, operationID: UUID())
+    _ = try await workspace.executeKnowledgeProfile(profile)
+    for id in ["practice", "learning", "activity"] { try await savePersonal(id, name: id, kind: .class, in: fixture) }
+    let thought = WikiKnowledgeAssertion(id: "thought", statement: .init(text: "매일 복습한다", citations: [], origin: .unquoted),
+      conceptIDs: ["practice"], evidence: [], provenance: .init(origin: .userAuthored))
+    let plan = try await workspace.prepareKnowledgeAssertion(thought, operationID: UUID())
+    _ = try await workspace.executeKnowledgeAssertion(plan)
+    for (subject, object) in [("practice", "learning"), ("learning", "activity")] {
+      let relation = WikiKnowledgeAssertion(id: subject + "-parent", statement: thought.statement,
+        polarity: .affirmed, conceptIDs: [subject, object], evidence: [],
+        form: .binary(subject: .init(kind: .concept, recordID: subject), predicateID: "urn:folio:predicate:subclassOf",
+          object: .node(.init(kind: .concept, recordID: object))), provenance: .init(origin: .userAuthored))
+      let review = try await workspace.knowledgeGraphReview(for: relation)
+      let plan = try await workspace.prepareKnowledgeAssertion(relation, graphReview: review, operationID: UUID())
+      _ = try await workspace.executeKnowledgeAssertion(plan)
+    }
+    try await savePersonal("other", name: "Practice", in: fixture)
+    let ambiguous = try await workspace.knowledgeContext("practice")
+    #expect(ambiguous.choices.count == 2 && ambiguous.concept == nil && ambiguous.claims.isEmpty)
+    let context = try await workspace.knowledgeContext("PRACTICE", conceptID: "practice")
+    #expect(context.complete && context.claims == [thought])
+    #expect(context.relations.map(\.id) == ["practice-parent"])
+    #expect(context.inferences.first?.object.id == "activity")
+    #expect(context.inferences.first?.premises.map(\.id) == ["practice-parent", "learning-parent"])
+    let category = try await workspace.knowledgeContext("activity")
+    #expect(category.classification.map(\.subject.id) == ["learning", "practice"])
+    #expect(category.classification.last?.premises == context.inferences.first?.premises)
+    let original = try #require(context.relations.first)
+    for conditioned in [true, false] {
+      let denial = WikiKnowledgeAssertion(id: conditioned ? "sometimes" : "never", statement: original.statement,
+        polarity: .negated, conceptIDs: original.conceptIDs, conditions: conditioned ? [thought.statement] : [],
+        evidence: [], form: original.form, provenance: .init(origin: .userAuthored))
+      let review = try await workspace.knowledgeGraphReview(for: denial)
+      let plan = try await workspace.prepareKnowledgeAssertion(denial, graphReview: review, operationID: UUID())
+      _ = try await workspace.executeKnowledgeAssertion(plan)
+      let disputed = try await workspace.knowledgeContext("practice", conceptID: "practice")
+      if conditioned {
+        #expect(disputed.conflicts.isEmpty && !disputed.inferences.isEmpty)
+      } else {
+        #expect(disputed.conflicts.first?.negated == [denial] && disputed.conflicts.first?.affirmed == [original])
+        #expect(disputed.inferences.isEmpty && disputed.relations.count == 3)
+        #expect(try await workspace.knowledgeContext("activity").classification.map(\.subject.id) == ["learning"])
+      }
+    }
+    await workspace.close()
   }
 
   @Test func pageCursorKeepsFiltersAndExpiresAfterCanonicalChange() async throws {
@@ -105,8 +156,8 @@ import Testing
       } else { try fixture.write("---\nid: \(id)\n---\n# Ordinary source\n", path: "notes/\(id).md") }
     }
     let cold = try WikiWorkspace(root: fixture.root, localStateDirectory: fixture.base.appendingPathComponent("ColdState"))
-    let start = WikiKnowledgeNodeReference(kind: .concept, recordID: "zz-last")
-    let end = WikiKnowledgeNodeReference(kind: .concept, recordID: "zz-top")
+    let start = RecordReference(kind: .concept, recordID: "zz-last")
+    let end = RecordReference(kind: .concept, recordID: "zz-top")
     let coldNeighborhood = try await cold.knowledgeGraphNeighborhood(node: start, depth: 2)
     #expect(coldNeighborhood.complete)
     #expect(coldNeighborhood.inventory.concepts.count == 3 && coldNeighborhood.inventory.assertions.count == 2)
@@ -213,7 +264,7 @@ import Testing
     await fixture.workspace.close()
   }
 
-  private func savePersonal(_ id: String, name: String, kind: WikiKnowledgeNodeKind = .concept,
+  private func savePersonal(_ id: String, name: String, kind: ConceptKind = .concept,
     in fixture: KnowledgeFixture
   ) async throws {
     let value = WikiKnowledgeConcept(id: id, labels: [.init(language: "ko", preferred: name)], mentions: [],

@@ -1,35 +1,54 @@
 import Foundation
 
 /// Bounded, read-only rules over caller-admitted records. No result becomes a source fact.
-public struct WikiKnowledgeGraphRules: Sendable {
-  public let profile: WikiKnowledgeProfile
-  public let vertices: [WikiKnowledgeGraphVertex]
-  public let edges: [WikiKnowledgeGraphEdge]
+public struct Reasoner: Sendable {
+  public let profile: OntologyProfile
+  public let nodes: [OntologyNode]
+  public let premises: [RelationPremise]
 
-  public init(profile: WikiKnowledgeProfile, vertices: [WikiKnowledgeGraphVertex], edges: [WikiKnowledgeGraphEdge]) {
-    self.profile = profile; self.vertices = vertices; self.edges = edges
+  public init(profile: OntologyProfile = .personal, nodes: [OntologyNode], premises: [RelationPremise]) {
+    self.profile = profile; self.nodes = nodes; self.premises = premises
   }
 
-  public func validate(maximumWork: Int = 2_000) throws -> WikiKnowledgeGraphValidation {
+  public func validate(maximumWork: Int = 2_000) throws -> OntologyValidation {
     var budget = try Budget(maximumWork)
     let kernel = try prepare(budget: &budget)
     return .init(issues: kernel.issues, complete: kernel.complete, truncated: !kernel.complete, work: budget.work)
   }
 
-  public func paths(from start: WikiKnowledgeNodeReference, to end: WikiKnowledgeNodeReference,
+  public func paths(from start: RecordReference, to end: RecordReference,
     predicateIDs: Set<String> = [], maximumDepth: Int = 3, maximumPaths: Int = 3,
-    maximumWork: Int = 2_000) throws -> WikiKnowledgeGraphPathResult {
-    guard (1...3).contains(maximumPaths) else { throw WikiError.invalidSource("Proof paths must be between 1 and 3.") }
+    maximumWork: Int = 2_000) throws -> PathResult {
+    guard (1...3).contains(maximumPaths) else { throw OntologyError("Proof paths must be between 1 and 3.") }
     let result = try traverse(from: start, to: end, predicates: predicateIDs, maximumDepth: maximumDepth,
       maximumPaths: maximumPaths, maximumWork: maximumWork)
     return .init(paths: result.relations.filter { $0.object == end }.map { .init(steps: $0.proof) },
       complete: result.complete, truncated: result.truncated, work: result.work, diagnostics: result.diagnostics)
   }
 
-  public func relations(from start: WikiKnowledgeNodeReference, maximumDepth: Int = 16,
-    maximumWork: Int = 2_000) throws -> WikiKnowledgeGraphRelationResult {
+  public func relations(from start: RecordReference, maximumDepth: Int = 16,
+    maximumWork: Int = 2_000) throws -> RelationResult {
     try traverse(from: start, to: nil, predicates: [], maximumDepth: maximumDepth,
       maximumPaths: 3, maximumWork: maximumWork)
+  }
+
+  /// Both directions use the same admitted premises, structural checks and work budget.
+  public func neighborhood(from start: RecordReference, maximumDepth: Int = 16, includeClassification: Bool = true)
+    throws -> (validation: OntologyValidation, result: RelationResult,
+      classification: RelationResult) {
+    guard (1...16).contains(maximumDepth) else { throw OntologyError("Rule depth must be between 1 and 16.") }
+    var validationBudget = try Budget(1_000)
+    let kernel = try prepare(budget: &validationBudget, includeClassification: includeClassification)
+    let validation = OntologyValidation(issues: kernel.issues, complete: kernel.complete,
+      truncated: !kernel.complete, work: validationBudget.work)
+    var budget = try Budget(2_000 - validation.work)
+    let result = try traverse(from: start, to: nil, predicates: [], maximumDepth: maximumDepth,
+      maximumPaths: 3, kernel: kernel, budget: &budget)
+    let classification = includeClassification
+      ? try traverse(from: start, to: nil, predicates: [], maximumDepth: maximumDepth,
+        maximumPaths: 3, kernel: kernel, budget: &budget, incoming: true)
+      : RelationResult(relations: [], complete: true, truncated: false, work: 0, diagnostics: [])
+    return (validation, result, classification)
   }
 
   private struct Budget {
@@ -37,7 +56,7 @@ public struct WikiKnowledgeGraphRules: Sendable {
     var work = 0
     var exhausted = false
     init(_ maximum: Int) throws {
-      guard (1...2_000).contains(maximum) else { throw WikiError.invalidSource("Knowledge rule work must be between 1 and 2,000.") }
+      guard (1...2_000).contains(maximum) else { throw OntologyError("Knowledge rule work must be between 1 and 2,000.") }
       self.maximum = maximum
     }
     mutating func consume() throws -> Bool {
@@ -48,48 +67,53 @@ public struct WikiKnowledgeGraphRules: Sendable {
     }
   }
 
+  private struct Denial: Hashable {
+    let subject: RecordReference
+    let predicateID: String
+    let object: RecordReference
+  }
+
   private struct Kernel {
-    var vertices: [WikiKnowledgeNodeReference: WikiKnowledgeGraphVertex] = [:]
-    var active: [WikiKnowledgeGraphEdge] = []
-    var outgoing: [WikiKnowledgeNodeReference: [WikiKnowledgeGraphStep]] = [:]
-    var issues: [WikiKnowledgeGraphIssue] = []
-    var cyclic = Set<WikiKnowledgeNodeReference>()
+    var nodes: [RecordReference: OntologyNode] = [:]
+    var active: [RelationPremise] = []
+    var outgoing: [RecordReference: [ProofStep]] = [:]
+    var classification: [RecordReference: [ProofStep]] = [:]
+    var denied = Set<Denial>()
+    var issues: [OntologyIssue] = []
+    var cyclic = Set<RecordReference>()
     var conflictingAssertions = Set<String>()
     var complete = true
   }
 
-  private func prepare(budget: inout Budget) throws -> Kernel {
+  private func prepare(budget: inout Budget, includeClassification: Bool = false) throws -> Kernel {
     _ = try profile.validated()
     var kernel = Kernel()
-    var duplicateNodes = Set<WikiKnowledgeNodeReference>()
-    for vertex in vertices {
+    var duplicateNodes = Set<RecordReference>()
+    for node in nodes {
       guard try budget.consume() else { kernel.complete = false; break }
       do {
-        _ = try vertex.reference.validated()
-        guard vertex.endpointKind != nil, WikiKnowledgeProvenance.isDigest(vertex.revision) else {
-          throw WikiError.invalidSource("A graph node has an invalid kind or revision.")
-        }
-        if duplicateNodes.contains(vertex.reference) || kernel.vertices.updateValue(vertex, forKey: vertex.reference) != nil {
-          duplicateNodes.insert(vertex.reference); kernel.vertices.removeValue(forKey: vertex.reference)
-          kernel.issues.append(.init(kind: .duplicateIdentity, message: "Duplicate knowledge node: \(vertex.reference.id)"))
+        _ = try node.reference.validated()
+        if duplicateNodes.contains(node.reference) || kernel.nodes.updateValue(node, forKey: node.reference) != nil {
+          duplicateNodes.insert(node.reference); kernel.nodes.removeValue(forKey: node.reference)
+          kernel.issues.append(.init(kind: .duplicateIdentity, message: "Duplicate knowledge node: \(node.reference.id)"))
         }
       } catch { kernel.issues.append(.init(kind: .invalidIdentity, message: error.localizedDescription)) }
     }
-    var admitted: [String: WikiKnowledgeGraphEdge] = [:]
+    var admitted: [String: RelationPremise] = [:]
     var duplicateAssertions = Set<String>()
     if kernel.complete {
-      for edge in edges {
+      for edge in premises {
         guard try budget.consume() else { kernel.complete = false; break }
         if duplicateAssertions.contains(edge.assertionID) || admitted[edge.assertionID] != nil {
           duplicateAssertions.insert(edge.assertionID); admitted.removeValue(forKey: edge.assertionID)
           kernel.issues.append(.init(kind: .duplicateIdentity, assertionIDs: [edge.assertionID], message: "Duplicate relation assertion identity."))
           continue
         }
-        do { try WikiKnowledgeNodeReference.validateIdentity(edge.assertionID) }
+        do { try RecordReference.validateIdentity(edge.assertionID) }
         catch {
           kernel.issues.append(.init(kind: .invalidIdentity, assertionIDs: [edge.assertionID], message: error.localizedDescription)); continue
         }
-        guard WikiKnowledgeProvenance.isDigest(edge.revision) else {
+        guard !edge.revision.isEmpty, edge.revision.utf8.count <= 512 else {
           kernel.issues.append(.init(kind: .invalidIdentity, assertionIDs: [edge.assertionID], message: "Invalid assertion revision.")); continue
         }
         guard let predicate = profile.predicate(id: edge.predicateID) else {
@@ -98,14 +122,14 @@ public struct WikiKnowledgeGraphRules: Sendable {
         guard try predicate.semanticDigest(profileID: profile.profileID, schemaVersion: profile.schemaVersion) == edge.predicateSemanticDigest else {
           kernel.issues.append(.init(kind: .changedMeaning, assertionIDs: [edge.assertionID], message: "The saved predicate meaning differs from the current definition.")); continue
         }
-        guard let subjectKind = kernel.vertices[edge.subject]?.endpointKind else {
+        guard let subjectKind = kernel.nodes[edge.subject]?.endpointKind else {
           kernel.issues.append(.init(kind: .missingEndpoint, assertionIDs: [edge.assertionID], message: "The relation subject is missing or invalid.")); continue
         }
-        let objectKind: WikiKnowledgeEndpointKind
+        let objectKind: EndpointKind
         switch edge.object {
         case .valueField: objectKind = .valueField
         case .node(let reference):
-          guard let kind = kernel.vertices[reference]?.endpointKind else {
+          guard let kind = kernel.nodes[reference]?.endpointKind else {
             kernel.issues.append(.init(kind: .missingEndpoint, assertionIDs: [edge.assertionID], message: "The relation object is missing or invalid.")); continue
           }
           objectKind = kind
@@ -116,15 +140,33 @@ public struct WikiKnowledgeGraphRules: Sendable {
         admitted[edge.assertionID] = edge
       }
     }
-    kernel.active = admitted.values.filter(\.eligibleForInference).sorted { $0.assertionID < $1.assertionID }
+    for edge in admitted.values where edge.polarity == .negated {
+      guard let object = edge.object.node else { continue }
+      kernel.denied.insert(.init(subject: edge.subject, predicateID: edge.predicateID, object: object))
+      if profile.predicate(id: edge.predicateID)?.rule == .symmetric {
+        kernel.denied.insert(.init(subject: object, predicateID: edge.predicateID, object: edge.subject))
+      }
+    }
+    for edge in admitted.values.sorted(by: { $0.assertionID < $1.assertionID }) where edge.polarity == .affirmed {
+      if let object = edge.object.node,
+        kernel.denied.contains(.init(subject: edge.subject, predicateID: edge.predicateID, object: object)) {
+        kernel.issues.append(.init(kind: .contradiction, assertionIDs: [edge.assertionID],
+          message: "A directly denied relation was excluded from reasoning."))
+        continue
+      }
+      kernel.active.append(edge)
+    }
     for edge in kernel.active {
       guard let object = edge.object.node else { continue }
-      let step = WikiKnowledgeGraphStep(assertionID: edge.assertionID, revision: edge.revision,
+      let step = ProofStep(assertionID: edge.assertionID, revision: edge.revision,
         subject: edge.subject, predicateID: edge.predicateID, object: object)
       kernel.outgoing[edge.subject, default: []].append(step)
-      if profile.predicate(id: edge.predicateID)?.rule == .symmetric {
+      let rule = profile.predicate(id: edge.predicateID)?.rule ?? .directOnly
+      if rule == .symmetric {
         kernel.outgoing[object, default: []].append(.init(assertionID: edge.assertionID, revision: edge.revision,
           subject: object, predicateID: edge.predicateID, object: edge.subject, reversed: true))
+      } else if includeClassification && [.broaderReachable, .subclassReachable, .instanceInheritance].contains(rule) {
+        kernel.classification[object, default: []].append(step)
       }
     }
     for node in kernel.outgoing.keys {
@@ -139,13 +181,13 @@ public struct WikiKnowledgeGraphRules: Sendable {
   }
 
   private func checkHierarchy(kernel: inout Kernel, budget: inout Budget) throws {
-    // Separate traversals prevent concept broader edges from becoming class axioms.
-    for rule in [WikiKnowledgeRule.broaderReachable, .subclassReachable] {
-      var colors: [WikiKnowledgeNodeReference: Int] = [:]
-      var stack: [WikiKnowledgeNodeReference] = []
-      var proof: [WikiKnowledgeGraphStep] = []
+    // Separate traversals prevent concept broader premises from becoming class axioms.
+    for rule in [InferenceRule.broaderReachable, .subclassReachable] {
+      var colors: [RecordReference: Int] = [:]
+      var stack: [RecordReference] = []
+      var proof: [ProofStep] = []
       var reported = Set<String>()
-      func visit(_ node: WikiKnowledgeNodeReference) throws {
+      func visit(_ node: RecordReference) throws {
         guard kernel.complete else { return }
         guard try budget.consume() else { kernel.complete = false; return }
         colors[node] = 1; stack.append(node)
@@ -180,9 +222,9 @@ public struct WikiKnowledgeGraphRules: Sendable {
       guard let target = edge.object.node else { continue }
       var hierarchyProof: [String]?
       for (start, end) in [(edge.subject, target), (target, edge.subject)] {
-        var queue: [(WikiKnowledgeNodeReference, [String])] = [(start, [])]
+        var queue: [(RecordReference, [String])] = [(start, [])]
         var cursor = 0
-        var seen: Set<WikiKnowledgeNodeReference> = [start]
+        var seen: Set<RecordReference> = [start]
         while cursor < queue.count, hierarchyProof == nil {
           let (node, proof) = queue[cursor]; cursor += 1
           for step in kernel.outgoing[node] ?? [] where profile.predicate(id: step.predicateID)?.rule == .broaderReachable {
@@ -206,62 +248,95 @@ public struct WikiKnowledgeGraphRules: Sendable {
   }
 
   private struct SearchState {
-    let node: WikiKnowledgeNodeReference
+    let node: RecordReference
     let predicateID: String
-    let rule: WikiKnowledgeRule
-    let steps: [WikiKnowledgeGraphStep]
-    let visited: Set<WikiKnowledgeNodeReference>
+    let rule: InferenceRule
+    let steps: [ProofStep]
+    let visited: Set<RecordReference>
   }
 
-  private func traverse(from start: WikiKnowledgeNodeReference, to target: WikiKnowledgeNodeReference?,
-    predicates: Set<String>, maximumDepth: Int, maximumPaths: Int, maximumWork: Int) throws -> WikiKnowledgeGraphRelationResult {
-    guard (1...16).contains(maximumDepth) else { throw WikiError.invalidSource("Rule depth must be between 1 and 16.") }
+  private func traverse(from start: RecordReference, to target: RecordReference?,
+    predicates: Set<String>, maximumDepth: Int, maximumPaths: Int, maximumWork: Int) throws -> RelationResult {
+    guard (1...16).contains(maximumDepth) else { throw OntologyError("Rule depth must be between 1 and 16.") }
     var budget = try Budget(maximumWork)
     let kernel = try prepare(budget: &budget)
-    guard kernel.vertices[start] != nil, target.map({ kernel.vertices[$0] != nil }) ?? true else {
-      throw WikiError.invalidSource("The requested knowledge node is outside the admitted graph.")
+    return try traverse(from: start, to: target, predicates: predicates, maximumDepth: maximumDepth,
+      maximumPaths: maximumPaths, kernel: kernel, budget: &budget)
+  }
+
+  private func traverse(from start: RecordReference, to target: RecordReference?,
+    predicates: Set<String>, maximumDepth: Int, maximumPaths: Int, kernel: Kernel, budget: inout Budget,
+    incoming: Bool = false) throws -> RelationResult {
+    guard kernel.complete else {
+      return .init(relations: [], complete: false, truncated: true, work: incoming ? 0 : budget.work,
+        diagnostics: kernel.issues.map(\.message))
     }
+    guard kernel.nodes[start] != nil, target.map({ kernel.nodes[$0] != nil }) ?? true else {
+      throw OntologyError("The requested knowledge node is outside the admitted graph.")
+    }
+    let priorWork = incoming ? budget.work : 0
+    let adjacency = incoming ? kernel.classification : kernel.outgoing
     var diagnostics = kernel.issues.map(\.message)
-    var complete = kernel.complete && kernel.issues.isEmpty
-    var truncated = !kernel.complete
+    var complete = kernel.issues.isEmpty
+    var truncated = false
     if !kernel.cyclic.isEmpty { complete = false; diagnostics.append("Hierarchy cycles suppress affected inference paths.") }
     var queue: [SearchState] = []
     var cursor = 0
-    var result: [WikiKnowledgeGraphRelation] = []
+    var result: [Conclusion] = []
     var proofs: [String: Int] = [:]
 
-    func permitted(_ step: WikiKnowledgeGraphStep) -> Bool {
+    func endpoint(_ step: ProofStep) -> RecordReference {
+      incoming ? step.subject : step.object
+    }
+    func permitted(_ step: ProofStep) -> Bool {
       (predicates.isEmpty || predicates.contains(step.predicateID))
         && !kernel.conflictingAssertions.contains(step.assertionID)
+        && (!incoming || (!kernel.cyclic.contains(step.subject) && !kernel.cyclic.contains(step.object)))
     }
     func add(_ state: SearchState) -> Bool {
+      // Only segments touching the new step can introduce a denied conclusion.
+      // The first premise determines whether the segment is instanceOf or subclassOf.
+      if !kernel.denied.isEmpty, let first = state.steps.first, let last = state.steps.last,
+        state.steps.contains(where: { step in
+          let from = incoming ? first : step
+          return kernel.denied.contains(.init(subject: from.subject, predicateID: from.predicateID,
+            object: incoming ? step.object : last.object))
+        }) {
+        complete = false
+        diagnostics.append("명시적으로 부정한 관계가 있어 해당 추론 경로를 제외했습니다.")
+        return false
+      }
       guard target == nil || state.node == target else { return true }
       let key = target == nil ? state.predicateID + "|" + state.node.id : "target"
       let count = proofs[key, default: 0]
       guard count < maximumPaths else { complete = false; truncated = true; return false }
       proofs[key] = count + 1
-      result.append(.init(subject: start, predicateID: state.predicateID, object: state.node,
+      result.append(.init(subject: incoming ? state.node : start, predicateID: state.predicateID, object: incoming ? start : state.node,
         direct: state.steps.count == 1 && !state.steps[0].reversed, proof: state.steps))
       return true
     }
-    for step in kernel.outgoing[start] ?? [] where permitted(step) {
+    for step in adjacency[start] ?? [] where permitted(step) {
       guard try budget.consume() else { complete = false; truncated = true; break }
       let rule = profile.predicate(id: step.predicateID)?.rule ?? .directOnly
-      let state = SearchState(node: step.object, predicateID: step.predicateID, rule: rule,
-        steps: [step], visited: [start, step.object])
-      _ = add(state)
-      if kernel.complete, !kernel.cyclic.contains(start), !kernel.cyclic.contains(step.object),
-        [.broaderReachable, .subclassReachable, .instanceInheritance].contains(rule), step.object != start {
+      let next = endpoint(step)
+      let state = SearchState(node: next, predicateID: step.predicateID, rule: rule,
+        steps: [step], visited: [start, next])
+      guard add(state) else { continue }
+      if !kernel.cyclic.contains(start), !kernel.cyclic.contains(next),
+        [.broaderReachable, .subclassReachable, .instanceInheritance].contains(rule), next != start {
         queue.append(state)
       }
     }
     while cursor < queue.count {
       try Task.checkCancellation()
       let state = queue[cursor]; cursor += 1
-      let nextRule: WikiKnowledgeRule = state.rule == .instanceInheritance ? .subclassReachable : state.rule
-      let nextSteps = (kernel.outgoing[state.node] ?? []).filter { step in
-        permitted(step) && profile.predicate(id: step.predicateID)?.rule == nextRule
-          && !kernel.cyclic.contains(step.object) && !state.visited.contains(step.object)
+      let nextRule: InferenceRule = state.rule == .instanceInheritance ? .subclassReachable : state.rule
+      let nextSteps = (adjacency[state.node] ?? []).filter { step in
+        let rule = profile.predicate(id: step.predicateID)?.rule
+        // A class admits both subclasses and instances. Instances have no children.
+        let inherits = incoming && nextRule == .subclassReachable && rule == .instanceInheritance
+        return permitted(step) && (rule == nextRule || inherits)
+          && !kernel.cyclic.contains(endpoint(step)) && !state.visited.contains(endpoint(step))
       }
       if state.steps.count >= maximumDepth {
         if !nextSteps.isEmpty { complete = false; truncated = true }
@@ -269,14 +344,15 @@ public struct WikiKnowledgeGraphRules: Sendable {
       }
       for step in nextSteps {
         guard try budget.consume() else { complete = false; truncated = true; break }
-        let next = SearchState(node: step.object, predicateID: state.predicateID, rule: state.rule,
-          steps: state.steps + [step], visited: state.visited.union([step.object]))
+        let next = SearchState(node: endpoint(step), predicateID: incoming ? step.predicateID : state.predicateID,
+          rule: state.rule, steps: incoming ? [step] + state.steps : state.steps + [step],
+          visited: state.visited.union([endpoint(step)]))
         if add(next) { queue.append(next) }
       }
       if budget.exhausted { break }
     }
     if truncated { diagnostics.append("The requested relation expansion is partial at its depth, proof or work limit.") }
-    return .init(relations: result, complete: complete, truncated: truncated, work: budget.work,
+    return .init(relations: result, complete: complete, truncated: truncated, work: budget.work - priorWork,
       diagnostics: Array(Set(diagnostics)).sorted())
   }
 }

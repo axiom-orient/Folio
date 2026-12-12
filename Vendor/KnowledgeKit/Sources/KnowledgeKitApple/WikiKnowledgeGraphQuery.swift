@@ -1,3 +1,4 @@
+import FolioOntology
 import Foundation
 import FolioKnowledge
 
@@ -15,7 +16,7 @@ public struct WikiKnowledgeGraphScope: Codable, Hashable, Sendable {
 public struct WikiKnowledgeGraphInventory: Sendable {
   public let concepts: [WikiKnowledgeConceptRecord]
   public let assertions: [WikiKnowledgeAssertionRecord]
-  public let predicates: [WikiKnowledgePredicateDefinition]
+  public let predicates: [PredicateDefinition]
   public let fingerprint: String
   public let diagnostics: [String]
   public let complete: Bool
@@ -33,7 +34,7 @@ public struct WikiKnowledgeGraphInventory: Sendable {
 struct WikiKnowledgeGraphRead {
   var inventory: WikiKnowledgeGraphInventory
   let rawRecords: [String: WikiKnowledgeRawRecord]
-  let profile: WikiKnowledgeProfile?
+  let profile: OntologyProfile?
   let schemaReadable: Bool
   let snapshotRevision: String
   let resumeAfterDocumentID: String?
@@ -47,12 +48,12 @@ public enum WikiKnowledgeGraphNodeRecord: Sendable {
 }
 
 public struct WikiKnowledgeGraphNode: Sendable, Identifiable {
-  public let reference: WikiKnowledgeNodeReference
+  public let reference: RecordReference
   public let title: String
-  public let nodeKind: WikiKnowledgeNodeKind?
+  public let nodeKind: ConceptKind?
   public let state: String
   public let revision: String
-  public let provenance: WikiKnowledgeProvenance?
+  public let provenance: KnowledgeProvenance?
   public let evidenceCurrentness: WikiKnowledgeRecordCurrentness
   public let record: WikiKnowledgeGraphNodeRecord
   public var id: String { reference.id }
@@ -69,22 +70,25 @@ public struct WikiKnowledgeGraphNodePage: Sendable {
 }
 
 public struct WikiKnowledgeGraphNeighborhood: Sendable {
-  public let node: WikiKnowledgeNodeReference
+  public let node: RecordReference
   public let inventory: WikiKnowledgeGraphInventory
-  public let result: WikiKnowledgeGraphRelationResult
-  public let validation: WikiKnowledgeGraphValidation
+  public let result: RelationResult
+  /// Narrower concepts, subclasses and instances, in each premise's original
+  /// direction. Populated only for reads that request classification.
+  public let classification: RelationResult
+  public let validation: OntologyValidation
   public let maximumDepth: Int
   public let maximumWork = 2_000
-  public var complete: Bool { inventory.complete && result.complete && validation.complete }
+  public var complete: Bool { inventory.complete && result.complete && classification.complete && validation.complete }
   public let atomicSnapshot = false
 }
 
 public struct WikiKnowledgeGraphPaths: Sendable {
-  public let from: WikiKnowledgeNodeReference
-  public let to: WikiKnowledgeNodeReference
+  public let from: RecordReference
+  public let to: RecordReference
   public let inventory: WikiKnowledgeGraphInventory
-  public let result: WikiKnowledgeGraphPathResult
-  public let validation: WikiKnowledgeGraphValidation
+  public let result: PathResult
+  public let validation: OntologyValidation
   public let maximumDepth: Int
   public let maximumWork = 2_000
   public let maximumPaths = 3
@@ -94,7 +98,7 @@ public struct WikiKnowledgeGraphPaths: Sendable {
 
 public struct WikiKnowledgeGraphValidationReport: Sendable {
   public let inventory: WikiKnowledgeGraphInventory
-  public let validation: WikiKnowledgeGraphValidation
+  public let validation: OntologyValidation
   public var complete: Bool { inventory.complete && validation.complete }
   public let atomicSnapshot = false
 }
@@ -111,8 +115,8 @@ extension WikiWorkspace {
     return read.inventory
   }
 
-  public func knowledgeGraphNodes(query: String? = nil, nodeKinds: Set<WikiKnowledgeNodeKind> = [],
-    recordKinds: Set<WikiKnowledgeNodeReference.Kind> = [], documentID: String? = nil,
+  public func knowledgeGraphNodes(query: String? = nil, nodeKinds: Set<ConceptKind> = [],
+    recordKinds: Set<RecordReference.Kind> = [], documentID: String? = nil,
     includePersonal: Bool = true, cursor: String? = nil, limit: Int = 50
   ) async throws -> WikiKnowledgeGraphNodePage {
     guard (1...100).contains(limit), query.map({ $0.utf8.count <= 8_192 && !$0.contains("\0") }) ?? true else {
@@ -149,7 +153,7 @@ extension WikiWorkspace {
       diagnostics: read.inventory.diagnostics, complete: read.inventory.complete, scope: scope)
   }
 
-  public func knowledgeGraphNode(_ reference: WikiKnowledgeNodeReference,
+  public func knowledgeGraphNode(_ reference: RecordReference,
     documentID: String? = nil, includePersonal: Bool = true
   ) async throws -> WikiKnowledgeGraphNode {
     _ = try reference.validated()
@@ -161,41 +165,41 @@ extension WikiWorkspace {
     return node
   }
 
-  public func knowledgeGraphNeighborhood(node: WikiKnowledgeNodeReference, depth: Int = 1,
+  public func knowledgeGraphNeighborhood(node: RecordReference, depth: Int = 1,
     documentID: String? = nil, includePersonal: Bool = true
   ) async throws -> WikiKnowledgeGraphNeighborhood {
-    _ = try node.validated()
     guard (1...2).contains(depth) else { throw WikiError.invalidSource("이웃 조회 깊이는 1 또는 2여야 합니다.") }
-    var read = try await knowledgeGraphRead(scope: .init(documentID: documentID, includePersonal: includePersonal), requiredReferences: [node])
-    let rules = try graphRules(read: &read, startingAt: node, maximumDepth: depth)
-    guard rules.vertices.contains(where: { $0.reference == node }) else {
-      throw WikiError.unavailable("선택한 범위에 지식 기록이 없습니다.")
-    }
-    let validation = try rules.validate(maximumWork: 1_000)
-    let result = try rules.relations(from: node, maximumDepth: depth, maximumWork: max(1, 2_000 - validation.work))
-    try await validateGraphRead(read)
-    return .init(node: node, inventory: read.inventory, result: result, validation: validation, maximumDepth: depth)
+    return try await knowledgeGraphRelations(node: node, maximumDepth: depth,
+      documentID: documentID, includePersonal: includePersonal)
   }
 
   /// The fixed hierarchy rules may follow at most 16 links. This does not
   /// increase the bounded two-hop neighborhood or generalize other predicates.
-  public func knowledgeGraphRelations(node: WikiKnowledgeNodeReference, maximumDepth: Int = 16,
+  public func knowledgeGraphRelations(node: RecordReference, maximumDepth: Int = 16,
     documentID: String? = nil, includePersonal: Bool = true
+  ) async throws -> WikiKnowledgeGraphNeighborhood {
+    let scope = WikiKnowledgeGraphScope(documentID: documentID, includePersonal: includePersonal)
+    return try await knowledgeRelations(node: node, maximumDepth: maximumDepth, scope: scope)
+  }
+
+  package func knowledgeRelations(node: RecordReference, maximumDepth: Int,
+    scope: WikiKnowledgeGraphScope, snapshotRevision: String? = nil, includeClassification: Bool = false
   ) async throws -> WikiKnowledgeGraphNeighborhood {
     _ = try node.validated()
     guard (1...16).contains(maximumDepth) else { throw WikiError.invalidSource("계층 조회 깊이는 1...16이어야 합니다.") }
-    var read = try await knowledgeGraphRead(scope: .init(documentID: documentID, includePersonal: includePersonal), requiredReferences: [node])
+    var read = try await knowledgeGraphRead(scope: scope, requiredReferences: [node])
+    if let snapshotRevision, read.snapshotRevision != snapshotRevision { throw WikiError.changedSource }
     let rules = try graphRules(read: &read, startingAt: node, maximumDepth: maximumDepth)
-    guard rules.vertices.contains(where: { $0.reference == node }) else {
+    guard rules.nodes.contains(where: { $0.reference == node }) else {
       throw WikiError.unavailable("선택한 범위에 지식 기록이 없습니다.")
     }
-    let validation = try rules.validate(maximumWork: 1_000)
-    let result = try rules.relations(from: node, maximumDepth: maximumDepth, maximumWork: max(1, 2_000 - validation.work))
+    let answer = try rules.neighborhood(from: node, maximumDepth: maximumDepth, includeClassification: includeClassification)
     try await validateGraphRead(read)
-    return .init(node: node, inventory: read.inventory, result: result, validation: validation, maximumDepth: maximumDepth)
+    return .init(node: node, inventory: read.inventory, result: answer.result, classification: answer.classification,
+      validation: answer.validation, maximumDepth: maximumDepth)
   }
 
-  public func knowledgeGraphPaths(from: WikiKnowledgeNodeReference, to: WikiKnowledgeNodeReference,
+  public func knowledgeGraphPaths(from: RecordReference, to: RecordReference,
     maxDepth: Int = 2, predicateIDs: Set<String> = [], documentID: String? = nil,
     includePersonal: Bool = true
   ) async throws -> WikiKnowledgeGraphPaths {
@@ -207,7 +211,7 @@ extension WikiWorkspace {
       throw WikiError.invalidSource("선택한 관계 정의가 없습니다.")
     }
     let rules = try graphRules(read: &read, startingAt: from, maximumDepth: maxDepth, retainedNodes: [to])
-    guard [from, to].allSatisfy({ reference in rules.vertices.contains { $0.reference == reference } }) else {
+    guard [from, to].allSatisfy({ reference in rules.nodes.contains { $0.reference == reference } }) else {
       throw WikiError.unavailable("선택한 범위에 경로의 두 기록이 모두 있어야 합니다.")
     }
     let validation = try rules.validate(maximumWork: 1_000)
@@ -228,9 +232,9 @@ extension WikiWorkspace {
   }
 
   func knowledgeGraphRead(scope: WikiKnowledgeGraphScope, afterDocumentID: String? = nil,
-    recordLimit: Int? = nil, query: String? = nil, nodeKinds: Set<WikiKnowledgeNodeKind> = [],
-    recordKinds: Set<WikiKnowledgeNodeReference.Kind> = [], exactReference: WikiKnowledgeNodeReference? = nil,
-    requiredReferences: Set<WikiKnowledgeNodeReference> = [], maximumScan: Int = 2_000
+    recordLimit: Int? = nil, query: String? = nil, nodeKinds: Set<ConceptKind> = [],
+    recordKinds: Set<RecordReference.Kind> = [], exactReference: RecordReference? = nil,
+    requiredReferences: Set<RecordReference> = [], maximumScan: Int = 2_000
   ) async throws -> WikiKnowledgeGraphRead {
     guard (1...32_768).contains(maximumScan) else { throw WikiError.invalidSource("지식 메타데이터 확인 한도를 확인해 주세요.") }
     try Self.validateGraphIdentity(scope.documentID)
@@ -240,7 +244,7 @@ extension WikiWorkspace {
       throw WikiError.invalidSource("선택한 자료가 현재 자료함에 없습니다.")
     }
     var diagnostics = snapshot.diagnostics.map { "\($0.path): \($0.reason)" }
-    var profile: WikiKnowledgeProfile?
+    var profile: OntologyProfile?
     var schemaRevision: String?
     var schemaReadable = true
     do { (profile, schemaRevision) = try knowledgeGraphSchema() }
@@ -323,7 +327,7 @@ extension WikiWorkspace {
       } catch is CancellationError { throw CancellationError() }
       catch { diagnostics.append("\(document.relativePath): \(error.localizedDescription)") }
     }
-    var branches: [WikiKnowledgeNodeReference: [String]] = [:]
+    var branches: [RecordReference: [String]] = [:]
     for record in assertions where record.assertion.state != .retired {
       if let previous = record.assertion.revises { branches[previous, default: []].append(record.assertion.id) }
     }
@@ -370,14 +374,14 @@ extension WikiWorkspace {
   /// selected record is still decoded and checked against its canonical bytes.
   /// This does not publish a complete-library manifest or trust cached evidence.
   private static func graphCandidates(in snapshot: WikiSnapshot,
-    seeds: Set<WikiKnowledgeNodeReference>, maximumRecords: Int
+    seeds: Set<RecordReference>, maximumRecords: Int
   ) throws -> GraphCandidates {
     let documents = snapshot.documents.sorted { $0.id < $1.id }
     let available = Set(documents.map(\.id))
     var indexes: [String: WikiKnowledgeRecordIndex] = [:]
-    var incident: [WikiKnowledgeNodeReference: [String]] = [:]
+    var incident: [RecordReference: [String]] = [:]
     var thoughts: [String: [String]] = [:]
-    var successors: [WikiKnowledgeNodeReference: [String]] = [:]
+    var successors: [RecordReference: [String]] = [:]
     var malformed = 0
     for document in documents {
       try Task.checkCancellation()
@@ -399,7 +403,7 @@ extension WikiWorkspace {
     var pending = seeds.sorted { $0.id < $1.id }
     var offset = 0
     var truncated = false
-    func retain(_ reference: WikiKnowledgeNodeReference) -> Bool {
+    func retain(_ reference: RecordReference) -> Bool {
       guard available.contains(reference.recordID) else { return false }
       if !selected.contains(reference.recordID) {
         guard selected.count < maximumRecords else { truncated = true; return false }
@@ -407,7 +411,7 @@ extension WikiWorkspace {
       }
       return true
     }
-    func include(_ reference: WikiKnowledgeNodeReference) {
+    func include(_ reference: RecordReference) {
       guard retain(reference) else { return }
       if queued.insert(reference).inserted { pending.append(reference) }
     }
@@ -443,27 +447,24 @@ extension WikiWorkspace {
     return .init(recordIDs: selected, diagnostics: diagnostics, truncated: truncated)
   }
 
-  func graphRules(read: inout WikiKnowledgeGraphRead, startingAt node: WikiKnowledgeNodeReference?,
-    maximumDepth: Int, retainedNodes: Set<WikiKnowledgeNodeReference> = []
-  ) throws -> WikiKnowledgeGraphRules {
+  func graphRules(read: inout WikiKnowledgeGraphRead, startingAt node: RecordReference?,
+    maximumDepth: Int, retainedNodes: Set<RecordReference> = []
+  ) throws -> Reasoner {
     guard read.schemaReadable else { throw WikiError.unavailable("지식 관계 정의를 읽을 수 없습니다.") }
     // Reading a personal node or its text claims does not create a profile.
     // Existing binary claims still require their stored schema/endpoint binding.
     let profile = read.profile ?? .personal
     let inventory = read.inventory
-    let vertices = inventory.concepts.map { WikiKnowledgeGraphVertex(
-      reference: .init(kind: .concept, recordID: $0.concept.id), nodeKind: $0.concept.effectiveNodeKind, revision: $0.revision)
-    } + inventory.assertions.map { WikiKnowledgeGraphVertex(
-      reference: .init(kind: .assertion, recordID: $0.assertion.id), nodeKind: nil, revision: $0.revision)
-    }
+    let vertices = inventory.concepts.map { OntologyNode(concept: $0.concept.id, kind: $0.concept.effectiveNodeKind) }
+      + inventory.assertions.map { OntologyNode(assertion: $0.assertion.id) }
     var allowedIDs = Set<String>()
     var expansionTruncated = false
     if let node {
-      var frontier: Set<WikiKnowledgeNodeReference> = [node]
+      var frontier: Set<RecordReference> = [node]
       var visited = frontier
       var work = 0
       for _ in 0..<maximumDepth {
-        var next = Set<WikiKnowledgeNodeReference>()
+        var next = Set<RecordReference>()
         for record in inventory.assertions {
           try Task.checkCancellation()
           guard case .binary(let subject, _, let object)? = record.assertion.form,
@@ -482,16 +483,23 @@ extension WikiWorkspace {
     var diagnostics = inventory.diagnostics
     var checkedEndpoints: [String: Bool] = [:]
     if expansionTruncated { diagnostics.append("관계 후보 전개 2,000회 한도에 도달했습니다. 계산 결과는 일부 범위입니다.") }
-    var edges: [WikiKnowledgeGraphEdge] = []
+    let disputedIDs = inventory.disputedAssertionIDs
+    if !allowedIDs.isDisjoint(with: disputedIDs) {
+      diagnostics.append("서로 반대되는 주장이 있어 해당 관계를 추론에서 제외했습니다.")
+    }
+    var edges: [RelationPremise] = []
     for record in inventory.assertions {
       try Task.checkCancellation()
       let assertion = record.assertion
       guard case .binary(let subject, let predicateID, let object)? = assertion.form else { continue }
       if node != nil && !allowedIDs.contains(assertion.id) { continue }
       let meaning = record.record.fields["graphBinding"]?.objectValue?["predicateSemanticDigest"]?.stringValue ?? ""
-      let unqualified = assertion.conditions.isEmpty && assertion.edition == nil && assertion.value == nil && assertion.unit == nil
+      let rule = profile.predicate(id: predicateID)?.rule ?? .directOnly
+      let denial = assertion.polarity == .negated
+        && [.broaderReachable, .subclassReachable, .instanceInheritance].contains(rule)
       var eligible = allowedIDs.contains(assertion.id) && assertion.state == .accepted
-        && assertion.polarity == .affirmed && unqualified && inventory.bindingCurrentness[assertion.id] == true
+        && (denial || (assertion.polarity == .affirmed && !disputedIDs.contains(assertion.id)))
+        && assertion.isUnqualified && inventory.bindingCurrentness[assertion.id] == true
         && !inventory.unresolvedRevisionIDs.contains(assertion.id)
       if eligible, let raw = read.rawRecords[assertion.id] {
         do {
@@ -531,7 +539,8 @@ extension WikiWorkspace {
         }
       }
       edges.append(.init(assertionID: assertion.id, revision: record.revision, subject: subject,
-        predicateID: predicateID, object: object, predicateSemanticDigest: meaning, eligibleForInference: eligible))
+        predicateID: predicateID, object: object, predicateSemanticDigest: meaning,
+        polarity: eligible ? assertion.polarity : .unspecified))
     }
     diagnostics.sort()
     read.inventory = WikiKnowledgeGraphInventory(concepts: inventory.concepts, assertions: inventory.assertions,
@@ -543,7 +552,7 @@ extension WikiWorkspace {
       scope: inventory.scope, checkedAt: Date())
     let used = Set(edges.flatMap { [$0.subject] + [$0.object.node].compactMap { $0 } })
       .union(retainedNodes).union(node.map { [$0] } ?? [])
-    return .init(profile: profile, vertices: node == nil ? vertices : vertices.filter { used.contains($0.reference) }, edges: edges)
+    return .init(profile: profile, nodes: node == nil ? vertices : vertices.filter { used.contains($0.reference) }, premises: edges)
   }
 
   func validateGraphRead(_ read: WikiKnowledgeGraphRead) async throws {
@@ -587,7 +596,7 @@ extension WikiWorkspace {
     var records: [WikiOntologyProjectionRecord] = []
     for raw in read.rawRecords.values.sorted(by: { $0.payload.id < $1.payload.id }) {
       try Task.checkCancellation()
-      let labels: [WikiConceptLabel]
+      let labels: [ConceptLabel]
       if case .concept(let concept) = raw.payload { labels = concept.labels } else { labels = [] }
       var mentions: [WikiOntologyMentionRecord] = []
       for evidence in raw.payload.evidence {
@@ -667,8 +676,8 @@ private struct GraphManifest: Encodable {
 private struct GraphCursor: Codable {
   let scope: WikiKnowledgeGraphScope
   let query: String?
-  let nodeKinds: [WikiKnowledgeNodeKind]
-  let recordKinds: [WikiKnowledgeNodeReference.Kind]
+  let nodeKinds: [ConceptKind]
+  let recordKinds: [RecordReference.Kind]
   let sourceScope: String
   let snapshotRevision: String
   let schemaRevision: String?
@@ -678,9 +687,9 @@ private struct GraphCursor: Codable {
 public struct WikiKnowledgeMapPage: Sendable {
   public struct Connection: Sendable, Identifiable {
     public let id: String
-    public let subject: WikiKnowledgeNodeReference
-    public let object: WikiKnowledgeNodeReference
-    public let predicate: WikiKnowledgePredicateDefinition
+    public let subject: RecordReference
+    public let object: RecordReference
+    public let predicate: PredicateDefinition
     public let record: WikiKnowledgeAssertionRecord
   }
   public let nodes: [WikiKnowledgeGraphNode]
@@ -694,7 +703,7 @@ public struct WikiKnowledgeMapPage: Sendable {
 extension WikiWorkspace {
   private struct MapCursor: Codable {
     let scope: WikiKnowledgeGraphScope
-    let focus: WikiKnowledgeNodeReference?
+    let focus: RecordReference?
     let query: String
     let depth: Int
     let offset: Int
@@ -702,7 +711,7 @@ extension WikiWorkspace {
     let sourceScope: String
   }
 
-  public func knowledgeMapPage(scope: WikiKnowledgeGraphScope = .init(), focus: WikiKnowledgeNodeReference? = nil,
+  public func knowledgeMapPage(scope: WikiKnowledgeGraphScope = .init(), focus: RecordReference? = nil,
     query: String = "", depth: Int = 1, cursor: String? = nil, limit: Int = 40
   ) async throws -> WikiKnowledgeMapPage {
     guard (2...60).contains(limit), (1...2).contains(depth), query.utf8.count <= 1024, !query.contains("\0") else {
@@ -740,11 +749,11 @@ extension WikiWorkspace {
       guard available.contains(focus) else { throw WikiError.changedSource }
       included = [focus]
       // Only current edges may bring another node into a focused neighborhood.
-      var frontier: Set<WikiKnowledgeNodeReference> = [focus]
+      var frontier: Set<RecordReference> = [focus]
       var seen = Set<String>()
       var remaining = 120
       for _ in 0..<depth {
-        var next = Set<WikiKnowledgeNodeReference>()
+        var next = Set<RecordReference>()
         for edge in possible where frontier.contains(edge.subject) || frontier.contains(edge.object) {
           guard seen.insert(edge.id).inserted else { continue }
           remaining -= 1

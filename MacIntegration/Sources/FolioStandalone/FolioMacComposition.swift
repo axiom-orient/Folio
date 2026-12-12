@@ -6,6 +6,6 @@ import FolioCore
   public static func makeModel(nearbyEnabled: Bool, migrateLegacyStorage: Bool,
     knowledgeSearchProviders: FolioKnowledgeSearchProviders? = nil) -> WikiAppModel {
     WikiAppModel(nearbyEnabled: nearbyEnabled, migrateLegacyStorage: migrateLegacyStorage,
-      knowledgeSearchProviders: knowledgeSearchProviders, knowledgeSuggestionProvider: FolioOnDeviceKnowledgeSuggestions())
+      knowledgeSearchProviders: knowledgeSearchProviders)
   }
 }

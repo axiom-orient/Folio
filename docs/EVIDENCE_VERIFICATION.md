@@ -6,7 +6,7 @@
 
 새 자료 질문 경로의 `readKnowledgeEvidence(_:)`·`previewKnowledgePDF(_:)`는 Markdown 하위 구간과 PDF 페이지 인용을 검사한다. PDF는 현재 원본의 선택 페이지를 다시 추출해 대조하며 자체 cache hash만으로 인증하지 않는다. 기존 아래 Markdown 검증 API와 같은 권한·원문 우선 원칙을 유지한다. [구현과 제한](KNOWLEDGE_PLATFORM_IMPLEMENTATION.md).
 
-2026-11-28의 Concept·Assertion 조회·저장도 같은 typed evidence 검사를 사용한다. 모델 없이 한·영 명칭과 원문에 인용된 주장·조건·값·단위·판본을 연결한다. 지식 기록 자체의 복제 인용은 독립 primary source로 재집계하지 않는다. 검색 중 Concept revision·채택 상태가 바뀌면 결과를 게시하지 않는다. 원문 현재성과 사용자 채택은 의미적 진실의 인증이 아니다. [온톨로지 구현](ONTOLOGY_IMPLEMENTATION_PLAN.md)
+2026-11-28의 Concept·Assertion 조회·저장도 같은 typed evidence 검사를 사용한다. 모델 없이 한·영 명칭과 원문에 인용된 주장·조건·값·단위·판본을 연결한다. 지식 기록 자체의 복제 인용은 독립 primary source로 재집계하지 않는다. 검색 중 Concept revision·채택 상태가 바뀌면 결과를 게시하지 않는다. 원문 현재성과 사용자 채택은 의미적 진실의 인증이 아니다. [온톨로지 구현](KNOWLEDGE_PLATFORM_IMPLEMENTATION.md)
 
 Mac SEMI의 새 경로는 다음과 같다. 호스트의 기존 읽기 접근 승인을 유지하며 실제 저장은 별도의 기존 mutation 승인을 사용한다.
 

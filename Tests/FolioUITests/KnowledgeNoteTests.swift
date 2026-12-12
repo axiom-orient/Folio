@@ -1,3 +1,4 @@
+import FolioOntology
 #if os(macOS)
 import CoreGraphics
 import CoreText
@@ -20,8 +21,8 @@ import Testing
     }
     let workspace = try #require(model.workspace)
     let a = try await workspace.readKnowledgeConcept(id: "a"), b = try await workspace.readKnowledgeConcept(id: "b")
-    let first = WikiKnowledgeNodeReference(kind: .concept, recordID: "a")
-    let second = WikiKnowledgeNodeReference(kind: .concept, recordID: "b")
+    let first = RecordReference(kind: .concept, recordID: "a")
+    let second = RecordReference(kind: .concept, recordID: "b")
     #expect(!(await model.saveKnowledgeBinaryRelation(id: "invalid", subject: first,
       predicateID: "urn:folio:predicate:broader", object: first,
       expectedConceptRevisions: ["a": a.revision], schemaRevision: nil)))
@@ -29,7 +30,7 @@ import Testing
     #expect(try model.draftStore.knowledgeSubmission(for: "profile:invalid") == nil)
     #expect(try await workspace.readKnowledgeProfile().profile == nil)
 
-    let predicate = WikiKnowledgePredicateDefinition(id: "urn:folio:predicate:uses-method", label: "방법으로 사용한다",
+    let predicate = PredicateDefinition(id: "urn:folio:predicate:uses-method", label: "방법으로 사용한다",
       definition: "이 작업에서 사용하는 개인 방법을 연결한다.", subjectKinds: [.concept], objectKinds: [.concept])
     let endpoints = ["a": a.revision, "b": b.revision]
     #expect(await model.saveKnowledgeBinaryRelation(id: "custom", subject: first,
@@ -669,7 +670,7 @@ import Testing
     #expect(await model.saveKnowledgeBinaryRelation(id: "link", subject: .init(kind: .concept, recordID: "a"),
       predicateID: "urn:folio:predicate:broader", object: .init(kind: .concept, recordID: "b"),
       expectedConceptRevisions: revisions, schemaRevision: inventory.schemaRevision))
-    for reference in [WikiKnowledgeNodeReference(kind: .concept, recordID: "mine"),
+    for reference in [RecordReference(kind: .concept, recordID: "mine"),
       .init(kind: .assertion, recordID: "thought"), .init(kind: .assertion, recordID: "link")] {
       let node = try await workspace.knowledgeGraphNode(reference)
       #expect(await model.retireKnowledgeRecord(reference, expectedRevision: node.revision), Comment(rawValue: model.message ?? "Retirement failed"))
@@ -693,19 +694,19 @@ import Testing
   await model.close()
 }
 
-@Test(arguments: [WikiKnowledgeProvenance.Origin.modelProposal, .automation])
-func hostOriginPersonalRecordsKeepAuthorshipThroughAppEditsAndRetirement(origin: WikiKnowledgeProvenance.Origin) async throws {
+@Test(arguments: [KnowledgeProvenance.Origin.modelProposal, .automation])
+func hostOriginPersonalRecordsKeepAuthorshipThroughAppEditsAndRetirement(origin: KnowledgeProvenance.Origin) async throws {
   let f = try await KnowledgeNoteFixture(); defer { f.cleanup() }
   let model = f.model
   do {
     let workspace = try #require(model.workspace)
-    let provenance = WikiKnowledgeProvenance(origin: origin,
+    let provenance = KnowledgeProvenance(origin: origin,
       providerID: origin == .automation ? "folio.cli" : "folio.test.connector.v1",
       inputDigest: SourceDigest.sha256("actual fixture input"))
-    #expect(try JSONDecoder().decode(WikiKnowledgeProvenance.self, from: JSONEncoder().encode(provenance)) == provenance)
+    #expect(try JSONDecoder().decode(KnowledgeProvenance.self, from: JSONEncoder().encode(provenance)) == provenance)
     if origin == .automation {
-      #expect(throws: WikiError.self) { try WikiKnowledgeProvenance(origin: .automation).validated() }
-      #expect(throws: WikiError.self) { try WikiKnowledgeProvenance(origin: .automation, providerID: "folio.cli", inputDigest: "invalid").validated() }
+      #expect(throws: WikiError.self) { try KnowledgeProvenance(origin: .automation).validated() }
+      #expect(throws: WikiError.self) { try KnowledgeProvenance(origin: .automation, providerID: "folio.cli", inputDigest: "invalid").validated() }
     }
     for id in ["a", "b"] {
       #expect(await model.savePersonalKnowledgeConcept(id: id, name: id, aliases: [], domain: "", definition: "", nodeKind: .concept))
@@ -784,7 +785,7 @@ func hostOriginPersonalRecordsKeepAuthorshipThroughAppEditsAndRetirement(origin:
       #expect(current.assertion.provenance == provenance && current.assertion.state == .accepted)
     }
 
-    for reference in [WikiKnowledgeNodeReference(kind: .concept, recordID: concept.id),
+    for reference in [RecordReference(kind: .concept, recordID: concept.id),
       .init(kind: .assertion, recordID: thought.id), .init(kind: .assertion, recordID: relation.id)] {
       let node = try await workspace.knowledgeGraphNode(reference)
       #expect(await model.retireKnowledgeRecord(reference, expectedRevision: node.revision), Comment(rawValue: model.message ?? "Model retirement failed"))
@@ -817,7 +818,7 @@ func hostOriginPersonalRecordsKeepAuthorshipThroughAppEditsAndRetirement(origin:
     let workspace = try #require(model.workspace)
     #expect(await model.savePersonalKnowledgeConcept(id: "mine", name: "내 개념", aliases: [], domain: "", definition: "", nodeKind: .concept))
     let record = try await workspace.readKnowledgeConcept(id: "mine")
-    let reference = WikiKnowledgeNodeReference(kind: .concept, recordID: "mine")
+    let reference = RecordReference(kind: .concept, recordID: "mine")
     let plan = try await workspace.prepareKnowledgeRetirement(reference, expectedRevision: record.revision, operationID: UUID())
     let pending = FolioSubmittedDocument(id: "mine", plan: plan, sourceRoot: workspace.root,
       requestIdentity: "retire:" + reference.id + ":" + record.revision)
@@ -909,9 +910,9 @@ func hostOriginPersonalRecordsKeepAuthorshipThroughAppEditsAndRetirement(origin:
       requestIdentity: "binary:" + (try assertion.contentDigest()) + ":")
     try model.draftStore.storeKnowledgeSubmission(pending, for: "profile:" + assertion.id)
     _ = try await workspace.executeKnowledgeProfile(plan)
-    let extra = WikiKnowledgePredicateDefinition(id: "urn:mine:uses", label: "활용한다", definition: "내 대상에서 활용한다.",
+    let extra = PredicateDefinition(id: "urn:mine:uses", label: "활용한다", definition: "내 대상에서 활용한다.",
       subjectKinds: [.concept], objectKinds: [.individual])
-    let update = try await workspace.prepareKnowledgeProfile(.init(predicates: WikiKnowledgeProfile.personal.predicates + [extra]),
+    let update = try await workspace.prepareKnowledgeProfile(.init(predicates: OntologyProfile.personal.predicates + [extra]),
       expectedRevision: plan.resultRevision, operationID: UUID())
     _ = try await workspace.executeKnowledgeProfile(update)
     let inventory = try await workspace.knowledgeGraphInventory()

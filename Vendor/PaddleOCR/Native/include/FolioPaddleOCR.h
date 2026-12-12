@@ -28,6 +28,7 @@ const char *FOPaddleResultError(const FOPaddleResult *result);
 size_t FOPaddleResultCount(const FOPaddleResult *result);
 const char *FOPaddleResultText(const FOPaddleResult *result, size_t observation);
 FOPaddleBounds FOPaddleResultBounds(const FOPaddleResult *result, size_t observation);
+double FOPaddleResultConfidence(const FOPaddleResult *result, size_t observation);
 size_t FOPaddleResultWordCount(const FOPaddleResult *result, size_t observation);
 FOPaddleWord FOPaddleResultWord(const FOPaddleResult *result, size_t observation, size_t word);
 void FOPaddleResultDelete(FOPaddleResult *result);

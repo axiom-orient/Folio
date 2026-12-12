@@ -1,3 +1,4 @@
+import FolioOntology
 import FolioCore
 import SwiftUI
 import UniformTypeIdentifiers
@@ -131,7 +132,7 @@ public struct FolioKnowledgeView: View {
 }
 
 private struct KnowledgeSelection: Hashable {
-  let reference: FolioKnowledgeNodeReference
+  let reference: RecordReference
   let contextID: UUID
 }
 
@@ -268,7 +269,7 @@ private struct FolioKnowledgeDetail: View {
     guard case .binary(let subject, _, let object)? = assertion.form else { return false }
     return subject == selection.reference || object.node == selection.reference
   }
-  private func title(_ reference: FolioKnowledgeNodeReference, inventory: FolioKnowledgeGraphInventory) -> String {
+  private func title(_ reference: RecordReference, inventory: FolioKnowledgeGraphInventory) -> String {
     switch reference.kind {
     case .concept: inventory.concepts.first { $0.concept.id == reference.recordID }?.concept.labels.first?.preferred ?? "개념 확인 필요"
     case .assertion: inventory.assertions.first { $0.assertion.id == reference.recordID }?.assertion.title ?? "주장 확인 필요"

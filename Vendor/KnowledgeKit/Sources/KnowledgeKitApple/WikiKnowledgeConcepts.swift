@@ -1,3 +1,4 @@
+import FolioOntology
 import Foundation
 import FolioKnowledge
 
@@ -5,9 +6,9 @@ import FolioKnowledge
 public struct WikiKnowledgeConceptMention: Codable, Hashable, Sendable {
   public let evidence: WikiKnowledgeEvidence
   public let isDefinition: Bool
-  public let proposalProvenance: WikiKnowledgeProvenance?
+  public let proposalProvenance: KnowledgeProvenance?
   public init(evidence: WikiKnowledgeEvidence, isDefinition: Bool = false,
-    proposalProvenance: WikiKnowledgeProvenance? = nil
+    proposalProvenance: KnowledgeProvenance? = nil
   ) {
     self.evidence = evidence; self.isDefinition = isDefinition
     self.proposalProvenance = proposalProvenance
@@ -18,19 +19,19 @@ public struct WikiKnowledgeConcept: Codable, Hashable, Sendable, Identifiable {
   public enum State: String, Codable, Hashable, Sendable { case draft, accepted, retired }
   public let id: String
   public let domain: String
-  public let labels: [WikiConceptLabel]
+  public let labels: [ConceptLabel]
   public let mentions: [WikiKnowledgeConceptMention]
   public let state: State
-  public let nodeKind: WikiKnowledgeNodeKind?
+  public let nodeKind: ConceptKind?
   public let definition: WikiKnowledgeAssertionText?
-  public let provenance: WikiKnowledgeProvenance?
-  public var effectiveNodeKind: WikiKnowledgeNodeKind { nodeKind ?? .concept }
+  public let provenance: KnowledgeProvenance?
+  public var effectiveNodeKind: ConceptKind { nodeKind ?? .concept }
   public var schemaVersion: Int { nodeKind != nil || definition != nil || provenance != nil || state == .retired ? 2 : 1 }
 
-  public init(id: String, domain: String = "", labels: [WikiConceptLabel],
+  public init(id: String, domain: String = "", labels: [ConceptLabel],
     mentions: [WikiKnowledgeConceptMention], state: State = .accepted,
-    nodeKind: WikiKnowledgeNodeKind? = nil, definition: WikiKnowledgeAssertionText? = nil,
-    provenance: WikiKnowledgeProvenance? = nil
+    nodeKind: ConceptKind? = nil, definition: WikiKnowledgeAssertionText? = nil,
+    provenance: KnowledgeProvenance? = nil
   ) {
     self.id = id; self.domain = domain; self.labels = labels; self.mentions = mentions; self.state = state
     self.nodeKind = nodeKind; self.definition = definition; self.provenance = provenance
@@ -99,6 +100,8 @@ public struct WikiKnowledgeConceptRecord: Sendable {
 public struct WikiKnowledgeConceptInventory: Sendable {
   public let records: [WikiKnowledgeConceptRecord]
   public let fingerprint: String
+  let snapshotRevision: String
+  let coverageComplete: Bool
   public let diagnostics: [String]
 }
 
@@ -123,6 +126,8 @@ extension WikiWorkspace {
     var diagnostics = snapshot.diagnostics.map { "\($0.path): \($0.reason)" }
     for document in snapshot.documents {
       try Task.checkCancellation()
+      // The scanner already parsed this revision. Only reopen possible concept records.
+      guard let index = document.knowledgeRecordIndex, index.role == "concept" || index.malformed else { continue }
       do {
         guard let raw = try knowledgeRecord(document, role: "concept"), case .concept(let concept) = raw.payload else { continue }
         guard records.count < 1000 else { throw WikiError.unavailable("개념 레코드 조회 한도를 넘었습니다.") }
@@ -133,7 +138,8 @@ extension WikiWorkspace {
     records.sort { $0.concept.id < $1.concept.id }; diagnostics.sort()
     let fingerprint = SourceDigest.sha256(try JSONEncoder().encode([knowledgeScopeID, snapshot.revision, diagnostics.joined(separator: "\n")]))
     try requireKnowledgeAccess()
-    return .init(records: records, fingerprint: fingerprint, diagnostics: diagnostics)
+    return .init(records: records, fingerprint: fingerprint, snapshotRevision: snapshot.revision,
+      coverageComplete: snapshot.coverageComplete, diagnostics: diagnostics)
   }
 
   public func readKnowledgeConcept(id: String) async throws -> WikiKnowledgeConceptRecord {

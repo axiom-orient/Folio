@@ -116,7 +116,7 @@ public actor WikiKnowledgeQuery {
     if includeAssertions, !concepts.resolution.isAmbiguous {
       let selectedID = concepts.resolution.selectedConceptID
       assertions = try await workspace.knowledgeAssertionInventory(conceptID: selectedID,
-        documentID: documentID, query: selectedID == nil ? question : nil, limit: 20)
+        documentID: documentID.flatMap { prepared.inventory.documentScopes[$0] }, query: selectedID == nil ? question : nil, limit: 20)
     } else { assertions = nil }
     var diagnostics = coverage.diagnostics
     var semanticComplete = false
@@ -260,7 +260,8 @@ public actor WikiKnowledgeQuery {
   private func prepareIndex(documentID: String? = nil) async throws -> Prepared {
     let storeID = try await workspace.projection.storeID()
     let inventory = try await workspace.knowledgeInventory()
-    if let documentID, !inventory.admittedDocumentIDs.contains(documentID) {
+    let scopedID = documentID.flatMap { inventory.documentScopes[$0] }
+    if documentID != nil && scopedID == nil {
       throw WikiError.invalidSource("선택한 자료가 현재 자료함에 없습니다.")
     }
     let previous = try await workspace.projection.knowledgeDocuments()
@@ -280,7 +281,7 @@ public actor WikiKnowledgeQuery {
       } else { envelope = nil }
       // A scoped query keeps valid caches outside its scope without extracting
       // those sources. Such caches do not become part of Prepared.records.
-      guard documentID == nil || source.documentID == documentID else { continue }
+      guard scopedID == nil || source.documentID == scopedID else { continue }
       if let envelope {
         records[source.id] = envelope
         continue

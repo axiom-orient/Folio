@@ -1,3 +1,4 @@
+import FolioOntology
 import Foundation
 import Observation
 import FolioKnowledge
@@ -10,7 +11,7 @@ public final class WikiWindowState {
   public enum Destination: String, CaseIterable { case knowledge, library }
   enum KnowledgeRoute: Hashable {
     case concept(String), assertion(String)
-    var reference: WikiKnowledgeNodeReference {
+    var reference: RecordReference {
       switch self {
       case .concept(let id): .init(kind: .concept, recordID: id)
       case .assertion(let id): .init(kind: .assertion, recordID: id)

@@ -89,7 +89,8 @@ enum WikiPDFOCR {
         }
         previous = word.utf8Range.upperBound
       }
-      let whole = WikiPDFTextRegion(text: observation.text, bounds: bounds)
+      let whole = WikiPDFTextRegion(text: observation.text, bounds: bounds,
+        recognitionConfidence: observation.recognitionConfidence)
       let nearby = existingText.filter { overlaps(bounds, $0.bounds) }
       if nearby.isEmpty { return [whole] }
       if nearby.contains(where: { comparable($0.text) == comparable(observation.text) }) { return [] }
@@ -115,7 +116,7 @@ enum WikiPDFOCR {
         if let range = currentRange, let rectangle = currentBounds,
           let text = String(data: bytes.subdata(in: range), encoding: .utf8) {
           retained.append(.init(text: text, bounds: .init(x: rectangle.minX, y: rectangle.minY,
-            width: rectangle.width, height: rectangle.height)))
+            width: rectangle.width, height: rectangle.height), recognitionConfidence: observation.recognitionConfidence))
         }
         currentRange = nil; currentBounds = nil
       }
@@ -218,7 +219,7 @@ enum WikiPDFOCR {
   private static func uniqueText(_ candidate: VNRecognizedText, bounds: WikiPDFBounds,
     existingText: [WikiPDFTextRegion], sourceBounds: (CGRect) -> WikiPDFBounds?) throws -> [WikiPDFTextRegion] {
     let text = candidate.string
-    let whole = WikiPDFTextRegion(text: text, bounds: bounds)
+    let whole = WikiPDFTextRegion(text: text, bounds: bounds, recognitionConfidence: Double(candidate.confidence))
     let nearby = existingText.filter { overlaps(bounds, $0.bounds) }
     if nearby.isEmpty { return [whole] }
     let comparisonText = comparable(text)
@@ -246,7 +247,7 @@ enum WikiPDFOCR {
     if let current { retained.append(current) }
     return retained.compactMap { range in
       guard let box = try? candidate.boundingBox(for: range), let localized = sourceBounds(box.boundingBox) else { return nil }
-      return WikiPDFTextRegion(text: String(text[range]), bounds: localized)
+      return WikiPDFTextRegion(text: String(text[range]), bounds: localized, recognitionConfidence: Double(candidate.confidence))
     }
   }
 

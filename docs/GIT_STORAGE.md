@@ -34,4 +34,4 @@ Git LFS의 `prune --force --verify-remote --verify-unreachable --when-unverified
 
 ## 소스 릴리스
 
-`python3 script/package_release.py --tag v0.6.1 --output /외부/배포/폴더`는 Git bundle과 체크섬을 만든다. 태그 소스를 다시 clone해 경로·바이트·권한·심볼릭 링크·LFS 포인터를 대조하고, 50 MiB 소스 패키지 예산을 적용한다. 모델 포함 압축파일을 릴리스마다 새로 첨부하지 않는다. [배포·bundle 사용법](RELEASE.md)
+`python3 script/package_release.py --tag v0.7.0 --output /외부/배포/폴더`는 Git bundle과 체크섬을 만든다. 태그 소스를 다시 clone해 경로·바이트·권한·심볼릭 링크·LFS 포인터를 대조하고, 50 MiB 소스 패키지 예산을 적용한다. 모델 포함 압축파일을 릴리스마다 새로 첨부하지 않는다. [배포·bundle 사용법](RELEASE.md)

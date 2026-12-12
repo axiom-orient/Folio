@@ -1,3 +1,4 @@
+import FolioOntology
 import Foundation
 import FolioKnowledge
 import FolioKnowledgeApple
@@ -18,7 +19,7 @@ struct FolioKnowledgeAssertionView: View {
   @State private var value: String
   @State private var unit: String
   @State private var edition: String
-  @State private var polarity: WikiKnowledgeAssertion.Polarity
+  @State private var polarity: AssertionPolarity
   @State private var evidence: [WikiKnowledgeEvidence]
   @State private var expandedEvidence: Set<String>
   @State private var selected: Set<String>
@@ -132,9 +133,9 @@ struct FolioKnowledgeAssertionView: View {
           TextField("단위 · 대소문자 유지", text: $unit).accessibilityIdentifier("assertion-unit")
           TextField("원문에서 확인한 판본", text: $edition).accessibilityIdentifier("assertion-edition")
           Picker("표현 구분", selection: $polarity) {
-            Text("원문대로").tag(WikiKnowledgeAssertion.Polarity.unspecified)
-            Text("긍정 · 직접 지정").tag(WikiKnowledgeAssertion.Polarity.affirmed)
-            Text("부정 · 직접 지정").tag(WikiKnowledgeAssertion.Polarity.negated)
+            Text("원문대로").tag(AssertionPolarity.unspecified)
+            Text("긍정 · 직접 지정").tag(AssertionPolarity.affirmed)
+            Text("부정 · 직접 지정").tag(AssertionPolarity.negated)
           }
           Text("값·단위·판본은 원문 표현을 그대로 입력합니다. 원문과 다르게 작성한 조건은 해석으로 남깁니다.")
             .font(.caption).foregroundStyle(.secondary)

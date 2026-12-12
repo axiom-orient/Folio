@@ -1,3 +1,4 @@
+import FolioOntology
 import Foundation
 import Testing
 @testable import FolioKnowledge
@@ -60,9 +61,9 @@ import Testing
     try fixture.write("---\nid: source\n---\n# Original\nThe shared source sentence is preserved.\n", path: "notes/source.md")
     let answer = try await WikiKnowledgeQuery(workspace: fixture.workspace).answer("shared")
     let evidence = try #require(answer.evidence.first)
-    let definition = WikiKnowledgePredicateDefinition(id: "urn:mine:uses", label: "사용한다", definition: predicateMeaning,
+    let definition = PredicateDefinition(id: "urn:mine:uses", label: "사용한다", definition: predicateMeaning,
       subjectKinds: [.concept], objectKinds: [.concept])
-    let profile = WikiKnowledgeProfile(predicates: WikiKnowledgeProfile.personal.predicates + [definition])
+    let profile = OntologyProfile(predicates: OntologyProfile.personal.predicates + [definition])
     let profilePlan = try await fixture.workspace.prepareKnowledgeProfile(profile, expectedRevision: nil, operationID: UUID())
     _ = try await fixture.workspace.executeKnowledgeProfile(profilePlan)
     for id in ["a", "b", "c"] {

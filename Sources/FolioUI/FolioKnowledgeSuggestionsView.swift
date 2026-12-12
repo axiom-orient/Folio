@@ -1,3 +1,4 @@
+import FolioOntology
 import FolioKnowledge
 import FolioKnowledgeApple
 import SwiftUI
@@ -7,6 +8,7 @@ struct FolioKnowledgeSuggestionsView: View {
   let window: WikiWindowState
   let documentID: String
   let revision: String
+  var initialSourceID: String? = nil
   @Environment(\.dismiss) private var dismiss
   @State private var sources: [WikiKnowledgeSource] = []
   @State private var selected: String?
@@ -38,21 +40,25 @@ struct FolioKnowledgeSuggestionsView: View {
                 .disabled(work != nil)
                 .accessibilityIdentifier("knowledge-table-review")
             }
-            if review.finished && review.incomplete {
+            if !review.pdfInputIssues.isEmpty { pdfInputQuality(review) }
+            else if review.finished && review.incomplete {
               Text("일부 페이지 또는 구간에서 제안을 만들지 못했습니다.").foregroundStyle(.secondary)
             }
             if !review.finished, model.knowledgeSuggestionProvider != nil {
-              Button(review.totalSections > 0 ? "계속 찾기" : "개념·관계 찾기", systemImage: "sparkle") { generate(review.source) }
+              Button(review.totalSections > 0 ? "계속 찾기" : "개념·주장·관계 찾기", systemImage: "sparkle") { generate(review.source) }
                 .disabled(work != nil)
                 .accessibilityIdentifier("knowledge-generate")
             }
             if work != nil {
-              ProgressView("원문에서 개념과 관계를 찾는 중")
+              ProgressView("원문에서 개념·주장·관계를 찾는 중")
               Button("중단") { work?.cancel() }
             }
-            if review.candidates.isEmpty && review.finished { Text("검토할 제안이 없습니다.") }
+            if review.candidates.isEmpty && review.finished && !allPDFPagesExcluded(review) {
+              Text("검토할 제안이 없습니다.")
+            }
           }
           candidates(review.candidates.filter { $0.concept != nil }, title: "개념")
+          candidates(review.candidates.filter { $0.claim != nil }, title: "주장")
           candidates(review.candidates.filter { $0.relation != nil }, title: "관계")
         }
         if let message = message ?? generationError {
@@ -71,7 +77,7 @@ struct FolioKnowledgeSuggestionsView: View {
             }
         }
       }
-      .navigationTitle("개념·관계 제안")
+      .navigationTitle("개념·주장·관계 제안")
       .toolbar { ToolbarItem(placement: .cancellationAction) { Button("닫기") { dismiss() } } }
       .sheet(item: $candidate) { candidate in
         if let review {
@@ -98,17 +104,49 @@ struct FolioKnowledgeSuggestionsView: View {
     .folioSheetSize(width: 660, height: 690)
   }
 
-  private func candidates(_ items: [WikiKnowledgeSuggestion], title: String) -> some View {
-    Section(title) {
-      ForEach(items.filter { $0.state != .rejected }) { item in
-        Button { candidate = item } label: {
-          VStack(alignment: .leading, spacing: 5) {
-            Text(item.concept?.name ?? item.relation?.predicate.label ?? "")
-            Text(item.evidence.text).lineLimit(2).font(.callout).foregroundStyle(.secondary)
-            Text(item.evidence.displayLocation + (item.state == .accepted ? " · 채택" : ""))
-              .font(.caption).foregroundStyle(.secondary)
-          }
-        }.disabled(item.state == .accepted || work != nil)
+  private func allPDFPagesExcluded(_ review: WikiKnowledgeSuggestionReview) -> Bool {
+    review.finished && review.totalSections > 0
+      && review.pdfInputIssues.filter { !$0.hasUsableInput }.count == review.totalSections
+  }
+
+  @ViewBuilder private func pdfInputQuality(_ review: WikiKnowledgeSuggestionReview) -> some View {
+    let excluded = review.pdfInputIssues.filter { !$0.hasUsableInput }.count
+    let partial = review.pdfInputIssues.count - excluded
+    if allPDFPagesExcluded(review) {
+      Text("자동 제안에 사용할 수 있는 글자가 없습니다. 더 선명한 PDF나 텍스트 원본을 추가해 주세요.")
+        .foregroundStyle(.secondary)
+        .accessibilityIdentifier("knowledge-pdf-input-blocked")
+    }
+    DisclosureGroup("제안에서 제외한 입력 · \(excluded)쪽 전체, \(partial)쪽 일부") {
+      ForEach(review.pdfInputIssues) { issue in
+        let page = issue.pageIndex + 1
+        switch issue.reason {
+        case .noText: Text("\(page)쪽 · 분석할 글자가 없습니다.")
+        case .recognitionFailed: Text("\(page)쪽 · 글자를 읽지 못했습니다.")
+        case .insufficientQuality:
+          if issue.hasUsableInput {
+            Text("\(page)쪽 · 판독이 불확실한 \(issue.excludedBlocks)개 구간을 제외했습니다.")
+          } else { Text("\(page)쪽 · 판독 가능한 글자가 부족합니다.") }
+        }
+      }
+    }.foregroundStyle(.secondary)
+      .accessibilityIdentifier("knowledge-pdf-input-quality")
+  }
+
+  @ViewBuilder private func candidates(_ items: [WikiKnowledgeSuggestion], title: String) -> some View {
+    let visible = items.filter { $0.state != .rejected }
+    if !visible.isEmpty {
+      Section(title) {
+        ForEach(visible) { item in
+          Button { candidate = item } label: {
+            VStack(alignment: .leading, spacing: 5) {
+              if let name = item.concept?.name ?? item.relation?.predicate.label { Text(name) }
+              Text(item.evidence.text).lineLimit(2).font(.callout).foregroundStyle(.secondary)
+              Text(item.evidence.displayLocation + (item.state == .accepted ? " · 채택" : ""))
+                .font(.caption).foregroundStyle(.secondary)
+            }
+          }.disabled(item.state == .accepted || work != nil)
+        }
       }
     }
   }
@@ -130,7 +168,7 @@ struct FolioKnowledgeSuggestionsView: View {
       } else if available.contains(where: { $0.id == selected }) {
         reviewReloadID = UUID()
       } else {
-        selected = available.first?.id
+        selected = available.first(where: { $0.id == initialSourceID })?.id ?? available.first?.id
       }
     } catch is CancellationError {}
     catch { message = error.localizedDescription; review = nil }
@@ -176,19 +214,19 @@ private struct FolioKnowledgeSuggestionReviewView: View {
   @Environment(\.dismiss) private var dismiss
   @State private var preview: FolioKnowledgeSourceSelection?
   @State private var name = ""
-  @State private var kind = WikiKnowledgeNodeKind.concept
+  @State private var kind = ConceptKind.concept
   @State private var domain = ""
-  @State private var alias = false
+  @State private var link = WikiKnowledgeSuggestionDecision.ConceptLink.reference
   @State private var choices: [WikiKnowledgeGraphNode] = []
   @State private var selectedConcept: String?
   @State private var query = ""
   @State private var cursor: String?
-  @State private var predicates: [WikiKnowledgePredicateDefinition] = []
+  @State private var predicates: [PredicateDefinition] = []
   @State private var selectedPredicate: String?
   @State private var newPredicateID: String?
   @State private var endpoints: [WikiKnowledgeConceptRecord] = []
   @State private var reversed = false
-  @State private var polarity = WikiKnowledgeAssertion.Polarity.unspecified
+  @State private var polarity = AssertionPolarity.unspecified
   @State private var conditions: [String] = []
   @State private var message: String?
   @State private var saving = false
@@ -201,6 +239,7 @@ private struct FolioKnowledgeSuggestionReviewView: View {
           Button(suggestion.evidence.displayLocation, systemImage: "doc.text.magnifyingglass") { openSource() }
         }
         if suggestion.concept != nil { conceptEditor }
+        if let claim = suggestion.claim { claimEditor(claim) }
         if let relation = suggestion.relation { relationEditor(relation) }
         if let message { Text(message).foregroundStyle(.secondary) }
         Button("제외", role: .destructive) { save(.reject) }.disabled(saving)
@@ -213,11 +252,17 @@ private struct FolioKnowledgeSuggestionReviewView: View {
       .task {
         guard let workspace = model.workspace else { return }
         name = suggestion.concept?.name ?? ""
-        kind = suggestedKind
+        kind = suggestion.proposedKind(in: candidates)
         query = name
-        if let relation = suggestion.relation {
-          polarity = relation.polarity
-          conditions = relation.conditions
+        polarity = suggestion.claim?.polarity ?? suggestion.relation?.polarity ?? .unspecified
+        conditions = suggestion.claim?.conditions ?? suggestion.relation?.conditions ?? []
+        if let claim = suggestion.claim, let id = candidates.first(where: { $0.id == claim.subject })?.recordID {
+          do {
+            let concept = try await workspace.readKnowledgeConcept(id: id)
+            guard !Task.isCancelled, model.workspace === workspace else { return }
+            endpoints = [concept]
+          } catch { message = error.localizedDescription }
+        } else if let relation = suggestion.relation {
           do {
             let profile = try await workspace.readKnowledgeProfile().profile ?? .personal
             if let first = candidates.first(where: { $0.id == relation.subject })?.recordID,
@@ -250,20 +295,39 @@ private struct FolioKnowledgeSuggestionReviewView: View {
         ForEach(choices) { node in Text(conceptLabel(node)).tag(Optional(node.id)) }
       }
       if cursor != nil { Button("다른 개념 더 보기") { Task { await loadChoices(more: true) } } }
-      Toggle("이 표현을 별칭에도 추가", isOn: $alias)
+      Picker("연결 방식", selection: $link) {
+        Text("기존 개념 사용").tag(WikiKnowledgeSuggestionDecision.ConceptLink.reference)
+        Text("원문 위치도 기록").tag(WikiKnowledgeSuggestionDecision.ConceptLink.mention)
+        Text("원문 위치와 별칭 추가").tag(WikiKnowledgeSuggestionDecision.ConceptLink.mentionAndAlias)
+      }
       Button("선택한 개념에 연결") {
         guard let node = choices.first(where: { $0.id == selectedConcept }) else { return }
-        save(.linkConcept(id: node.reference.recordID, revision: node.revision, addAlias: alias))
+        save(.linkConcept(id: node.reference.recordID, revision: node.revision, as: link))
       }.disabled(selectedConcept == nil || saving)
     }
     Section("새 개념") {
       TextField("이름", text: $name)
       TextField("분야", text: $domain)
       Picker("종류", selection: $kind) {
-        ForEach(WikiKnowledgeNodeKind.allCases, id: \.self) { Text(folioKnowledgeKindName($0)).tag($0) }
+        ForEach(ConceptKind.allCases, id: \.self) { Text(folioKnowledgeKindName($0)).tag($0) }
       }
       Button("새 개념으로 저장") { save(.createConcept(name: name, kind: kind, domain: domain)) }
         .disabled(name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || saving)
+    }
+  }
+
+  private func claimEditor(_ claim: WikiKnowledgeSuggestion.Claim) -> some View {
+    Section("주장") {
+      if let record = endpoints.first {
+        LabeledContent("개념", value: folioKnowledgeConceptName(record.concept))
+        qualifications
+        Button("근거와 함께 주장 채택") {
+          save(.acceptClaim(conceptID: record.concept.id, revision: record.revision,
+            polarity: polarity, conditions: reviewedConditions))
+        }.disabled(saving)
+      } else if let subject = candidates.first(where: { $0.id == claim.subject }), subject.recordID == nil {
+        Text("‘\(subject.concept?.name ?? "")’ 개념을 먼저 연결하거나 저장하세요.").foregroundStyle(.secondary)
+      }
     }
   }
 
@@ -288,25 +352,33 @@ private struct FolioKnowledgeSuggestionReviewView: View {
           Text("이 관계의 양쪽 개념 종류를 확인하거나 다른 관계를 고르세요.").foregroundStyle(.secondary)
         }
       }
-      Picker("극성", selection: $polarity) {
-        Text("긍정").tag(WikiKnowledgeAssertion.Polarity.affirmed)
-        Text("부정").tag(WikiKnowledgeAssertion.Polarity.negated)
-        Text("명시되지 않음").tag(WikiKnowledgeAssertion.Polarity.unspecified)
-      }
-      ForEach(conditions.indices, id: \.self) { index in
-        HStack {
-          TextField("원문의 조건 문구", text: $conditions[index])
-          Button("조건 제거", systemImage: "minus.circle") { conditions.remove(at: index) }
-            .labelStyle(.iconOnly).buttonStyle(.borderless)
-        }
-      }
-      Button("원문 조건 추가", systemImage: "plus") { conditions.append("") }.disabled(conditions.count >= 8)
+      qualifications
       if from?.recordID == nil || to?.recordID == nil {
         Text("양쪽 개념을 먼저 연결하거나 저장하세요.").foregroundStyle(.secondary)
       }
       Button("근거와 함께 관계 채택", action: acceptRelation)
         .disabled(saving || !canAcceptRelation)
     }
+  }
+
+  @ViewBuilder private var qualifications: some View {
+    Picker("극성", selection: $polarity) {
+      Text("긍정").tag(AssertionPolarity.affirmed)
+      Text("부정").tag(AssertionPolarity.negated)
+      Text("명시되지 않음").tag(AssertionPolarity.unspecified)
+    }
+    ForEach(conditions.indices, id: \.self) { index in
+      HStack {
+        TextField("원문의 조건 문구", text: $conditions[index])
+        Button("조건 제거", systemImage: "minus.circle") { conditions.remove(at: index) }
+          .labelStyle(.iconOnly).buttonStyle(.borderless)
+      }
+    }
+    Button("원문 조건 추가", systemImage: "plus") { conditions.append("") }.disabled(conditions.count >= 8)
+  }
+
+  private var reviewedConditions: [String] {
+    conditions.map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty }
   }
 
   private var canAcceptRelation: Bool {
@@ -317,25 +389,11 @@ private struct FolioKnowledgeSuggestionReviewView: View {
   private func acceptRelation() {
     guard let predicate = predicates.first(where: { $0.id == selectedPredicate }), allowsEndpoints(predicate) else { return }
     let revisions = Dictionary(uniqueKeysWithValues: endpoints.map { ($0.concept.id, $0.revision) })
-    let reviewed = conditions.map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty }
     save(.acceptRelation(predicate: predicate, endpointRevisions: revisions, reversed: reversed,
-      polarity: polarity, conditions: reviewed))
+      polarity: polarity, conditions: reviewedConditions))
   }
 
-  private var suggestedKind: WikiKnowledgeNodeKind {
-    let related = candidates.compactMap { $0.state == .rejected ? nil : $0.relation }
-    let preferred = suggestion.concept?.kind ?? .concept
-    let kinds = WikiKnowledgeNodeKind.allCases.filter { kind in
-      related.allSatisfy { relation in
-        if relation.subject == suggestion.id { return relation.predicate.subjectKinds.contains(.init(kind)) }
-        if relation.object == suggestion.id { return relation.predicate.objectKinds.contains(.init(kind)) }
-        return true
-      }
-    }
-    return kinds.count == 1 ? kinds[0] : preferred
-  }
-
-  private func allowsEndpoints(_ predicate: WikiKnowledgePredicateDefinition) -> Bool {
+  private func allowsEndpoints(_ predicate: PredicateDefinition) -> Bool {
     guard endpoints.count == 2 else { return false }
     let subject = endpoints[reversed ? 1 : 0].concept.effectiveNodeKind
     let object = endpoints[reversed ? 0 : 1].concept.effectiveNodeKind

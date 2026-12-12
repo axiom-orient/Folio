@@ -23,7 +23,7 @@ def git(*args, cwd=ROOT, **kwargs):
 
 def package(tag, output):
     if not re.fullmatch(r"v[0-9]+\.[0-9]+\.[0-9]+", tag):
-        raise ValueError("Use a version tag such as v0.6.1")
+        raise ValueError("Use a version tag such as v0.7.0")
     output = output.resolve()
     if output == ROOT or ROOT in output.parents or output in ROOT.parents:
         raise ValueError("Release output must be outside the source checkout")

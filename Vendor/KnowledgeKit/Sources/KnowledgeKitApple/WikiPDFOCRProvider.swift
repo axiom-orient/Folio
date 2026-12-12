@@ -29,9 +29,16 @@ public struct WikiPDFOCRObservation: Sendable {
   /// Actual word locations allow native text overlays to be removed without
   /// discarding the remaining OCR text or inventing proportional coordinates.
   public let words: [WikiPDFOCRWord]
+  /// Optional engine score in 0...1. It is an input filter signal, not a calibrated probability.
+  public let recognitionConfidence: Double?
 
   public init(text: String, bounds: WikiPDFBounds, words: [WikiPDFOCRWord] = []) {
+    self.init(text: text, bounds: bounds, words: words, recognitionConfidence: nil)
+  }
+
+  public init(text: String, bounds: WikiPDFBounds, words: [WikiPDFOCRWord] = [], recognitionConfidence: Double?) {
     self.text = text; self.bounds = bounds; self.words = words
+    self.recognitionConfidence = recognitionConfidence
   }
 }
 

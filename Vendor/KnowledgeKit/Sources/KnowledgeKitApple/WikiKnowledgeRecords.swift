@@ -1,3 +1,4 @@
+import FolioOntology
 import Foundation
 import FolioKnowledge
 
@@ -173,7 +174,7 @@ extension WikiWorkspace {
 
   /// Withdrawing a stored claim does not reapprove its historical sources or endpoints.
   /// The existing record writer proves that only state changes and retains the same CAS/receipt path.
-  public func prepareKnowledgeRetirement(_ reference: WikiKnowledgeNodeReference,
+  public func prepareKnowledgeRetirement(_ reference: RecordReference,
     expectedRevision: String, operationID: UUID
   ) async throws -> WikiPreparedEdit {
     _ = try reference.validated()

@@ -6,6 +6,7 @@ struct WikiKnowledgeSuggestionSection {
   let total: Int
   let incomplete: Bool
   var page: WikiPDFKnowledgePage? = nil
+  var inputIssue: WikiKnowledgePDFInputIssue? = nil
 }
 
 extension WikiWorkspace {
@@ -28,6 +29,29 @@ extension WikiWorkspace {
         && id == pathKnowledgeScopeID(localStatePath: receiptDirectory.deletingLastPathComponent().path))
   }
 
+  /// Match the catalog for each retained version. A renamed or edited note
+  /// remains independent, even if its text looks like a generated projection.
+  private func originalProjections(_ snapshot: WikiSnapshot) throws -> [String: (owner: WikiDocument, markdown: Bool)] {
+    guard snapshot.documents.contains(where: { $0.relativePath.hasPrefix("notes/original-") }) else { return [:] }
+    let byPath = Dictionary(uniqueKeysWithValues: snapshot.documents.map { ($0.relativePath, $0) })
+    var projections: [String: (owner: WikiDocument, markdown: Bool)] = [:]
+    for original in try WikiOriginalLibrary.documents(at: root) {
+      for version in original.versions {
+        guard let note = byPath[version.projectionPath], note.revision == version.projectionSHA256,
+          note.id == version.operationID.uuidString.lowercased(),
+          note.declarations.contains(where: { $0.origin == .markdownLink && $0.target == "../" + version.relativePath })
+        else { continue }
+        if let attachment = byPath[version.relativePath], attachment.revision == version.sha256 {
+          projections[note.id] = (attachment, true)
+        } else {
+          // Text-only imports use the generated note. PDF imports use its link, not its placeholder.
+          projections[note.id] = (note, version.textIndexed && !version.relativePath.hasSuffix(".pdf"))
+        }
+      }
+    }
+    return projections
+  }
+
   /// Only currently admitted notes and PDF links declared by those notes enter the corpus.
   /// Unlinked files and stale scanner records never acquire source authority from a cache.
   public func knowledgeInventory() async throws -> WikiKnowledgeInventory {
@@ -35,7 +59,8 @@ extension WikiWorkspace {
     try requireKnowledgeAccess()
     let scope = knowledgeScopeID
     var sources: [WikiKnowledgeSource] = []
-    var admittedDocumentIDs = Set<String>()
+    let projections = try originalProjections(snapshot)
+    var documentScopes: [String: String] = [:]
     var pdfRevisions: [String: String] = [:]
     var diagnostics = snapshot.diagnostics.map { "\($0.path): \($0.reason)" }
     if !snapshot.coverageComplete && diagnostics.isEmpty { diagnostics.append("일부 자료를 읽을 수 없습니다.") }
@@ -45,8 +70,10 @@ extension WikiWorkspace {
         let bytes = try knowledgeRead(path: document.relativePath, maximumBytes: 256 * 1024)
         guard SourceDigest.sha256(bytes) == document.revision else { throw WikiError.changedSource }
         if try WikiMarkdownParser.isDerivedKnowledgeNote(bytes: bytes) { continue }
-        admittedDocumentIDs.insert(document.id)
-        if WikiAttachmentImport.unmodifiedPDFPath(in: document) == nil {
+        let projection = projections[document.id]
+        documentScopes[document.id] = projection?.owner.id ?? document.id
+        if let projection, projection.owner.id != document.id { continue }
+        if projection?.markdown ?? (WikiAttachmentImport.unmodifiedPDFPath(in: document) == nil) {
           sources.append(knowledgeSource(document, path: document.relativePath, revision: document.revision,
             kind: .markdown, scope: scope))
         }
@@ -68,22 +95,25 @@ extension WikiWorkspace {
     }
     sources.sort { $0.id < $1.id }
     diagnostics.sort()
-    let fingerprint = SourceDigest.sha256(try JSONEncoder().encode([[scope], sources.map(\.indexRevision), diagnostics]))
+    let aliases = documentScopes.filter { $0.key != $0.value }.sorted { $0.key < $1.key }.flatMap { [$0.key, $0.value] }
+    let fingerprint = SourceDigest.sha256(try JSONEncoder().encode([[scope], sources.map(\.indexRevision), diagnostics, aliases]))
     try requireKnowledgeAccess()
     return WikiKnowledgeInventory(sources: sources, diagnostics: diagnostics, fingerprint: fingerprint,
-      admittedDocumentIDs: admittedDocumentIDs)
+      documentScopes: documentScopes)
   }
 
   public func knowledgeSuggestionSources(documentID: String) async throws -> [WikiKnowledgeSource] {
     let snapshot = try await refresh()
-    guard let document = snapshot.documents.first(where: { $0.id == documentID }) else {
+    guard let selected = snapshot.documents.first(where: { $0.id == documentID }) else {
       throw WikiError.changedSource
     }
+    let projection = try originalProjections(snapshot)[selected.id]
+    let document = projection?.owner ?? selected
     let bytes = try knowledgeRead(path: document.relativePath, maximumBytes: 256 * 1024)
     guard SourceDigest.sha256(bytes) == document.revision else { throw WikiError.changedSource }
     guard try !WikiMarkdownParser.isDerivedKnowledgeNote(bytes: bytes) else { return [] }
     var sources: [WikiKnowledgeSource] = []
-    if WikiAttachmentImport.unmodifiedPDFPath(in: document) == nil {
+    if projection?.markdown ?? (WikiAttachmentImport.unmodifiedPDFPath(in: document) == nil) {
       sources.append(knowledgeSource(document, path: document.relativePath, revision: document.revision,
         kind: .markdown, scope: knowledgeScopeID))
     }
@@ -111,8 +141,10 @@ extension WikiWorkspace {
       guard (0..<count).contains(index) else { return .init(blocks: [], total: count, incomplete: false) }
       var result = WikiKnowledgeSuggestionSection(blocks: [], total: count, incomplete: true)
       try WikiPDFExtractor.forEachKnowledgePage(bytes, pageIndices: [index], ocr: pdfOCRProfile) { page in
-        result = .init(blocks: try knowledgePageBlocks(page, source: source), total: count,
-          incomplete: Self.incompleteKnowledgePage(page), page: page)
+        let original = try knowledgePageBlocks(page, source: source)
+        let input = WikiPDFSuggestionQuality.screen(original, on: page)
+        result = .init(blocks: input.blocks, total: count,
+          incomplete: Self.incompleteKnowledgePage(page) || input.issue != nil, page: page, inputIssue: input.issue)
       }
       return result
     }

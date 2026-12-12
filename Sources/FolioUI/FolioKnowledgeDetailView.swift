@@ -1,3 +1,4 @@
+import FolioOntology
 import Foundation
 import FolioKnowledge
 import FolioKnowledgeApple
@@ -25,7 +26,7 @@ struct FolioKnowledgeDetailView: View {
   @State private var visibleClaims = 20
 
   private struct LoadID: Hashable {
-    let reference: WikiKnowledgeNodeReference
+    let reference: RecordReference
     let generation: Int
     let fingerprint: String?
     let refresh: UUID
@@ -42,7 +43,7 @@ struct FolioKnowledgeDetailView: View {
       switch self { case .relation: "relation"; case .thought: "thought"; case .edit: "edit"; case .source(let selection): selection.id.uuidString }
     }
   }
-  private var reference: WikiKnowledgeNodeReference { route.reference }
+  private var reference: RecordReference { route.reference }
   private var concept: WikiKnowledgeConceptRecord? {
     guard case .concept(let id) = route else { return nil }
     if case .concept(let record) = (exactNode ?? initialNode)?.record { return record }
@@ -68,19 +69,10 @@ struct FolioKnowledgeDetailView: View {
       ?? assertion.map { folioKnowledgeCanEditPersonalAssertion($0.assertion) } ?? false
   }
   private var connected: [WikiKnowledgeAssertionRecord] {
-    (graphInventory?.assertions ?? []).filter { record in
-      guard record.assertion.state == .accepted,
-        case .binary(let subject, _, let object) = record.assertion.form else { return false }
-      return subject == reference || object == .node(reference)
-    }
+    graphInventory?.directRelations(involving: reference) ?? []
   }
   private var claims: [WikiKnowledgeAssertionRecord] {
-    let connectedIDs = Set(connected.map(\.assertion.id))
-    return (graphInventory?.assertions ?? []).filter { record in
-      record.assertion.state == .accepted && !connectedIDs.contains(record.assertion.id)
-        && ((reference.kind == .concept && record.assertion.conceptIDs.contains(reference.recordID))
-          || record.assertion.revises == reference)
-    }
+    graphInventory?.claims(about: reference) ?? []
   }
 
   var body: some View {
@@ -109,10 +101,10 @@ struct FolioKnowledgeDetailView: View {
     if loadingSource { ProgressView("원문 확인 중…") }
     if retiring { ProgressView("철회 중…") }
     if let record = assertion { assertionContent(record.assertion) }
-    connections
-    derivedConnections
     relatedClaims
     sources
+    connections
+    derivedConnections
   }
   @ViewBuilder private var relatedClaims: some View {
     if !claims.isEmpty {
@@ -128,7 +120,7 @@ struct FolioKnowledgeDetailView: View {
   private func claimRow(_ record: WikiKnowledgeAssertionRecord) -> some View {
     Button { navigationPath.append(.assertion(record.assertion.id)) } label: {
       VStack(alignment: .leading, spacing: 4) {
-        Text(record.assertion.statement.text).multilineTextAlignment(.leading)
+        Text(folioKnowledgeStatement(record.assertion)).multilineTextAlignment(.leading)
         Text(folioKnowledgeOrigin(record.assertion.provenance, hasEvidence: !record.assertion.evidence.isEmpty))
           .font(.caption).foregroundStyle(.secondary)
       }.frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
@@ -185,14 +177,14 @@ struct FolioKnowledgeDetailView: View {
   }
   @ViewBuilder private var derivedConnections: some View {
     if let neighborhood {
-      let derived = neighborhood.result.relations.filter { !$0.direct }
+      let derived = (neighborhood.result.relations + neighborhood.classification.relations).filter { !$0.direct }
       if !derived.isEmpty || !neighborhood.validation.issues.isEmpty || !neighborhood.complete {
         LazyVStack(alignment: .leading, spacing: 12) {
           Text("계산된 연결").font(.headline)
           if !neighborhood.complete { Text("확인한 범위의 결과입니다.").font(.caption).foregroundStyle(.secondary) }
           ForEach(derived.prefix(visibleDerived), id: \.self) { relation in
             VStack(alignment: .leading, spacing: 8) {
-              Button { open(relation.object) } label: {
+              Button { open(relation.subject == reference ? relation.object : relation.subject) } label: {
                 Text(relationSentence(relation.subject, predicateID: relation.predicateID,
                   object: relation.object, in: neighborhood.inventory)).multilineTextAlignment(.leading)
                   .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
@@ -211,11 +203,11 @@ struct FolioKnowledgeDetailView: View {
           if derived.count > visibleDerived {
             Button("더 보기") { visibleDerived += 20 }.frame(minHeight: 44)
           }
-          if !neighborhood.validation.issues.isEmpty {
+          let details = neighborhood.inventory.diagnostics + neighborhood.result.diagnostics
+            + neighborhood.classification.diagnostics + neighborhood.validation.issues.map(\.message)
+          if !details.isEmpty {
             DisclosureGroup("계산에서 제외한 연결") {
-              ForEach(Array(neighborhood.validation.issues.enumerated()), id: \.offset) { issue in
-                Text(issue.element.message).font(.caption)
-              }
+              ForEach(Set(details).sorted(), id: \.self) { Text($0).font(.caption) }
             }.font(.caption).foregroundStyle(.secondary)
           }
         }
@@ -226,8 +218,8 @@ struct FolioKnowledgeDetailView: View {
       }.font(.caption).foregroundStyle(.secondary)
     }
   }
-  private func relationSentence(_ subject: WikiKnowledgeNodeReference, predicateID: String,
-    object: WikiKnowledgeNodeReference, in inventory: WikiKnowledgeGraphInventory) -> String {
+  private func relationSentence(_ subject: RecordReference, predicateID: String,
+    object: RecordReference, in inventory: WikiKnowledgeGraphInventory) -> String {
     folioKnowledgeName(subject, in: inventory) + " → " + (inventory.predicates.first { $0.id == predicateID }?.label ?? "관계")
       + " → " + folioKnowledgeName(object, in: inventory)
   }
@@ -242,8 +234,8 @@ struct FolioKnowledgeDetailView: View {
         includePersonal: selectedScope.includePersonal)
       guard submitted == loadID, !Task.isCancelled else { return }
       exactNode = node
-      let result = try await workspace.knowledgeGraphRelations(node: submitted.reference, maximumDepth: 16,
-        documentID: selectedScope.documentID, includePersonal: selectedScope.includePersonal)
+      let result = try await workspace.knowledgeRelations(node: submitted.reference, maximumDepth: 16,
+        scope: selectedScope, includeClassification: submitted.reference.kind == .concept)
       guard submitted == loadID, !Task.isCancelled else { return }
       neighborhood = result; graphMessage = nil
     } catch is CancellationError { }
@@ -301,6 +293,11 @@ struct FolioKnowledgeDetailView: View {
   private var connections: some View {
     LazyVStack(alignment: .leading, spacing: 12) {
       Text("연결").font(.headline)
+      let disputed = graphInventory?.disputedAssertionIDs ?? []
+      if connected.contains(where: { disputed.contains($0.assertion.id) }) {
+        Label("같은 관계에 긍정과 부정이 함께 기록되어 있습니다. 두 기록을 모두 추론에서 제외했습니다.",
+          systemImage: "exclamationmark.triangle").font(.callout)
+      }
       if personal && accepted {
         let count = connected.count + claims.count
         Text(graphInventory?.complete == true ? "채택한 참조 기록 \(count)개" : "확인한 참조 기록 \(count)개 · 일부 범위")
@@ -320,6 +317,10 @@ struct FolioKnowledgeDetailView: View {
             Text(assertionTitle(record.assertion))
               .multilineTextAlignment(.leading).frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
           }.buttonStyle(.plain)
+          if disputed.contains(record.assertion.id) { Text("판단 상충").font(.caption).foregroundStyle(.secondary) }
+          if !record.assertion.conditions.isEmpty {
+            Text(record.assertion.conditions.map(\.text).joined(separator: " · ")).font(.caption).foregroundStyle(.secondary)
+          }
           Button("기록 보기") { navigationPath.append(.assertion(record.assertion.id)) }
             .font(.caption).frame(minHeight: 32)
         }.accessibilityElement(children: .contain)
@@ -370,14 +371,14 @@ struct FolioKnowledgeDetailView: View {
       }
     }
   }
-  private func open(_ node: WikiKnowledgeNodeReference) {
+  private func open(_ node: RecordReference) {
     navigationPath.append(node.kind == .concept ? .concept(node.recordID) : .assertion(node.recordID))
   }
-  private func nodeName(_ reference: WikiKnowledgeNodeReference) -> String {
+  private func nodeName(_ reference: RecordReference) -> String {
     (neighborhood?.inventory ?? inventory).map { folioKnowledgeName(reference, in: $0) } ?? "연결한 기록"
   }
   private func assertionTitle(_ value: WikiKnowledgeAssertion) -> String {
-    (neighborhood?.inventory ?? inventory).map { folioKnowledgeAssertionTitle(value, in: $0) } ?? value.statement.text
+    (neighborhood?.inventory ?? inventory).map { folioKnowledgeAssertionTitle(value, in: $0) } ?? folioKnowledgeStatement(value)
   }
   private func openSource(_ evidence: WikiKnowledgeEvidence) {
     guard !loadingSource, model.hasOpenWorkspace, let workspace = model.workspace else { return }

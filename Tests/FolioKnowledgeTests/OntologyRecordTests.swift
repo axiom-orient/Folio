@@ -1,3 +1,4 @@
+import FolioOntology
 import Foundation
 import Testing
 @testable import FolioKnowledge
@@ -84,7 +85,7 @@ import Testing
   }
 
   private func record(_ id: String, source: String, revision: String) throws -> WikiOntologyProjectionRecord {
-    let label = WikiConceptLabel(language: "ko", preferred: "열전도율", aliases: ["thermal conductivity"])
+    let label = ConceptLabel(language: "ko", preferred: "열전도율", aliases: ["thermal conductivity"])
     let payload = try WikiOntologyRecord(fields: ["schemaVersion": .number("1"), "role": .string("concept"), "recordID": .string(id)])
     return .init(id: id, revision: "record-" + id, payload: String(decoding: try payload.encoded(), as: UTF8.self), labels: [label],
       mentions: [.init(id: "e-" + source, sourceID: source, sourceRevision: revision, payload: "{}")])

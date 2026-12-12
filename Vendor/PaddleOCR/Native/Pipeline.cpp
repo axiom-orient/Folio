@@ -28,6 +28,7 @@ std::once_flag openCVThreadPolicy;
 struct Observation {
   std::string text;
   FOPaddleBounds bounds{};
+  double confidence = 0;
   std::vector<FOPaddleWord> words;
 };
 struct Cancelled {};
@@ -159,6 +160,7 @@ FOPaddleResult* FOPaddleRecognize(const std::uint8_t* gray, std::size_t byteCoun
       Observation observation;
       observation.text = std::move(decoded.text);
       observation.bounds = bounds(folio_paddle::imageBounds(points,width,height));
+      observation.confidence = decoded.confidence;
       observation.words.reserve(decoded.words.size());
       std::size_t lastEnd = 0;
       for (const auto& word : decoded.words) {
@@ -209,6 +211,10 @@ const char* FOPaddleResultText(const FOPaddleResult* result, std::size_t observa
 FOPaddleBounds FOPaddleResultBounds(const FOPaddleResult* result, std::size_t observation) {
   return result && !result->error && observation < result->observations.size()
     ? result->observations[observation].bounds : FOPaddleBounds{};
+}
+double FOPaddleResultConfidence(const FOPaddleResult* result, std::size_t observation) {
+  return result && !result->error && observation < result->observations.size()
+    ? result->observations[observation].confidence : -1.0;
 }
 std::size_t FOPaddleResultWordCount(const FOPaddleResult* result, std::size_t observation) {
   return result && !result->error && observation < result->observations.size()

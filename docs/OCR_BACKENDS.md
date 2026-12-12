@@ -22,7 +22,13 @@ Folio 앱의 새 검색은 **PP-OCRv5 모바일 검출기 + 한국어 인식기,
 - MNN3.6.2 CPU Float32 한 스레드, OpenCV5.1.0 최소 core/flann/geometry/imgproc 모듈이다. Mac·iOS·Simulator arm64를 단일 XCFramework로 제공한다. Python·ORT·GPU·ANE·서비스·런타임 다운로드는 앱에 포함하지 않는다.
 - 검출 type0 최대960, DB0.3/0.6·unclip1.5, 인식 높이48·최대 너비3,200·batch1이다. 검출 자원을 해제한 뒤 인식 세션을 만들며 호출 종료 후 모델을 보유하지 않는다.
 - 단어 위치는 실제 CTC 활성 구간과 resize/padding·원근·회전의 역변환으로 얻는다. upstream의 글자 수 비례 fallback은 가져오지 않았다. OCR 관측을 정확한 글리프 경계 인증으로 표시하지 않는다.
-- 모델·사전 SHA와 처리 정책을 producer에 연결하고 호출 때 바이트를 확인한다. 출력의 낮은 confidence를 버리거나 실패 후 다른 모델/엔진으로 전환하지 않는다.
+- 모델·사전 SHA와 처리 정책을 producer에 연결하고 호출 때 바이트를 확인한다. OCR 출력과 기존 인용은 원래 읽기 정책으로 유지한다. 자동 개념·관계 제안은 이 결과를 원문 입력으로 넘기기 전에 별도로 검사한다.
+
+## 자동 제안의 입력 품질
+
+Folio는 PDF의 각 페이지를 읽은 뒤 모델 호출 전에 입력을 검사한다. 문자 손실을 표시하는 대체 문자 `�`가 들어간 구간과, 스캔에서 OCR 줄 점수가 0.85 미만인 부분과 겹치는 구간을 제외한다. 스캔 전용 페이지에는 통과한 글자나 숫자가 12개 이상 있어야 한다. 점수는 인식기의 신호이며 수치 자체가 정답 확률을 나타내지는 않는다. 표의 잘못된 행이나 텍스트 레이어의 사실 오류는 원문 근거 검토로 확인한다.
+
+읽을 수 있는 페이지가 섞인 문서는 나머지 구간에서 제안을 계속 만든다. 제외된 페이지와 구간 수는 제안 화면에 표시되고 중단 후에도 보존된다. PDF 열기와 기존 인용의 재검사는 정본을 그대로 사용한다. [모델 입력 검사](../Vendor/KnowledgeKit/Sources/KnowledgeKitApple/WikiPDFSuggestionQuality.swift) · [OCR 오류와 형식 오류의 전파 연구](https://arxiv.org/abs/2412.02592) · [한국어를 포함한 전사 일치 연구](https://aclanthology.org/2026.findings-emnlp.1368/)
 
 정본: [모델 출처·SHA](../Vendor/PaddleOCR/Resources/SOURCE.json), [런타임·빌드·어댑터 provenance](../Vendor/PaddleOCR/PROVENANCE.json), [재현 빌드](../Vendor/PaddleOCR/build-native.py), [고지](../Vendor/PaddleOCR/Licenses), [MNN3.6.2](https://github.com/alibaba/MNN/releases/tag/3.6.2), [OpenCV5.1.0](https://github.com/opencv/opencv/releases/tag/5.1.0).
 

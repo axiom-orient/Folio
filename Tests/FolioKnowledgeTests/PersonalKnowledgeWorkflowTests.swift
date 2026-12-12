@@ -1,3 +1,4 @@
+import FolioOntology
 import Foundation
 import Testing
 @testable import FolioKnowledge
@@ -92,8 +93,8 @@ import Testing
     let review = try await f.workspace.validateKnowledgeRelation(related, candidateProfile: .personal,
       expectedSchemaRevision: nil, expectedEndpointRevisions: ["a": a.revision])
     #expect(review.schemaRevision == nil && review.endpointRevisions == ["a": a.revision])
-    #expect(review.predicateSemanticDigest == (try WikiKnowledgeProfile.personal.predicate(id: "urn:folio:predicate:related")?
-      .semanticDigest(profileID: WikiKnowledgeProfile.personalID)))
+    #expect(review.predicateSemanticDigest == (try OntologyProfile.personal.predicate(id: "urn:folio:predicate:related")?
+      .semanticDigest(profileID: OntologyProfile.personalID)))
     await #expect(throws: WikiError.changedSource) {
       try await f.workspace.validateKnowledgeRelation(related, candidateProfile: .personal,
         expectedSchemaRevision: nil, expectedEndpointRevisions: ["a": String(repeating: "0", count: 64)])
@@ -111,7 +112,7 @@ import Testing
     _ = try await saveRelation(relation("ab", "a", "b"), in: f)
     try FileManager.default.removeItem(at: f.root.appendingPathComponent("_ontology.md"))
     if installedPartialProfile {
-      let partial = WikiKnowledgeProfile(predicates: WikiKnowledgeProfile.personal.predicates.filter { $0.id != "urn:folio:predicate:broader" })
+      let partial = OntologyProfile(predicates: OntologyProfile.personal.predicates.filter { $0.id != "urn:folio:predicate:broader" })
       let plan = try await f.workspace.prepareKnowledgeProfile(partial, expectedRevision: nil, operationID: UUID())
       _ = try await f.workspace.executeKnowledgeProfile(plan)
     }
@@ -152,8 +153,8 @@ import Testing
     let review = try await f.workspace.knowledgeGraphReview(for: next)
     let prepared = try await f.workspace.prepareKnowledgeAssertion(next, graphReview: review, operationID: UUID())
     let schema = try await f.workspace.readKnowledgeProfile()
-    let predicates = WikiKnowledgeProfile.personal.predicates.map { old in
-      WikiKnowledgePredicateDefinition(id: old.id, label: "내 " + old.label, aliases: old.aliases,
+    let predicates = OntologyProfile.personal.predicates.map { old in
+      PredicateDefinition(id: old.id, label: "내 " + old.label, aliases: old.aliases,
         definition: old.definition, subjectKinds: old.subjectKinds, objectKinds: old.objectKinds, rule: old.rule)
     }
     let profilePlan = try await f.workspace.prepareKnowledgeProfile(.init(predicates: predicates),
@@ -168,9 +169,9 @@ import Testing
   @Test func replacingNodeObjectWithValueFieldDoesNotRetainTheOldEndpointVariant() async throws {
     let f = try KnowledgeFixture(); defer { f.remove() }
     let schema = try await f.workspace.readKnowledgeProfile()
-    let predicate = WikiKnowledgePredicateDefinition(id: "urn:mine:records", label: "기록한다",
+    let predicate = PredicateDefinition(id: "urn:mine:records", label: "기록한다",
       definition: "내가 대상 또는 값을 연결한다.", subjectKinds: [.concept], objectKinds: [.concept, .valueField])
-    let profile = WikiKnowledgeProfile(predicates: WikiKnowledgeProfile.personal.predicates + [predicate])
+    let profile = OntologyProfile(predicates: OntologyProfile.personal.predicates + [predicate])
     let profilePlan = try await f.workspace.prepareKnowledgeProfile(profile, expectedRevision: schema.revision, operationID: UUID())
     _ = try await f.workspace.executeKnowledgeProfile(profilePlan)
     for id in ["a", "b"] { try await save(personal(id, name: id), in: f) }
@@ -226,7 +227,7 @@ import Testing
     try staleSource.write(to: f.root.appendingPathComponent("notes/source.md"))
     try FileManager.default.removeItem(at: f.root.appendingPathComponent("notes/b.md"))
 
-    let reference = WikiKnowledgeNodeReference(kind: .assertion, recordID: claim.id)
+    let reference = RecordReference(kind: .assertion, recordID: claim.id)
     let plan = try await f.workspace.prepareKnowledgeRetirement(reference,
       expectedRevision: SourceDigest.sha256(before), operationID: UUID())
     let first = try await f.workspace.executeKnowledgeAssertion(plan)
@@ -267,7 +268,7 @@ import Testing
     await f.workspace.close()
   }
 
-  private func ref(_ id: String) -> WikiKnowledgeNodeReference { .init(kind: .concept, recordID: id) }
+  private func ref(_ id: String) -> RecordReference { .init(kind: .concept, recordID: id) }
 
   private func preflightSourceFiles(_ root: URL) throws -> [String: Data] {
     let entries = try #require(FileManager.default.enumerator(at: root,
@@ -291,12 +292,12 @@ import Testing
     }
     return files
   }
-  private func personal(_ id: String, name: String, kind: WikiKnowledgeNodeKind = .concept) -> WikiKnowledgeConcept {
+  private func personal(_ id: String, name: String, kind: ConceptKind = .concept) -> WikiKnowledgeConcept {
     .init(id: id, labels: [.init(language: "ko", preferred: name, aliases: [name + " alias"])], mentions: [],
       nodeKind: kind, definition: .init(text: "내 정의", citations: [], origin: .unquoted), provenance: .init(origin: .userAuthored))
   }
   private func relation(_ id: String, _ from: String, _ to: String, predicate: String = "broader",
-    polarity: WikiKnowledgeAssertion.Polarity = .affirmed, condition: String? = nil
+    polarity: AssertionPolarity = .affirmed, condition: String? = nil
   ) -> WikiKnowledgeAssertion {
     .init(id: id, statement: .init(text: "내가 연결한 관계", citations: [], origin: .unquoted),
       polarity: polarity, conceptIDs: [from, to],

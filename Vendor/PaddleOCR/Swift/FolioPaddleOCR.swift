@@ -106,7 +106,9 @@ public struct FolioPaddleOCR: WikiPDFOCRProvider {
         words.append(.init(utf8Range: word.utf8Begin..<word.utf8End,
           bounds: try normalized(word.bounds, image: grayscale)))
       }
-      observations.append(.init(text: text, bounds: bounds, words: words))
+      let confidence = FOPaddleResultConfidence(result, index)
+      guard (0...1).contains(confidence) else { throw WikiError.unavailable("OCR 판독 점수를 확인할 수 없습니다.") }
+      observations.append(.init(text: text, bounds: bounds, words: words, recognitionConfidence: confidence))
     }
     return observations
   }

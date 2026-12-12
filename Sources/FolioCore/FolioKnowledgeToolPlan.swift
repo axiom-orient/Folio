@@ -1,3 +1,4 @@
+import FolioOntology
 import Foundation
 import FolioKnowledge
 import FolioKnowledgeApple
@@ -8,13 +9,13 @@ struct KnowledgeToolPlan: Codable {
   let id: UUID
   let workspaceID: UUID
   let inputJSON: String
-  let reference: WikiKnowledgeNodeReference
+  let reference: RecordReference
   let action: String
   let concept: WikiKnowledgeConcept?
   let assertion: WikiKnowledgeAssertion?
   let path: String?
   let expectedRevision: String?
-  let profile: WikiKnowledgeProfile?
+  let profile: OntologyProfile?
   let profileOperationID: UUID?
   var schemaRevision: String?
   let endpointRevisions: [String: String]
@@ -89,16 +90,16 @@ extension FolioKnowledgeTools {
     let id = UUID()
     let recordID = old?.reference.recordID ?? target?.recordID ?? UUID().uuidString.lowercased()
     let canonical = try WikiJSONValue.parse(Data(json.utf8)).encoded()
-    let provenance = WikiKnowledgeProvenance(origin: origin, providerID: producerID,
+    let provenance = KnowledgeProvenance(origin: origin, providerID: producerID,
       inputDigest: SourceDigest.sha256(canonical))
     var concept: WikiKnowledgeConcept?
     var assertion: WikiKnowledgeAssertion?
     var path: String?
-    var profileToSave: WikiKnowledgeProfile?
+    var profileToSave: OntologyProfile?
     var schemaRevision: String?
     var endpointRevisions: [String: String] = [:]
     var predicateDigest: String?
-    let reference: WikiKnowledgeNodeReference
+    let reference: RecordReference
     if action == "concept" {
       let name = try input.string("name", maximum: 512, required: true)!
       var previous: WikiKnowledgeConcept?
@@ -106,9 +107,9 @@ extension FolioKnowledgeTools {
         guard case .concept(let row) = current.record, Self.editable(row.concept) else { throw WikiError.invalidSource("개인 개념만 이 도구로 수정할 수 있습니다.") }
         previous = row.concept; path = row.relativePath
       }
-      let kind: WikiKnowledgeNodeKind
+      let kind: ConceptKind
       if let raw = try input.string("nodeKind", maximum: 32) {
-        guard let value = WikiKnowledgeNodeKind(rawValue: raw) else { throw WikiError.invalidSource("개념 종류를 확인해 주세요.") }
+        guard let value = ConceptKind(rawValue: raw) else { throw WikiError.invalidSource("개념 종류를 확인해 주세요.") }
         kind = value
       } else { kind = previous?.effectiveNodeKind ?? .concept }
       guard previous.map({ $0.effectiveNodeKind == kind }) ?? true else { throw WikiError.invalidSource("기존 개념 종류는 바꿀 수 없습니다.") }
@@ -155,7 +156,7 @@ extension FolioKnowledgeTools {
         let definitionInput = try KnowledgeToolInput(String(decoding: definitionValue.encoded(), as: UTF8.self), allowed: ["label", "definition"], required: ["label", "definition"])
         if let old, let previousAssertion = old.assertion, case .binary(_, let savedID, _)? = previousAssertion.form { predicateID = savedID }
         else { predicateID = "urn:folio:predicate:" + id.uuidString.lowercased() }
-        let proposed = WikiKnowledgePredicateDefinition(id: predicateID,
+        let proposed = PredicateDefinition(id: predicateID,
           label: try definitionInput.string("label", maximum: 512, required: true)!,
           definition: try definitionInput.string("definition", required: true)!,
           subjectKinds: [endpointKind(subjectNode)], objectKinds: [endpointKind(objectNode)])
@@ -208,8 +209,8 @@ extension FolioKnowledgeTools {
       && value.evidence.isEmpty && value.value == nil && value.unit == nil && value.edition == nil && value.revises == nil
       && value.conditions.allSatisfy { $0.origin == .unquoted }
   }
-  private func endpointKind(_ node: WikiKnowledgeGraphNode) -> WikiKnowledgeEndpointKind {
-    node.nodeKind.map(WikiKnowledgeEndpointKind.init) ?? .assertion
+  private func endpointKind(_ node: WikiKnowledgeGraphNode) -> EndpointKind {
+    node.nodeKind.map(EndpointKind.init) ?? .assertion
   }
 
   private func preparePrimary(_ plan: inout KnowledgeToolPlan) async throws {

@@ -1,3 +1,4 @@
+import FolioOntology
 import Foundation
 import FolioKnowledge
 import FolioKnowledgeApple
@@ -10,17 +11,17 @@ import FolioKnowledgeApple
   let workspaceID: UUID
   let access: FolioKnowledgeToolAccess
   let producerID: String
-  let origin: WikiKnowledgeProvenance.Origin
+  let origin: KnowledgeProvenance.Origin
   var commandResources = FolioCommandResources()
   var effectInFlight = false
   var activePlanID: UUID?
 
   init(session: FolioSession, contextID: UUID, access: FolioKnowledgeToolAccess, producerID: String,
-    origin: WikiKnowledgeProvenance.Origin = .modelProposal
+    origin: KnowledgeProvenance.Origin = .modelProposal
   ) throws {
     guard let id = session.snapshot?.id else { throw FolioError.noWorkspace }
     guard origin == .modelProposal || origin == .automation else { throw FolioError.invalidConfiguration }
-    _ = try WikiKnowledgeProvenance(origin: origin, providerID: producerID,
+    _ = try KnowledgeProvenance(origin: origin, providerID: producerID,
       inputDigest: String(repeating: "0", count: 64)).validated()
     self.session = session; self.contextID = contextID; workspaceID = id
     self.access = access; self.producerID = producerID; self.origin = origin
@@ -112,9 +113,9 @@ import FolioKnowledgeApple
     let input = try KnowledgeToolInput(json, allowed: ["query", "kind", "cursor", "documentID"])
     let documentID = try input.string("documentID", maximum: 512)
     let kind = try input.string("kind", maximum: 32)
-    var nodeKinds = Set<WikiKnowledgeNodeKind>()
+    var nodeKinds = Set<ConceptKind>()
     if let kind, kind != "assertion" {
-      guard let parsed = WikiKnowledgeNodeKind(rawValue: kind) else { throw WikiError.invalidSource("지식 종류를 확인해 주세요.") }
+      guard let parsed = ConceptKind(rawValue: kind) else { throw WikiError.invalidSource("지식 종류를 확인해 주세요.") }
       nodeKinds.insert(parsed)
     }
     let page = try await session.knowledgeGraphNodes(query: input.string("query"), nodeKinds: nodeKinds,
@@ -141,12 +142,18 @@ import FolioKnowledgeApple
     }
     let profile = try await session.readKnowledgeProfile()
     try requireContext()
-    return ["ok": true, "node": nodeJSON(node), "predicates": try jsonObject(profile.profile?.predicates ?? WikiKnowledgeProfile.personal.predicates),
+    return ["ok": true, "node": nodeJSON(node), "predicates": try jsonObject(profile.profile?.predicates ?? OntologyProfile.personal.predicates),
       "profileRevision": profile.revision as Any? ?? NSNull(), "selectedDocumentID": documentID as Any? ?? NSNull()]
   }
 
   private func query(_ json: String) async throws -> [String: Any] {
-    let input = try KnowledgeToolInput(json, allowed: ["node", "to", "cursor", "documentID"], required: ["node"])
+    let input = try KnowledgeToolInput(json, allowed: ["node", "to", "cursor", "documentID", "name", "conceptID"])
+    if input.fields["name"] != nil || input.fields["conceptID"] != nil {
+      guard input.fields.keys.allSatisfy({ ["name", "conceptID", "cursor"].contains($0) }) else {
+        throw WikiError.invalidSource("개념 이름 조회는 자료함 전체에 적용됩니다. 문서 범위는 node로 조회해 주세요.")
+      }
+      return try await contextQuery(input)
+    }
     let documentID = try input.string("documentID", maximum: 512)
     let ref = try input.reference("node", required: true)!
     if let target = try input.reference("to") {
@@ -154,47 +161,111 @@ import FolioKnowledgeApple
       let value = try await session.knowledgeGraphPaths(from: ref, to: target, maxDepth: 3, documentID: documentID)
       try requireContext()
       return ["ok": true, "from": referenceJSON(ref), "to": referenceJSON(target), "complete": value.complete,
-        "paths": value.result.paths.map { $0.steps.map(stepJSON) }, "diagnostics": value.inventory.diagnostics,
+        "paths": value.result.paths.map { $0.steps.map(stepJSON) }, "diagnostics": value.inventory.diagnostics + value.result.diagnostics,
         "maximumDepth": value.maximumDepth, "atomicSnapshot": false, "selectedDocumentID": documentID as Any? ?? NSNull()]
     }
     let value = try await session.knowledgeGraphRelations(node: ref, documentID: documentID)
     try requireContext()
-    let offset: Int
-    if let cursor = try input.string("cursor", maximum: 16_384) {
-      guard let data = Data(base64Encoded: cursor), data.count <= 4096 else { throw WikiError.invalidSource("관계 페이지를 다시 열어 주세요.") }
-      guard let parsed = try? JSONDecoder().decode(RelationCursor.self, from: data) else { throw WikiError.invalidSource("관계 페이지를 다시 열어 주세요.") }
-      guard parsed.node == ref, parsed.documentID == documentID, parsed.fingerprint == value.inventory.fingerprint else { throw WikiError.changedSource }
-      guard parsed.offset >= 0, parsed.offset <= 32_768, parsed.offset.isMultiple(of: 20) else { throw WikiError.invalidSource("관계 페이지 한도를 확인해 주세요.") }
-      offset = parsed.offset
-    } else { offset = 0 }
-    let direct = value.inventory.assertions.filter {
-      guard $0.assertion.state == .accepted, case .binary(let subject, _, let object)? = $0.assertion.form else { return false }
-      return subject == ref || object.node == ref
-    }
+    let direct = value.inventory.directRelations(involving: ref)
     let count = max(direct.count, value.result.relations.count)
-    guard offset <= count else { throw WikiError.changedSource }
+    let page = try queryPage(input, count: count, fingerprint: value.inventory.fingerprint, node: ref, documentID: documentID)
+    let offset = page.offset
     let relations = value.result.relations.dropFirst(offset).prefix(20).map { relation -> [String: Any] in
       ["subject": referenceJSON(relation.subject), "predicateID": relation.predicateID,
         "object": referenceJSON(relation.object), "direct": relation.direct, "proof": relation.proof.map(stepJSON)]
     }
     let end = offset + 20
-    let next: String? = end < count ? try JSONEncoder().encode(RelationCursor(node: ref, documentID: documentID, fingerprint: value.inventory.fingerprint, offset: end)).base64EncodedString() : nil
+    let next = page.next
     let omitted = max(0, direct.count - end) + max(0, value.result.relations.count - end)
     return ["ok": true, "node": referenceJSON(ref), "directClaims": direct.dropFirst(offset).prefix(20).map { assertionJSON($0.assertion) },
       "relations": relations, "complete": value.complete && next == nil, "coverageComplete": value.complete,
       "nextCursor": next as Any? ?? NSNull(), "omittedCount": omitted,
-      "diagnostics": value.inventory.diagnostics, "issues": value.validation.issues.map(\.message),
+      "diagnostics": value.inventory.diagnostics + value.result.diagnostics, "issues": value.validation.issues.map(\.message),
       "maximumDepth": value.maximumDepth, "atomicSnapshot": false, "selectedDocumentID": documentID as Any? ?? NSNull()]
   }
 
+  private func contextQuery(_ input: KnowledgeToolInput) async throws -> [String: Any] {
+    let name = try input.string("name", maximum: 512, required: true)!
+    let id = try input.string("conceptID", maximum: 512)
+    let context = try await session.knowledgeContext(name, conceptID: id)
+    try requireContext()
+    let inventory = context.inventory
+    let count = max(context.choices.count, context.claims.count, context.relations.count,
+      context.inferences.count, context.classification.count, context.conflicts.count)
+    let fingerprint = try inventory?.fingerprint ?? SourceDigest.sha256(JSONEncoder().encode(context.choices.map(\.id)))
+    let page = try queryPage(input, count: count, fingerprint: fingerprint,
+      node: id.map { .init(kind: .concept, recordID: $0) }, name: name)
+    func slice<T>(_ rows: [T]) -> ArraySlice<T> { rows.dropFirst(page.offset).prefix(20) }
+
+    // Return only the selected meaning and its statements. Original text is read by folio_read.
+    func statement(_ claim: WikiKnowledgeAssertion) -> [String: Any] {
+      var row = assertionJSON(claim)
+      row["currentness"] = inventory?.recordCurrentness[claim.id]?.rawValue
+      row["evidenceIDs"] = claim.allEvidence.map(\.id)
+      if case .binary(let subject, let predicate, let object) = claim.form {
+        row["predicate"] = inventory?.predicates.first { $0.id == predicate }?.label
+        let other = subject.recordID == context.concept?.id ? object.node : subject
+        row["otherName"] = inventory?.concepts.first { $0.concept.id == other?.recordID }?.concept.labels.first?.preferred
+      }
+      return row
+    }
+    func conclusion(_ predicate: PredicateDefinition, _ subject: WikiKnowledgeConcept,
+      _ object: WikiKnowledgeConcept, _ premises: [WikiKnowledgeAssertion], direct: Bool) -> [String: Any] {
+      ["subjectID": subject.id, "subjectName": subject.labels[0].preferred, "predicateID": predicate.id,
+        "predicate": predicate.label, "objectID": object.id, "objectName": object.labels[0].preferred,
+        "direct": direct, "premiseIDs": premises.map(\.id)]
+    }
+    var body: [String: Any] = ["ok": true, "atomicSnapshot": false, "selectedDocumentID": NSNull(),
+      "choices": try jsonObject(Array(slice(context.choices))),
+      "coverageComplete": context.complete, "complete": context.complete && page.next == nil,
+      "nextCursor": page.next as Any? ?? NSNull(), "diagnostics": context.diagnostics]
+    if let concept = context.concept, let inventory,
+      let record = inventory.concepts.first(where: { $0.concept.id == concept.id }) {
+      var selected: [String: Any] = ["id": concept.id, "domain": concept.domain, "labels": try jsonObject(concept.labels),
+        "nodeKind": concept.effectiveNodeKind.rawValue, "revision": record.revision, "evidenceIDs": concept.mentions.map(\.evidence.id)]
+      selected["currentness"] = inventory.recordCurrentness[concept.id]?.rawValue
+      selected["origin"] = concept.provenance?.origin.rawValue
+      selected["definitionOrigin"] = concept.definition?.origin.rawValue
+      if concept.definition?.origin == .unquoted { selected["definition"] = concept.definition?.text }
+      body["concept"] = selected
+      body["claims"] = slice(context.claims).map(statement)
+      body["relations"] = slice(context.relations).map(statement)
+      body["inferences"] = slice(context.inferences).map { conclusion($0.predicate, concept, $0.object, $0.premises, direct: false) }
+      body["classification"] = slice(context.classification).map { conclusion($0.predicate, $0.subject, concept, $0.premises, direct: $0.direct) }
+      body["conflicts"] = slice(context.conflicts).map { ["affirmed": $0.affirmed.map(\.id), "negated": $0.negated.map(\.id)] }
+    }
+    return body
+  }
+
   private struct RelationCursor: Codable {
-    let node: WikiKnowledgeNodeReference
+    let node: RecordReference?
     let documentID: String?
+    let name: String?
     let fingerprint: String
     let offset: Int
   }
 
-  func referenceJSON(_ ref: WikiKnowledgeNodeReference) -> [String: String] { ["kind": ref.kind.rawValue, "recordID": ref.recordID] }
+  private func queryPage(_ input: KnowledgeToolInput, count: Int, fingerprint: String,
+    node: RecordReference?, documentID: String? = nil, name: String? = nil
+  ) throws -> (offset: Int, next: String?) {
+    var offset = 0
+    if let cursor = try input.string("cursor", maximum: 16_384) {
+      guard let data = Data(base64Encoded: cursor), data.count <= 4096,
+        let parsed = try? JSONDecoder().decode(RelationCursor.self, from: data) else {
+        throw WikiError.invalidSource("관계 페이지를 다시 열어 주세요.")
+      }
+      guard parsed.node == node, parsed.documentID == documentID, parsed.name == name,
+        parsed.fingerprint == fingerprint, parsed.offset <= count else { throw WikiError.changedSource }
+      guard parsed.offset >= 0, parsed.offset <= 32_768, parsed.offset.isMultiple(of: 20) else {
+        throw WikiError.invalidSource("관계 페이지 한도를 확인해 주세요.")
+      }
+      offset = parsed.offset
+    }
+    let next = RelationCursor(node: node, documentID: documentID, name: name, fingerprint: fingerprint, offset: offset + 20)
+    return (offset, offset + 20 < count ? try JSONEncoder().encode(next).base64EncodedString() : nil)
+  }
+
+  func referenceJSON(_ ref: RecordReference) -> [String: String] { ["kind": ref.kind.rawValue, "recordID": ref.recordID] }
   func jsonObject<T: Encodable>(_ value: T) throws -> Any { try JSONSerialization.jsonObject(with: JSONEncoder().encode(value)) }
   func evidence(_ node: WikiKnowledgeGraphNode) -> [WikiKnowledgeEvidence] {
     switch node.record { case .concept(let row): row.concept.mentions.map(\.evidence); case .assertion(let row): row.assertion.allEvidence }
@@ -243,7 +314,7 @@ import FolioKnowledgeApple
     }
     return value
   }
-  func stepJSON(_ step: WikiKnowledgeGraphStep) -> [String: Any] {
+  func stepJSON(_ step: ProofStep) -> [String: Any] {
     ["assertionID": step.assertionID, "revision": step.revision, "subject": referenceJSON(step.subject),
       "predicateID": step.predicateID, "object": referenceJSON(step.object), "reversed": step.reversed]
   }

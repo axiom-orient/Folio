@@ -1,19 +1,20 @@
 # Folio SwiftPM SDK
 
-Folio SDK는 Apple 앱이 자신에게 허용된 Markdown 원문을 열고, 검색하고, revision을 확인하며 저장하고, 전용 상태 폴더에서 초안을 복구할 수 있도록 제공합니다. Swift tools 6.3, Swift 6 언어 모드, iOS·macOS 27 이상을 사용합니다.
+Folio SDK는 Apple 앱에서 개인 개념과 주장을 기록하고, 원문에서 관계 후보를 찾고, 채택한 지식과 그 근거를 조회하는 라이브러리입니다. Swift tools 6.3과 Swift 6을 사용합니다. 루트 SDK는 iOS·macOS 27 이상, 독립 패키지 `Ontology/`는 iOS 16·macOS 13 이상을 대상으로 합니다.
 
 ## 제품과 의존 방향
 
 | 제품 | 책임 |
 | --- | --- |
-| `FolioCore` | 명시적인 호스트 설정, 자료함 세션, 검색·읽기, 원문 버전을 확인하는 저장, 초안·미확정 저장 결과 복구 |
+| [`FolioOntology`](KNOWLEDGE_PLATFORM_IMPLEMENTATION.md#독립-코어) | 개념·명제·관계 정의, 모순 판별과 분류 추론. 저장소와 모델 의존성 없음 |
+| `FolioCore` | 자료함 세션, 개인 지식 조회, 기기 내 개념·주장·관계 제안, 원문 검색·저장과 복구 |
 | `FolioSDKUI` | 호스트가 만든 세션을 표시하는 선택형 SwiftUI 문서 목록·검색·편집 화면 |
 | `FolioOCR` | 호스트가 명시적으로 추가하는 로컬 한국어·영어 모바일 OCR. CPU 실행·고정 모델·원문 위치 관측 |
 | `FolioSemanticModels` | 명시적으로 추가하는 한국어·영어 임베딩·관련성 모델과 자산 |
-| `FolioUI` | 기존 Folio 앱 셸의 호환 제품. 기존 앱의 자료함 카탈로그·이관·전송·연동 흐름을 포함 |
+| `FolioUI` | Folio 앱의 자료함·전송·연동 화면 |
 | `FolioKnowledge`·`FolioKnowledgeApple` | 기존 앱과 어댑터가 사용하는 이름이 분리된 원문 처리 기반 모듈. SDK의 원문 writer도 이 구현을 사용 |
 
-`FolioCore`는 `FolioUI`, 근거리 전송, SEMI, 예제 앱에 의존하지 않습니다. `FolioSDKUI`는 `FolioCore`에만 의존하며 저장소를 생성하거나 앱 전역 모델을 만들지 않습니다. 루트 manifest는 sibling checkout·환경변수 기반 패키지 경로를 사용하지 않습니다. 필요한 기반 소스는 같은 패키지의 `Vendor/` 타깃이고, 원격 의존성은 swift-markdown 0.9.0, Yams 6.2.2, ZIPFoundation 0.9.20으로 고정했습니다.
+`FolioCore`는 `FolioUI`, 근거리 전송, SEMI, 예제 앱에 의존하지 않습니다. `FolioSDKUI`는 `FolioCore`와 `FolioOntology`에 의존하며 저장소를 생성하거나 앱 전역 모델을 만들지 않습니다. 루트 manifest는 sibling checkout·환경변수 기반 패키지 경로를 사용하지 않습니다. 필요한 기반 소스는 같은 패키지의 `Vendor/` 타깃이고, 원격 의존성은 swift-markdown 0.9.0, Yams 6.2.2, ZIPFoundation 0.9.20으로 고정했습니다.
 
 원본 모듈과 다른 호스트의 의존성이 충돌하지 않도록 모듈 이름을 `FolioKnowledge`, `FolioKnowledgeApple`, `FolioKnowledgeSQLite`, `FolioNearbyTransport`로 바꿨습니다. 원본 폴더 이름·고지·체크섬과 조정 내역은 [Vendor](../Vendor/README.md)에 있습니다. 기존 sibling KnowledgeKit·Acornry 저장소는 수정하지 않습니다.
 
@@ -21,11 +22,11 @@ Mac의 SEMI 연결은 `MacIntegration` 어댑터에 남습니다. `MacApp` 개�
 
 v0.5.0부터 `FolioUI`도 검색 모델 제품에 의존하지 않습니다. `WikiAppModel(knowledgeSearchProviders:)`와 Mac composition은 SDK와 같은 provider 계약을 받습니다. 기본값은 모델 없음이며 지원하지 않는 뜻 검색 선택은 표시하지 않습니다. 기존 Mac·iOS 앱 진입점은 E5·MiniLM을 명시 주입해 기존 기능을 유지합니다. OCR 의존성과 모델 번들 제거는 별개의 문제입니다. 이 경계 분리만으로 배포 앱 크기나 실행 메모리가 줄었다고 해석하지 않습니다.
 
-기존에 `WikiAppModel()`만 생성하던 별도 호스트에서 뜻 검색을 유지하려면 `FolioSemanticModels` 제품을 앱에 추가하고 `knowledgeSearchProviders`로 모델 쌍과 필요한 정책을 전달합니다. `FolioCore`의 기본 모델 없음 계약은 이전과 같습니다.
+기존에 `WikiAppModel()`만 생성하던 별도 호스트에서 뜻 검색을 유지하려면 `FolioSemanticModels` 제품을 앱에 추가하고 `knowledgeSearchProviders`로 모델 쌍과 필요한 정책을 전달합니다. 기본 키워드 검색과 개인 지식 조회는 생성 모델을 호출하지 않습니다.
 
 ## 소비 방법
 
-Xcode의 Add Package Dependencies에서 배포된 Folio 저장소 URL과 버전 요구사항을 지정하고 `FolioCore`, 필요한 경우 `FolioSDKUI`를 앱 타깃에 추가합니다. 개인 온톨로지·공통 명령은 v0.6.0 이상을 지정합니다. 통합 조회와 앱 모델 구성 주입은 v0.5.0부터 제공합니다. 공개 배포 파일과 빌드는 [릴리스 안내](RELEASE.md)를 따릅니다.
+Xcode의 Add Package Dependencies에서 배포된 Folio 저장소 URL과 버전 요구사항을 지정하고 `FolioCore`, 필요한 경우 `FolioSDKUI`를 앱 타깃에 추가합니다. 이 문서는 v0.7.0 기준입니다. 개념 종류·관계 정의·명제 타입을 직접 쓰는 타깃에는 `FolioOntology`도 추가합니다. 공개 배포 파일과 빌드는 [릴리스 안내](RELEASE.md)를 따릅니다.
 
 개발 중에는 한 Folio checkout만 local package로 추가해도 됩니다. [독립 예제](../Examples/FolioSDKHost/README.md)의 `.package(path: "../..")`는 이 개발 소비를 보여 주며 루트 SDK가 예제에 의존하는 것은 아닙니다. 버전 기반 소비를 위해 루트 SDK 그래프에는 filesystem package dependency가 없습니다.
 
@@ -150,13 +151,14 @@ let comparison = try await session.compareKnowledgeAssertions(conceptID: knownCo
 
 ```swift
 import Foundation
+import FolioOntology
 import FolioKnowledge
 import FolioKnowledgeApple
 
 let found = try await session.knowledgeAnswer("thermal conductivity")
 if let evidence = found.evidence.first {
   let concept = WikiKnowledgeConcept(id: UUID().uuidString.lowercased(), domain: "재료",
-    labels: [WikiConceptLabel(language: "ko", preferred: "열전도율", aliases: ["thermal conductivity"])],
+    labels: [ConceptLabel(language: "ko", preferred: "열전도율", aliases: ["thermal conductivity"])],
     mentions: [WikiKnowledgeConceptMention(evidence: evidence)])
   let operation = UUID()
   let plan = try await session.prepareKnowledgeConcept(concept, operationID: operation)
@@ -168,7 +170,7 @@ if let evidence = found.evidence.first {
 
 기존 개념에 별칭·근거를 추가할 때는 그 record의 `relativePath`와 `revision`을 prepare의 `relativePath`·`expectedRevision`으로 넘깁니다. ID·다른 Mention·unknown JSON을 보존하는 CAS 갱신이며 이름만으로 자동 병합하지 않습니다. draft와 accepted를 구별하고 원문 근거 없는 draft는 검색 확장에 사용하지 않습니다.
 
-저장 결과가 불확실하면 같은 `operationID`의 `knowledgeConceptOperationStatus`를 관측합니다. `operation`은 기존 writer의 역사적 결과, `sourceObserved`는 요청한 파일 바이트의 현재 관측, `currentness`는 인용한 원문 근거의 상태입니다. 세 값을 합쳐 사실성 배지로 사용하지 않습니다. 미확정 상태에서 새 작업을 자동 생성하거나 execute를 재실행하지 않습니다. 원문이 바뀌어도 과거 commit의 관측은 유지합니다. [구현 범위와 보존 계약](ONTOLOGY_IMPLEMENTATION_PLAN.md)
+저장 결과가 불확실하면 같은 `operationID`의 `knowledgeConceptOperationStatus`를 관측합니다. `operation`은 기존 writer의 역사적 결과, `sourceObserved`는 요청한 파일 바이트의 현재 관측, `currentness`는 인용한 원문 근거의 상태입니다. 세 값을 합쳐 사실성 배지로 사용하지 않습니다. 미확정 상태에서 새 작업을 자동 생성하거나 execute를 재실행하지 않습니다. 원문이 바뀌어도 과거 commit의 관측은 유지합니다. [구현 범위와 보존 계약](KNOWLEDGE_PLATFORM_IMPLEMENTATION.md)
 
 ### 주장·조건·값·단위·판본 · O3
 
@@ -213,7 +215,51 @@ let plan = try await session.prepareKnowledgeAssertion(review.record.assertion,
 
 ### 개인 지식과 관계
 
-`FolioSession`은 원문 검색과 별개로 개인 개념·분류·개별 대상과 관계 주장을 제공합니다. `FolioCore`의 `FolioKnowledge…` 타입은 같은 도메인 값의 별칭이며 별도 codec·writer를 만들지 않습니다. 기존 `knowledgeAnswer`의 원문 인용과 `knowledgeLookup`의 원문·저장 주장 조회 의미를 유지합니다.
+현재 소스의 `knowledgeContext(_:conceptID:)`는 자료함 전체에서 채택한 개념의 이름과 별칭을 찾습니다. 원문이 없는 개인 개념도 포함합니다. 자료를 지정해 인용과 출처 있는 주장을 찾을 때는 `knowledgeLookup`을 사용합니다.
+
+```swift
+let result = try await session.knowledgeContext("인출 연습")
+if let concept = result.concept {
+  print(concept.domain, concept.definition?.text ?? "")
+  for claim in result.claims { print(claim.statement.text, claim.conditions) }
+  for relation in result.relations { print(relation.statement.text, relation.polarity) }
+  for member in result.classification { print(member.subject.labels, member.direct) }
+  for conflict in result.conflicts { print(conflict.affirmed, conflict.negated) }
+  for inference in result.inferences {
+    print(inference.predicate.label, inference.object.labels)
+    for premise in inference.premises { print(premise.statement.text) }
+  }
+} else {
+  for choice in result.choices { print(choice.id, choice.name, choice.domain) }
+}
+if !result.complete { print(result.diagnostics) }
+```
+
+선택한 뜻으로 다시 읽을 때 `session.knowledgeContext("인출 연습", conceptID: choice.id)`를 사용합니다. 직접 기록의 인용은 `readKnowledgeEvidence`로 열어 현재 원문과 대조합니다. [기록과 추론의 범위](KNOWLEDGE_PLATFORM_IMPLEMENTATION.md)
+
+**원본에서 개념·주장·관계 제안 받기**
+
+`knowledgeSuggestionOverview()`는 현재 원본별 대기 건수와 진행 상태만 읽습니다. `analyzeKnowledgeLibrary()`는 미완료 원본을 차례로 분석합니다. 중단하면 마지막으로 저장된 배치까지 남습니다. 개별 원본의 실패는 `diagnostics`로 돌려줍니다. `entries`에서 원본을 고르고 `knowledgeSuggestionReview(for:)`로 제안을 확인합니다. 이 단계에서는 지식 기록을 쓰지 않습니다.
+
+원본 하나씩 분석하려면 다음 호출을 사용합니다.
+
+```swift
+let sources = try await session.knowledgeSuggestionSources(documentID: documentID)
+for source in sources {
+  let review = try await session.generateKnowledgeSuggestions(for: source)
+  for item in review.candidates where item.state == .reviewable {
+    print(item.id, item.evidence.text)
+  }
+}
+```
+
+기본 추출기 `FolioOnDeviceKnowledgeSuggestions`는 Apple의 기기 내 모델을 사용합니다. `FolioUI`나 별도 모델 패키지가 필요하지 않습니다. 다른 추출기는 `provider:`에 전달합니다. 기기 내 모델을 쓸 수 없으면 오류를 반환합니다. 온라인 모델로 자동 전환하지 않습니다.
+
+한 번에 기본 8개 배치를 처리합니다. `finished`가 거짓이면 같은 원본으로 다시 호출해 이어갑니다. 완료 뒤에도 `incomplete`가 참일 수 있으므로 `pdfInputIssues`와 함께 확인합니다. `knowledgeSuggestionReview(for:)`는 기존 결과를 읽습니다. 사용자가 원문을 확인한 뒤 `reviewKnowledgeSuggestion(_:source:decision:)`으로 기존 개념 연결, 새 개념 작성, 주장·관계 채택 또는 제외를 선택합니다. `.acceptClaim(conceptID:revision:)`에는 사용자가 연결한 개념의 ID와 검토한 판본을 전달합니다. `.acceptRelation`에는 양쪽 개념의 판본을 전달합니다.
+
+`candidate.proposedKind(in: review.candidates)`는 활성 관계가 허용하는 종류가 하나일 때만 그 종류를 제안합니다. `.linkConcept(id:revision:)`은 기존 개념을 수정하지 않습니다. 근거 위치를 더할 때는 `as: .mention`, 별칭까지 더할 때는 `as: .mentionAndAlias`를 선택합니다. 두 경우 모두 개념의 판본이 바뀔 수 있습니다.
+
+**직접 작성**
 
 ```swift
 import FolioCore
@@ -234,13 +280,15 @@ let page = try await session.knowledgeGraphNodes(query: "인출 연습")
 
 목록은 기본 50개·최대 100개이며 `nextCursor`로 이어 읽습니다. cursor는 자료함·검색어·종류·자료 범위·원문/스키마 revision에 결속합니다. 변경 후 거부된 cursor를 다른 scope에 재사용하지 말고 첫 페이지부터 같은 범위를 다시 읽습니다. `complete`·`diagnostics`는 빈 결과와 별도로 확인합니다.
 
-관계 정의는 `readKnowledgeProfile()`로 읽습니다. 정의가 없으면 호스트가 `FolioKnowledgeProfile.personal`의 저장 계획을 `prepareKnowledgeProfile(_:expectedRevision:operationID:)`로 준비하고 정확한 계획을 검토한 뒤 `executeKnowledgeProfile`로 실행합니다. 기존 사용자 정의는 읽은 프로필에 보존합니다. 프로필과 관계는 별개 파일의 별개 저장이며 하나의 원자 작업으로 표시하지 않습니다. 프로필 응답을 잃으면 같은 `operationID`의 `knowledgeProfileOperationStatus`를 조회합니다.
+관계 정의는 `readKnowledgeProfile()`로 읽습니다. 정의가 없으면 호스트가 `OntologyProfile.personal`의 저장 계획을 `prepareKnowledgeProfile(_:expectedRevision:operationID:)`로 준비하고 정확한 계획을 검토한 뒤 `executeKnowledgeProfile`로 실행합니다. 기존 사용자 정의는 읽은 프로필에 보존합니다. 프로필과 관계는 별개 파일의 별개 저장이며 하나의 원자 작업으로 표시하지 않습니다. 프로필 응답을 잃으면 같은 `operationID`의 `knowledgeProfileOperationStatus`를 조회합니다.
 
 binary 관계는 기존 Assertion의 `form`을 사용합니다. 양쪽 concept endpoint ID를 `conceptIDs`에도 포함하고 사용자가 관계의 방향·뜻·대상을 검토한 상태를 보존합니다.
 
 ```swift
-let subject = FolioKnowledgeNodeReference(kind: .concept, recordID: firstConceptID)
-let target = FolioKnowledgeNodeReference(kind: .concept, recordID: secondConceptID)
+import FolioOntology
+
+let subject = RecordReference(kind: .concept, recordID: firstConceptID)
+let target = RecordReference(kind: .concept, recordID: secondConceptID)
 let assertion = FolioKnowledgeAssertion(id: UUID().uuidString.lowercased(),
   statement: .init(text: "이 개념을 두 번째 개념의 하위 개념으로 정리한다.", citations: [], origin: .unquoted),
   polarity: .affirmed, conceptIDs: [firstConceptID, secondConceptID], evidence: [],
@@ -294,7 +342,9 @@ let prepared = try await tools.call("folio_prepare",
 
 문서 경로는 선택 자료함 안에만 한정합니다. derived 온톨로지 기록은 raw 편집으로 위조·덮어쓰지 못합니다. 원문 인용은 기존 exact reader를 통과하고 private handle에 결속합니다. `folio_query`와 목록의 nextCursor를 끝까지 사용하며 coverageComplete와 이번 페이지의 complete를 구분합니다. 없는 관계를 거짓으로 해석하지 않습니다. PDF 표 구조는 `ocrUnreviewed` 관측입니다.
 
-`folio_find`·`folio_read`·`folio_query`·`folio_graph`와 `folio_export(kind: knowledgeJSONLD)`는 선택형 documentID를 받습니다. 지정하면 모든 근거가 그 문서에 속하는 기록만 다루며, 인용 없는 개인 기록이나 선택 밖 문서로 확장하지 않습니다. 결과의 selectedDocumentID와 같은 범위를 다음 페이지에도 유지합니다. 검색 근거의 documentID를 그대로 사용할 수 있습니다. sourceZIP은 전체 원문 백업이므로 문서 필터를 받지 않습니다.
+`folio_query`에 `{"name":"인출 연습"}`을 전달하면 SDK의 `knowledgeContext`를 호출합니다. 뜻이 여러 개면 `choices`에서 고른 `conceptID`를 같은 이름과 함께 보냅니다. 이름 조회는 자료함 전체에 적용되므로 `documentID`와 함께 사용할 수 없습니다. 인용은 `folio_read`에 해당 기록과 `evidenceID`를 전달해 확인합니다. 분류와 추론의 `premiseIDs`는 전제 주장 ID입니다.
+
+`folio_find`·`folio_read`·`folio_query`의 노드 조회·`folio_graph`와 `folio_export(kind: knowledgeJSONLD)`는 선택형 documentID를 받습니다. 지정하면 모든 근거가 그 문서에 속하는 기록만 다루며, 인용 없는 개인 기록이나 선택 밖 문서로 확장하지 않습니다. 결과의 selectedDocumentID와 같은 범위를 다음 페이지에도 유지합니다. 검색 근거의 documentID를 그대로 사용할 수 있습니다. sourceZIP은 전체 원문 백업이므로 문서 필터를 받지 않습니다.
 
 `prepare`는 원문을 쓰지 않습니다. 필요한 profile과 관계는 한 preview에 포함되지만 실행은 별도 source commit입니다. 준비는 기존 계정/자료함 recovery scope의 `ToolPlans`에 보존하며 세션 전환 뒤 이전 도구 객체를 재사용할 수 없습니다. 정확한 prepared edit를 private checkpoint에서 복원할 때도 기존 writer의 workspace·operation·result hash·source CAS 검사는 유지됩니다.
 
@@ -366,7 +416,7 @@ let tools = try await client.listTools()
 await transport.close()
 ```
 
-연결은 Network.framework의 TLS 1.2 PSK, ALPN `folio-mcp/1`, Bonjour `_folio-mcp._tcp`를 사용하는 전용 binding입니다. UTF-8 JSON-RPC 줄 단위 framing과 SDK의 ID·요청별 metadata·취소를 보존합니다. 일반 Streamable HTTP endpoint는 제공하지 않습니다. 최대 4 MiB/frame·8 connections, 기본 handshake 10초·idle 60초이며 인증·ALPN 불일치 시 중단합니다. 상세 이유와 출처는 [구현계획 28.6](ONTOLOGY_IMPLEMENTATION_PLAN.md#286-iosmac-mcp-연결과-수명)에 있습니다.
+연결은 Network.framework의 TLS 1.2 PSK, ALPN `folio-mcp/1`, Bonjour `_folio-mcp._tcp`를 사용하는 전용 binding입니다. UTF-8 JSON-RPC 줄 단위 framing과 SDK의 ID·요청별 metadata·취소를 보존합니다. 일반 Streamable HTTP endpoint는 제공하지 않습니다. 최대 4 MiB/frame·8 connections, 기본 handshake 10초·idle 60초이며 인증·ALPN 불일치 시 중단합니다. PSK 적용 범위는 [Apple TN3213](https://developer.apple.com/documentation/technotes/tn3213-moving-from-multipeer-connectivity-to-network-framework)을 따릅니다.
 
 iOS의 foreground·보호 데이터·현재 자료함 범위에서만 사용할 수 있습니다. 같은 iPhone에서 다른 앱으로 전환하면 Folio가 중단될 수 있습니다. 잠금·background·자료함/계정 전환에는 gate를 동기 철회하고 요청·원문 접근을 drain합니다. 같은 자료함의 foreground 복귀는 연결만 재개하며 쓰기를 자동 반복하지 않습니다. 앱 연결의 `com.folio.peer` 복구 namespace는 인증키와 분리해 키를 교체해도 기존 plan·receipt를 관측할 수 있습니다.
 
@@ -374,9 +424,9 @@ iOS의 foreground·보호 데이터·현재 자료함 범위에서만 사용할 
 
 외부 입력은 host의 file grant 또는 `folio_input` begin→append→finish로 얻는 fileID입니다. chunk 반복은 클라이언트 호스트가 처리합니다. 업로드된 Markdown은 derived 기록을 위조할 수 없습니다. evidence·OCR review·artifact handle은 원래 source/recovery scope와 revision에 묶이며 재시작 후에도 다시 검증합니다.
 
-### 선택형 주장 후보 추출
+### 질문과 지정한 근거로 주장 초안 만들기
 
-기본 추출 backend는 없습니다. 호스트가 `WikiKnowledgeAssertionExtractionProvider`를 구현해 `proposeKnowledgeAssertions(_:evidence:conceptIDs:provider:)`에 명시 전달할 때만 후보를 만듭니다. provider가 없으면 설정되지 않았다는 오류를 반환하며 직접 저장 경로는 유지됩니다. 호스트는 선택한 모델과 외부 전송 여부·이용 조건을 결정합니다.
+위의 문서 자동 제안과 별도로, 질문을 지정하는 `proposeKnowledgeAssertions`에는 기본 추출기가 없습니다. 호스트가 `WikiKnowledgeAssertionExtractionProvider`를 구현해 `proposeKnowledgeAssertions(_:evidence:conceptIDs:provider:)`에 명시 전달할 때만 후보를 만듭니다. provider가 없으면 설정되지 않았다는 오류를 반환하며 직접 저장 경로는 유지됩니다. 호스트는 선택한 모델과 외부 전송 여부·이용 조건을 결정합니다.
 
 provider에는 현재 읽은 원문 텍스트·근거 ID·표시 위치와 허용한 개념 목록, 응답 schema만 전달합니다. 자료함 URL·파일 도구·writer·승인 도구는 전달하지 않습니다. 입력은 schema를 포함해 64 KiB, 근거는 최대 64개, 출력은 64 KiB 안의 최대 8개 후보로 제한합니다. 출력은 `WikiKnowledgeAssertionProposer.responseSchemaJSON()`을 따르며 허용한 근거·개념 ID만 참조할 수 있습니다. 알 수 없는 필드, 임의 레코드 ID나 채택 상태, 원문과 다른 직접 인용은 거부합니다. 대기 전후에 원문과 개념 revision을 검사하고, 취소된 provider가 실제로 끝나기 전에는 같은 proposer의 실행 자리를 비우지 않습니다.
 
@@ -513,13 +563,3 @@ try await session.close()
 - [Apple Swift package 리소스 문서](https://developer.apple.com/documentation/xcode/bundling-resources-with-a-swift-package): 예제 리소스는 `Bundle.module`로 접근합니다.
 - [Apple iCloud capability 설정](https://developer.apple.com/documentation/xcode/configuring-icloud-services/): 호스트 타깃이 iCloud entitlement·컨테이너·서명을 설정합니다.
 - [Apple ubiquityIdentityToken 문서](https://developer.apple.com/documentation/foundation/filemanager/ubiquityidentitytoken): 토큰은 opaque 객체이고 archive byte 해시 대신 객체 동등성으로 계정 변화를 확인합니다.
-
-## 2026-10-29 구현 검증
-
-- `swift test --scratch-path /tmp/folio-sdk-build --jobs 4 --filter FolioSessionProtectionTests`: 핵심 4개 통과. 검토 후 원문 변경·재확인 후 재변경 거부와 최종 저장 해시, 초안 재실행 복원, 같은 UUID의 위치·호스트 및 늦은 편집 대상 격리, 이관 무변경, 파일 조정 도중 접근 철회를 포함합니다. 테스트는 임시 폴더의 의미 있는 한국어 문서만 사용합니다.
-- 루트 SDK를 별도 임시 Git 저장소에 캡처해 임시 버전 태그의 URL 의존성으로 `FolioCore`와 `FolioSDKUI`를 가져오는 외부 소비 앱 빌드가 통과했습니다. 이 결과는 당시 캡처한 코어·선택형 UI·기반 소스에 한정됩니다. 이후 구조 정리와 아래 후속 개선의 검증을 대신하지 않습니다. 이 태그는 검증용 임시 저장소에만 있으며 Folio 저장소의 릴리스가 아닙니다.
-- macOS 예제와 iOS Simulator 예제 앱 빌드 통과. 정상 Mac `.app`에서 자료함 만들기 → 한국어 문서 3개 목록 → 연구 노트 전체 본문·네이티브 편집 포커스를 실제 확인했습니다. 빌드·번들은 [예제 실행 helper](../Examples/FolioSDKHost/script/run_macos.sh)가 저장소 밖에 만듭니다.
-- 기존 `MacApp`의 FolioMac 빌드와 기존 FolioIOS Simulator 앱 빌드도 통과했습니다.
-- iOS 예제 런타임은 격리 시뮬레이터의 초기 OS 서비스가 `(ipc/mig) server died`로 종료돼 미확인입니다. 해당 시뮬레이터만 종료·삭제했고 기존 기기·시뮬레이터는 변경하지 않았습니다. 이번 SDK 변경으로 Apple 계정 전환 실기기 검증을 새로 통과한 것은 아닙니다.
-
-소비 방식은 [SwiftPM 의존성 정의](https://docs.swift.org/swiftpm/documentation/packagemanagerdocs/addingdependencies/)와 [Apple 패키지 통합](https://developer.apple.com/documentation/xcode/adding-package-dependencies-to-your-app), 리소스는 [Bundle.module 규약](https://developer.apple.com/documentation/xcode/bundling-resources-with-a-swift-package)을 따릅니다. 호스트의 서명·iCloud 권한은 [Apple iCloud 설정](https://developer.apple.com/documentation/xcode/configuring-icloud-services/)에 따라 앱 타깃에서 관리합니다.

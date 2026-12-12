@@ -85,7 +85,7 @@ import FolioOCR
     let pdfObject = try XCTUnwrap(completed.candidates.first { $0.concept?.name == "근거" })
     let pdfRelation = try XCTUnwrap(completed.candidates.first { $0.relation != nil })
     _ = try await reopened.reviewKnowledgeSuggestion(pdfConcept.id, source: source,
-      decision: .linkConcept(id: existingID, revision: record.revision, addAlias: false))
+      decision: .linkConcept(id: existingID, revision: record.revision, as: .mention))
     let created = try await reopened.reviewKnowledgeSuggestion(pdfObject.id, source: source,
       decision: .createConcept(name: "근거", kind: .concept, domain: "읽기"))
     let objectID = try XCTUnwrap(created.candidates.first { $0.id == pdfObject.id }?.recordID)

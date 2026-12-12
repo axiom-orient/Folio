@@ -85,7 +85,7 @@ public final class WikiAppModel {
     disconnectProvider: (@MainActor () async -> Void)? = nil,
     nearbyEnabled: Bool = true, migrateLegacyStorage: Bool = true,
     knowledgeSearchProviders: FolioKnowledgeSearchProviders? = nil,
-    knowledgeSuggestionProvider: (any WikiKnowledgeSuggestionProvider)? = nil
+    knowledgeSuggestionProvider: (any WikiKnowledgeSuggestionProvider)? = FolioOnDeviceKnowledgeSuggestions()
   ) {
     let storageAccess = FolioStorageAccess()
     let session = FolioWorkspaceSession(storageAccess: storageAccess,

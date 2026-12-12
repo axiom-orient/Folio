@@ -18,6 +18,7 @@ if includeSEMI, let sdkPath {
     .product(name: "SEMIAppIntegration", package: "SEMIProviderSDK"),
   ], path: "Sources/FolioProvider"))
   targets.append(.testTarget(name: "FolioProviderTests", dependencies: ["FolioProvider",
+    .product(name: "FolioOntology", package: "Folio"),
     .product(name: "FolioSemanticModels", package: "Folio"),
     .product(name: "FolioKnowledge", package: "Folio"),
     .product(name: "FolioKnowledgeApple", package: "Folio"),

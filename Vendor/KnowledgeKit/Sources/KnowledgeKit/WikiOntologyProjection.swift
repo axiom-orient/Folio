@@ -1,3 +1,4 @@
+import FolioOntology
 import Foundation
 
 /// Derived terminology data. Apple consumers validate and decode the evidence payloads.
@@ -16,9 +17,9 @@ public struct WikiOntologyProjectionRecord: Sendable, Equatable {
   public let id: String
   public let revision: String
   public let payload: String
-  public let labels: [WikiConceptLabel]
+  public let labels: [ConceptLabel]
   public let mentions: [WikiOntologyMentionRecord]
-  public init(id: String, revision: String, payload: String, labels: [WikiConceptLabel], mentions: [WikiOntologyMentionRecord]) {
+  public init(id: String, revision: String, payload: String, labels: [ConceptLabel], mentions: [WikiOntologyMentionRecord]) {
     self.id = id; self.revision = revision; self.payload = payload; self.labels = labels; self.mentions = mentions
   }
 }
@@ -111,10 +112,10 @@ extension WikiProjection {
       for label in record.labels {
         try Self.ontologyText(label.language, maximum: 64)
         try Self.ontologyText(label.preferred, maximum: 512)
-        guard !label.language.isEmpty, !Self.ontologyKey(label.preferred).isEmpty, label.aliases.count <= 256 else {
+        guard !label.language.isEmpty, !ConceptLabel.key(label.preferred).isEmpty, label.aliases.count <= 256 else {
           throw WikiError.invalidSource("Concept labels require language and a preferred name.")
         }
-        for alias in label.aliases { try Self.ontologyText(alias, maximum: 512); guard !Self.ontologyKey(alias).isEmpty else { throw WikiError.invalidSource("Empty concept alias.") } }
+        for alias in label.aliases { try Self.ontologyText(alias, maximum: 512); guard !ConceptLabel.key(alias).isEmpty else { throw WikiError.invalidSource("Empty concept alias.") } }
       }
       for mention in record.mentions {
         try Self.ontologyText(mention.id, maximum: 512); try Self.ontologyText(mention.sourceID, maximum: 512)
@@ -169,7 +170,7 @@ extension WikiProjection {
             .text(metadata["state"]?.stringValue ?? "accepted")])
         for label in record.labels {
           for name in [label.preferred] + label.aliases {
-            let key = Self.ontologyKey(name)
+            let key = ConceptLabel.key(name)
             let phrase: ProjectionDatabase.Value = Self.isOntologyPhrase(key) ? .text(key) : .null
             try database.execute("INSERT OR IGNORE INTO ontology_labels(record_id,label_key,phrase_key,label,language,node_kind) VALUES (?,?,?,?,?,?)",
               [.text(record.id), .text(key), phrase, .text(name), .text(label.language), nodeKind.map(ProjectionDatabase.Value.text) ?? .null])
@@ -218,7 +219,7 @@ extension WikiProjection {
     if let query { try Self.ontologyText(query, maximum: 8_192) }
     guard try database.ensureOntologyComponent() else { return ([], false) }
     let kinds = String(decoding: try JSONEncoder().encode(nodeKinds.sorted()), as: UTF8.self)
-    let term = Self.ontologyKey(query ?? "")
+    let term = ConceptLabel.key(query ?? "")
     let rows = try database.rows("""
       SELECT r.id FROM ontology_records r
       WHERE (?='' OR EXISTS(SELECT 1 FROM ontology_labels l WHERE l.record_id=r.id AND instr(l.label_key,?)>0))
@@ -240,7 +241,7 @@ extension WikiProjection {
     try Self.ontologyText(query, maximum: 8_192)
     guard try database.ensureOntologyComponent(), !sourceIDs.isEmpty else { return .init(matches: [], complete: true) }
     let scope = try Self.ontologyScope(sourceIDs)
-    let exact = Self.ontologyKey(query)
+    let exact = ConceptLabel.key(query)
     let characters = CharacterSet.alphanumerics.union(.nonBaseCharacters)
     let words = " " + exact.unicodeScalars.map { characters.contains($0) ? String($0) : " " }.joined()
       .split(whereSeparator: \.isWhitespace).joined(separator: " ") + " "
@@ -298,9 +299,6 @@ extension WikiProjection {
     let bytes = try JSONEncoder().encode(ids.sorted())
     guard bytes.count <= 1_048_576 else { throw WikiError.invalidSource("Ontology source selection exceeds 1 MiB.") }
     return String(decoding: bytes, as: UTF8.self)
-  }
-  private static func ontologyKey(_ value: String) -> String {
-    value.precomposedStringWithCanonicalMapping.lowercased().split(whereSeparator: \.isWhitespace).joined(separator: " ")
   }
   private static func isOntologyPhrase(_ value: String) -> Bool {
     let allowed = CharacterSet.alphanumerics.union(.nonBaseCharacters).union(.whitespaces)

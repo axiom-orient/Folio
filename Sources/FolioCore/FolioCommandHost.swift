@@ -1,3 +1,4 @@
+import FolioOntology
 import Foundation
 import FolioKnowledge
 import FolioKnowledgeApple
@@ -18,7 +19,7 @@ import FolioKnowledgeApple
   private let sourceRoot: URL
   private let access: FolioKnowledgeToolAccess
   private let producerID: String
-  private let origin: WikiKnowledgeProvenance.Origin
+  private let origin: KnowledgeProvenance.Origin
   private let location: FolioSourceLocation
   private let session: FolioSession
   private let bootstrapResources = FolioCommandResources()
@@ -30,11 +31,11 @@ import FolioKnowledgeApple
   private var bootstrapOwner: FolioRecoveryStore?
 
   public init(configuration: FolioConfiguration, sourceRoot: URL, access: FolioKnowledgeToolAccess,
-    producerID: String, origin: WikiKnowledgeProvenance.Origin = .modelProposal, location: FolioSourceLocation = .local) throws {
+    producerID: String, origin: KnowledgeProvenance.Origin = .modelProposal, location: FolioSourceLocation = .local) throws {
     guard sourceRoot.isFileURL, sourceRoot.path.hasPrefix("/") else { throw FolioError.invalidConfiguration }
     let root = sourceRoot.standardizedFileURL.resolvingSymlinksInPath()
     _ = try FolioStatePaths(configuration: configuration, sourceRoot: root)
-    _ = try WikiKnowledgeProvenance(origin: origin, providerID: producerID, inputDigest: String(repeating: "0", count: 64)).validated()
+    _ = try KnowledgeProvenance(origin: origin, providerID: producerID, inputDigest: String(repeating: "0", count: 64)).validated()
     self.configuration = configuration; self.sourceRoot = root; self.access = access
     self.producerID = producerID; self.origin = origin; self.location = location
     session = FolioSession(configuration: configuration)

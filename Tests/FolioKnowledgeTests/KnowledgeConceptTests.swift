@@ -1,3 +1,4 @@
+import FolioOntology
 import Foundation
 import Testing
 import FolioKnowledge
@@ -43,7 +44,7 @@ import FolioKnowledge
       .replacingOccurrences(of: "\n", with: "\r\n") + "\r\n<!-- user comment -->\r\n"
     try f.write(raw, path: plan.relativePath)
     let expected = SourceDigest.sha256(Data(raw.utf8))
-    let update = WikiKnowledgeConcept(id: value.id, labels: [WikiConceptLabel(language: "ko", preferred: "열전도율", aliases: ["thermal conductivity"])],
+    let update = WikiKnowledgeConcept(id: value.id, labels: [ConceptLabel(language: "ko", preferred: "열전도율", aliases: ["thermal conductivity"])],
       mentions: [.init(evidence: quotes[1])])
     let next = try await f.workspace.prepareKnowledgeConcept(update, relativePath: plan.relativePath,
       expectedRevision: expected, operationID: UUID())
@@ -114,7 +115,7 @@ import FolioKnowledge
     return blocks
   }
   private func concept(id: String, evidence: [WikiKnowledgeEvidence]) -> WikiKnowledgeConcept {
-    .init(id: id, domain: "physics", labels: [WikiConceptLabel(language: "ko", preferred: "열전도율")],
+    .init(id: id, domain: "physics", labels: [ConceptLabel(language: "ko", preferred: "열전도율")],
       mentions: evidence.map { .init(evidence: $0) })
   }
 }

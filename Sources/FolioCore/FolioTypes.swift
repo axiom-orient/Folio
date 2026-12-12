@@ -3,18 +3,14 @@ import FolioKnowledge
 import FolioKnowledgeApple
 
 // The SDK uses the domain's original value types, with no second codec or validation path.
-public typealias FolioKnowledgeNodeKind = WikiKnowledgeNodeKind
-public typealias FolioKnowledgeNodeReference = WikiKnowledgeNodeReference
-public typealias FolioKnowledgeProvenance = WikiKnowledgeProvenance
+public typealias FolioKnowledgeSuggestionOverview = WikiKnowledgeSuggestionOverview
+public typealias FolioKnowledgeSuggestionProvider = WikiKnowledgeSuggestionProvider
+public typealias FolioKnowledgeSuggestionInput = WikiKnowledgeSuggestionInput
+public typealias FolioKnowledgeSuggestionOutput = WikiKnowledgeSuggestionOutput
+public typealias FolioKnowledgeContext = WikiKnowledgeContext
 public typealias FolioKnowledgeConcept = WikiKnowledgeConcept
-public typealias FolioKnowledgeConceptLabel = WikiConceptLabel
 public typealias FolioKnowledgeAssertion = WikiKnowledgeAssertion
 public typealias FolioKnowledgeAssertionText = WikiKnowledgeAssertionText
-public typealias FolioKnowledgeAssertionForm = WikiKnowledgeAssertionForm
-public typealias FolioKnowledgeRelationObject = WikiKnowledgeRelationObject
-public typealias FolioKnowledgePredicateDefinition = WikiKnowledgePredicateDefinition
-public typealias FolioKnowledgeEndpointKind = WikiKnowledgeEndpointKind
-public typealias FolioKnowledgeProfile = WikiKnowledgeProfile
 public typealias FolioKnowledgeEvidence = WikiKnowledgeEvidence
 public typealias FolioKnowledgeRecordCurrentness = WikiKnowledgeRecordCurrentness
 public typealias FolioKnowledgeGraphInventory = WikiKnowledgeGraphInventory

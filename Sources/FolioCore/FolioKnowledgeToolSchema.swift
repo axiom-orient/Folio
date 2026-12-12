@@ -1,3 +1,4 @@
+import FolioOntology
 import Foundation
 import FolioKnowledge
 import FolioKnowledgeApple
@@ -47,14 +48,14 @@ struct KnowledgeToolInput {
     }
     return text
   }
-  func reference(_ key: String, required: Bool = false) throws -> WikiKnowledgeNodeReference? {
+  func reference(_ key: String, required: Bool = false) throws -> RecordReference? {
     guard let value = fields[key] else {
       if required { throw WikiError.invalidSource("\(key) 대상을 선택해 주세요.") }; return nil
     }
     guard let object = value.objectValue, Set(object.keys) == ["kind", "recordID"] else {
       throw WikiError.invalidSource("대상의 kind와 recordID가 필요합니다.")
     }
-    guard let reference = try? JSONDecoder().decode(WikiKnowledgeNodeReference.self, from: value.encoded()) else {
+    guard let reference = try? JSONDecoder().decode(RecordReference.self, from: value.encoded()) else {
       throw WikiError.invalidSource("대상의 kind와 recordID를 확인해 주세요.")
     }
     return try reference.validated()
@@ -85,6 +86,7 @@ enum KnowledgeToolSchema {
   static let all: [FolioKnowledgeToolDescriptor] = {
     let text: [String: Any] = ["type": "string", "minLength": 1, "maxLength": 8192]
     let id: [String: Any] = ["type": "string", "minLength": 1, "maxLength": 512]
+    let cursor: [String: Any] = ["type": "string", "minLength": 1, "maxLength": 16384]
     let uuid: [String: Any] = ["type": "string", "format": "uuid"]
     let ref: [String: Any] = object(["kind": ["type": "string", "enum": ["concept", "assertion"]], "recordID": id], required: ["kind", "recordID"])
     let revision: [String: Any] = ["type": "string", "pattern": "^[0-9a-f]{64}$"]
@@ -120,7 +122,11 @@ enum KnowledgeToolSchema {
     return [
       descriptor("folio_find", "Find saved personal knowledge by name, alias or text. Equal names never imply equal objects. Pages contain at most 20 matching nodes. Optional documentID restricts every source to that document and excludes unsourced personal records.", object(["query": ["type": "string", "maxLength": 8192], "kind": ["type": "string", "enum": ["concept", "class", "individual", "assertion"]], "cursor": ["type": "string", "maxLength": 16384], "documentID": id])),
       descriptor("folio_read", "Read a saved node, its revision and predicate definitions. Optional evidenceID opens that node's original through the strict reader. documentID retains a selected-document scope; stored quotation metadata is not verified text.", object(["node": ref, "evidenceID": id, "documentID": id], required: ["node"])),
-      descriptor("folio_query", "Read direct and derived relations in pages of 20. Repeat with nextCursor and the same documentID. Supply to instead of cursor for a bounded path. documentID never expands to the library. coverageComplete describes graph coverage; complete also requires the last page.", ["type": "object", "oneOf": [object(["node": ref, "cursor": ["type": "string", "minLength": 1, "maxLength": 16384], "documentID": id], required: ["node"]), object(["node": ref, "to": ref, "documentID": id], required: ["node", "to"])]]),
+      descriptor("folio_query", "Use name for an exact personal name or alias across the workspace. If ambiguous, repeat with conceptID from choices. Returns definition, claims, direct relations, conflicts, inferences and classification with premise IDs. Use folio_read for original quotations. For document scope use node with optional documentID, plus to for a bounded path. Page with nextCursor and unchanged arguments. coverageComplete describes coverage and complete also requires the last page.", ["type": "object", "oneOf": [
+        object(["name": id, "conceptID": id, "cursor": cursor], required: ["name"]),
+        object(["node": ref, "cursor": cursor, "documentID": id], required: ["node"]),
+        object(["node": ref, "to": ref, "documentID": id], required: ["node", "to"])
+      ]]),
       descriptor("folio_prepare", "Prepare one personal concept, thought, connection or retirement without changing source. Updates and retirement require the revision from folio_read. The host supplies provenance, IDs and bindings. Empty definition removes it. Review the exact preview, then execute its planID. Retry with retryPlanID alone only after needsPreparation; the intended record ID is retained.", ["type": "object", "oneOf": preparations], readOnly: false),
       descriptor("folio_execute", "Apply only a previously prepared plan within host-granted write authority. After cancellation or a lost response use folio_operation with the same planID; never blindly prepare or replay an uncertain write. Profile and relation are separate commits.", object(["planID": uuid], required: ["planID"]), readOnly: false, destructive: true),
       descriptor("folio_operation", "Observe one existing plan/operation without executing it. Omit planID to find current pending plans. committed is a durable receipt; applied lacks a receipt; uncertain must be reconciled before retry.", object(["planID": uuid])),

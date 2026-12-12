@@ -1,11 +1,15 @@
+import FolioOntology
 import FolioKnowledge
 import Foundation
 
 public enum WikiKnowledgeSuggestionDecision: Sendable {
-  case linkConcept(id: String, revision: String, addAlias: Bool)
-  case createConcept(name: String, kind: WikiKnowledgeNodeKind, domain: String)
-  case acceptRelation(predicate: WikiKnowledgePredicateDefinition, endpointRevisions: [String: String],
-    reversed: Bool = false, polarity: WikiKnowledgeAssertion.Polarity? = nil, conditions: [String]? = nil)
+  public enum ConceptLink: Hashable, Sendable { case reference, mention, mentionAndAlias }
+  case linkConcept(id: String, revision: String, as: ConceptLink = .reference)
+  case createConcept(name: String, kind: ConceptKind, domain: String)
+  case acceptClaim(conceptID: String, revision: String,
+    polarity: AssertionPolarity? = nil, conditions: [String]? = nil)
+  case acceptRelation(predicate: PredicateDefinition, endpointRevisions: [String: String],
+    reversed: Bool = false, polarity: AssertionPolarity? = nil, conditions: [String]? = nil)
   case reject
 }
 
@@ -50,11 +54,12 @@ extension WikiWorkspace {
     }
 
     let operationID = UUID()
+    let newID = (suggestion.pending?.isNew == true ? suggestion.pending?.recordID : nil) ?? UUID().uuidString.lowercased()
     let resultID: String
     switch decision {
     case let .createConcept(name, kind, domain):
       guard suggestion.concept != nil else { throw WikiError.changedSource }
-      resultID = (suggestion.pending?.isNew == true ? suggestion.pending?.recordID : nil) ?? UUID().uuidString.lowercased()
+      resultID = newID
       let record = WikiKnowledgeConcept(id: resultID, domain: domain,
         labels: [.init(language: "und", preferred: name)], mentions: [.init(evidence: suggestion.evidence)],
         nodeKind: kind, provenance: suggestion.provenance)
@@ -62,13 +67,16 @@ extension WikiWorkspace {
       previous = try markSuggestionPending(&run, index: index, recordID: resultID, operationID: operationID,
         source: source, previous: previous)
       _ = try await executeKnowledgeConcept(plan, idempotencyKey: id)
-    case let .linkConcept(conceptID, revision, addAlias):
+    case let .linkConcept(conceptID, revision, link):
       guard let candidate = suggestion.concept else { throw WikiError.changedSource }
       let current = try await readKnowledgeConcept(id: conceptID)
       let concept = current.concept
       guard current.revision == revision, concept.state == .accepted else { throw WikiError.changedSource }
+      resultID = conceptID
+      // Referencing a concept must not invalidate previously accepted relations.
+      guard link != .reference else { break }
       var labels = concept.labels
-      if addAlias, let first = labels.first, first.preferred != candidate.name, !first.aliases.contains(candidate.name) {
+      if link == .mentionAndAlias, let first = labels.first, first.preferred != candidate.name, !first.aliases.contains(candidate.name) {
         labels[0] = .init(language: first.language, preferred: first.preferred, aliases: first.aliases + [candidate.name])
       }
       let alreadyLinked = concept.mentions.contains { $0.evidence == suggestion.evidence }
@@ -83,7 +91,18 @@ extension WikiWorkspace {
           existingPath: current.relativePath, source: source, previous: previous)
         _ = try await executeKnowledgeConcept(plan, idempotencyKey: id)
       }
-      resultID = conceptID
+    case let .acceptClaim(conceptID, revision, polarity, conditions):
+      guard let claim = suggestion.claim,
+        let subject = run.candidates.first(where: { $0.id == claim.subject }), subject.concept != nil,
+        subject.recordID == conceptID else { throw WikiError.invalidSource("주장의 개념을 먼저 확인해 주세요.") }
+      resultID = newID
+      let assertion = suggestion.quotedAssertion(id: resultID, conceptIDs: [conceptID], form: .text,
+        polarity: polarity ?? claim.polarity, conditions: conditions ?? claim.conditions)
+      let plan = try await prepareKnowledgeAssertion(assertion,
+        expectedConceptRevisions: [conceptID: revision], operationID: operationID)
+      previous = try markSuggestionPending(&run, index: index, recordID: resultID, operationID: operationID,
+        source: source, previous: previous)
+      _ = try await executeKnowledgeAssertion(plan, idempotencyKey: id)
     case let .acceptRelation(predicate, reviewedRevisions, reversed, polarity, conditions):
       guard let relation = suggestion.relation,
         let firstID = run.candidates.first(where: { $0.id == relation.subject })?.recordID,
@@ -97,7 +116,7 @@ extension WikiWorkspace {
       guard reviewedRevisions == revisions else { throw WikiError.changedSource }
       let schema = try knowledgeGraphSchema()
       let base = schema.profile ?? .personal
-      let profile: WikiKnowledgeProfile
+      let profile: OntologyProfile
       if let installed = base.predicate(id: predicate.id) {
         guard try installed.semanticDigest(profileID: base.profileID) == predicate.semanticDigest(profileID: base.profileID) else {
           throw WikiError.changedSource
@@ -109,15 +128,11 @@ extension WikiWorkspace {
         }
         profile = .init(predicates: base.predicates + [predicate])
       }
-      resultID = (suggestion.pending?.isNew == true ? suggestion.pending?.recordID : nil) ?? UUID().uuidString.lowercased()
-      let citation = WikiKnowledgeAssertionCitation(evidenceID: suggestion.evidence.id, quote: suggestion.evidence.text)
-      let assertion = WikiKnowledgeAssertion(id: resultID,
-        statement: .init(text: suggestion.evidence.text, citations: [citation], origin: .quoted),
-        polarity: polarity ?? relation.polarity, conceptIDs: [subjectID, objectID],
-        conditions: (conditions ?? relation.conditions).map { .init(text: $0, citations: [citation], origin: .quoted) },
-        evidence: [.init(evidence: suggestion.evidence)],
+      resultID = newID
+      let assertion = suggestion.quotedAssertion(id: resultID, conceptIDs: [subjectID, objectID],
         form: .binary(subject: .init(kind: .concept, recordID: subjectID), predicateID: predicate.id,
-          object: .node(.init(kind: .concept, recordID: objectID))), provenance: suggestion.provenance)
+          object: .node(.init(kind: .concept, recordID: objectID))),
+        polarity: polarity ?? relation.polarity, conditions: conditions ?? relation.conditions)
       _ = try await validateKnowledgeRelation(assertion, candidateProfile: profile,
         expectedSchemaRevision: schema.revision, expectedEndpointRevisions: revisions)
       let needsProfile = schema.profile != profile
@@ -149,5 +164,15 @@ extension WikiWorkspace {
     run.candidates[index].pending = .init(recordID: recordID, relativePath: existingPath ?? "notes/\(recordID).md", isNew: existingPath == nil,
       operationID: operationID, profileOperationID: profileOperationID)
     return try storeSuggestionRun(run, source: source, previous: previous)
+  }
+}
+
+private extension WikiKnowledgeSuggestion {
+  func quotedAssertion(id: String, conceptIDs: [String], form: AssertionForm,
+    polarity: AssertionPolarity, conditions: [String]) -> WikiKnowledgeAssertion {
+    let citation = WikiKnowledgeAssertionCitation(evidenceID: evidence.id, quote: evidence.text)
+    return .init(id: id, statement: .init(text: evidence.text, citations: [citation]), polarity: polarity,
+      conceptIDs: conceptIDs, conditions: conditions.map { .init(text: $0, citations: [citation]) },
+      evidence: [.init(evidence: evidence)], form: form, provenance: provenance)
   }
 }
