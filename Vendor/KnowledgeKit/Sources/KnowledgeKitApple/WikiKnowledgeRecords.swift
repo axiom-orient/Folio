@@ -323,7 +323,8 @@ extension WikiWorkspace {
 
   func prepareKnowledgeRecord(_ requested: WikiKnowledgeRecordPayload, relativePath: String?,
     expectedRevision: String?, operationID: UUID, expectedConceptRevisions: [String: String]? = nil,
-    extraction: KnowledgeRecordExtraction? = nil, graphReview: WikiKnowledgeGraphReview? = nil) async throws -> WikiPreparedEdit {
+    extraction: KnowledgeRecordExtraction? = nil, graphReview: WikiKnowledgeGraphReview? = nil,
+    supersededMentionIDs: Set<String> = []) async throws -> WikiPreparedEdit {
     try requireKnowledgeAccess()
     let key = "knowledge:" + operationID.uuidString
     guard proposalOperations.insert(key).inserted else { throw WikiError.conflict("같은 지식 기록을 저장하고 있습니다.") }
@@ -350,7 +351,7 @@ extension WikiWorkspace {
     let retiring = old.map { requested.isRetirement(of: $0.payload) } ?? false
     let payload: WikiKnowledgeRecordPayload
     if !retiring, case .concept(let concept) = requested, let old, case .concept(let previous) = old.payload {
-      payload = .concept(try Self.mergingKnowledgeConcept(concept, into: previous))
+      payload = .concept(try Self.mergingKnowledgeConcept(concept, into: previous, superseded: supersededMentionIDs))
     } else { payload = requested }
     let bindings: [String: WikiKnowledgeConceptBinding]
     if retiring, let old { bindings = try conceptBindings(in: old.record, ids: payload.conceptIDs) }
@@ -600,7 +601,20 @@ extension WikiWorkspace {
     graphBinding: WikiKnowledgeGraphBinding?) throws -> WikiOntologyRecord {
     var fields = old?.fields ?? [:]
     guard let typed = try WikiJSONValue.parse(payload.data()).objectValue else { throw WikiError.invalidSource("지식 레코드를 직렬화하지 못했습니다.") }
-    if case .concept = payload, typed["definition"] == nil { fields.removeValue(forKey: "definition") }
+    if case .concept(let concept) = payload {
+      if typed["definition"] == nil { fields.removeValue(forKey: "definition") }
+      // Keep the original quotation, location and provenance outside the active premise set.
+      if let previous = fields["mentions"]?.arrayValue {
+        let active = Set(concept.mentions.map { $0.evidence.id })
+        let archived = previous.filter { row in
+          guard let id = row.objectValue?["evidence"]?.objectValue?["id"]?.stringValue else { return false }
+          return !active.contains(id)
+        }
+        if !archived.isEmpty {
+          fields["supersededMentions"] = .array((fields["supersededMentions"]?.arrayValue ?? []) + archived)
+        }
+      }
+    }
     if case .assertion = payload {
       for key in ["value", "unit", "edition", "form", "revises"] where typed[key] == nil { fields.removeValue(forKey: key) }
       if let form = typed["form"],
@@ -728,7 +742,8 @@ extension WikiWorkspace {
     return try values.map { try $0.savedCitationMarkdown(from: path) }.joined(separator: "\n\n") + "\n"
   }
 
-  static func mergingKnowledgeConcept(_ requested: WikiKnowledgeConcept, into old: WikiKnowledgeConcept) throws -> WikiKnowledgeConcept {
+  private static func mergingKnowledgeConcept(_ requested: WikiKnowledgeConcept, into old: WikiKnowledgeConcept,
+    superseded: Set<String>) throws -> WikiKnowledgeConcept {
     let hostPersonalEdit = (old.provenance?.origin == .modelProposal || old.provenance?.origin == .automation)
       && requested.provenance == old.provenance
       && old.mentions.isEmpty && requested.mentions.isEmpty
@@ -745,7 +760,7 @@ extension WikiWorkspace {
         labels[index] = .init(language: label.language, preferred: label.preferred, aliases: aliases.filter { $0 != label.preferred })
       } else { labels.append(label) }
     }
-    var mentions = old.mentions
+    var mentions = old.mentions.filter { !superseded.contains($0.evidence.id) }
     for mention in requested.mentions {
       if let index = mentions.firstIndex(where: { $0.evidence.id == mention.evidence.id }) {
         guard mentions[index].evidence == mention.evidence else { throw WikiError.changedSource }; mentions[index] = mention

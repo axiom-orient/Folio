@@ -122,6 +122,43 @@ import Testing
     await #expect(throws: WikiError.changedSource) { try await fixture.workspace.knowledgeSuggestionReview(for: source) }
   }
 
+  @Test func reviewingANewLocationArchivesOnlyTheSupersededOriginal() async throws {
+    let fixture = try KnowledgeFixture(); defer { fixture.remove() }
+    let workspace = fixture.workspace
+    func propose(_ id: String, _ heading: String) async throws -> WikiKnowledgeSuggestion {
+      try fixture.write("---\nid: \(id)\n---\n# \(heading)\n간격 반복은 반복 학습의 한 방식이다.\n", path: "notes/\(id).md")
+      let source = try #require(try await workspace.knowledgeSuggestionSources(documentID: id).first)
+      let result = try await workspace.generateKnowledgeSuggestions(for: source, provider: StudyProvider())
+      return try #require(result.candidates.first { $0.concept?.name == "간격 반복" })
+    }
+    let old = try await propose("study", "이전")
+    let saved = try await workspace.reviewKnowledgeSuggestion(old.id, source: old.evidence.source,
+      decision: .createConcept(name: "간격 반복", kind: .concept, domain: "학습"))
+    let id = try #require(saved.candidates.first { $0.id == old.id }?.recordID)
+    let first = try await workspace.readKnowledgeConcept(id: id)
+    let independent = try await propose("other", "별도 근거")
+    _ = try await workspace.reviewKnowledgeSuggestion(independent.id, source: independent.evidence.source,
+      decision: .linkConcept(id: id, revision: first.revision, as: .mention))
+    let current = try await workspace.readKnowledgeConcept(id: id)
+    let fresh = try await propose("study", "변경")
+    await #expect(throws: WikiError.changedSource) {
+      try await workspace.reviewKnowledgeSuggestion(fresh.id, source: fresh.evidence.source,
+        decision: .linkConcept(id: id, revision: current.revision, as: .reference))
+    }
+    await #expect(throws: WikiError.changedSource) {
+      try await workspace.reviewKnowledgeSuggestion(fresh.id, source: fresh.evidence.source,
+        decision: .linkConcept(id: id, revision: first.revision, as: .mention))
+    }
+    _ = try await workspace.reviewKnowledgeSuggestion(fresh.id, source: fresh.evidence.source,
+      decision: .linkConcept(id: id, revision: current.revision, as: .mention))
+    let updated = try await workspace.readKnowledgeConcept(id: id)
+    #expect(updated.concept.mentions.map(\.evidence) == [independent.evidence, fresh.evidence])
+    let history = try #require(updated.record.fields["supersededMentions"])
+    let previous = try JSONDecoder().decode([WikiKnowledgeConceptMention].self, from: history.encoded())
+    #expect(previous == first.concept.mentions)
+    await workspace.close()
+  }
+
   @Test func verbatimClaimRequiresReviewedConceptAndPreservesConditions() async throws {
     let fixture = try KnowledgeFixture(); defer { fixture.remove() }
     let workspace = fixture.workspace

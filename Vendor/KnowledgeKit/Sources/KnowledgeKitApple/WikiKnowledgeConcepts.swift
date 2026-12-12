@@ -38,6 +38,14 @@ public struct WikiKnowledgeConcept: Codable, Hashable, Sendable, Identifiable {
   }
   private enum CodingKeys: String, CodingKey { case id = "recordID", domain, labels, mentions, state, nodeKind, definition, provenance }
 
+  /// A source ID binds the workspace, owner, path and kind. Its revision binds the original bytes.
+  package func supersededMentionIDs(by source: WikiKnowledgeSource) -> Set<String> {
+    Set(mentions.compactMap { mention in
+      let previous = mention.evidence.source
+      return previous.id == source.id && previous.indexRevision != source.indexRevision ? mention.evidence.id : nil
+    })
+  }
+
   package func withState(_ state: State) -> Self {
     .init(id: id, domain: domain, labels: labels, mentions: mentions, state: state,
       nodeKind: nodeKind, definition: definition, provenance: provenance)

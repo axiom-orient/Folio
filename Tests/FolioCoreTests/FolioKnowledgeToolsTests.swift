@@ -108,6 +108,47 @@ import FolioKnowledgeApple
     try await session.close()
   }
 
+  @Test func queryKeepsFieldsOnTheirClaimAndLinksQuotedFieldsWithoutText() async throws {
+    let f = try ToolFixture(); defer { f.remove() }
+    let quote = "개정판 야간 기준 37 분"
+    try Data("---\nid: note\n---\n# 시간\n\(quote)\n".utf8).write(to: f.root.appendingPathComponent("notes/note.md"))
+    let session = try await f.open()
+    let evidence = try #require(try await session.knowledgeAnswer("야간 기준").evidence.first)
+    let concept = WikiKnowledgeConcept(id: "duration", labels: [.init(language: "ko", preferred: "소요 시간")],
+      mentions: [], provenance: .init(origin: .userAuthored))
+    _ = try await session.executeKnowledgeConcept(session.prepareKnowledgeConcept(concept, operationID: UUID()))
+    func written(_ text: String) -> WikiKnowledgeAssertionText { .init(text: text, citations: [], origin: .unquoted) }
+    func cited(_ text: String) -> WikiKnowledgeAssertionText {
+      .init(text: text, citations: [.init(evidenceID: evidence.id, quote: quote)])
+    }
+    let personal = WikiKnowledgeAssertion(id: "estimate", statement: written("내 예상"), polarity: .affirmed,
+      conceptIDs: [concept.id], conditions: [written("주간")], value: written("1"), unit: written("시간"),
+      edition: written("초판"), evidence: [], provenance: .init(origin: .userAuthored))
+    let sourced = WikiKnowledgeAssertion(id: "reported", statement: cited(quote), polarity: .affirmed,
+      conceptIDs: [concept.id], conditions: [cited("야간")], value: cited("37"), unit: cited("분"),
+      edition: cited("개정판"), evidence: [.init(evidence: evidence)])
+    for claim in [personal, sourced] {
+      _ = try await session.executeKnowledgeAssertion(session.prepareKnowledgeAssertion(claim, operationID: UUID()))
+    }
+    let result = try await object(session.knowledgeTools(), "folio_query", ["name": "소요 시간", "conceptID": concept.id])
+    let rows = try #require(result["claims"] as? [[String: Any]])
+    #expect(rows.count == 2)
+    let own = try #require(rows.first { $0["statement"] as? String == "내 예상" })
+    let quoted = try #require(rows.first { $0["statementOrigin"] as? String == "quoted" })
+    for (key, expected) in ["conditions": "주간", "value": "1", "unit": "시간", "edition": "초판"] {
+      func field(_ row: [String: Any]) -> [String: Any]? {
+        key == "conditions" ? (row[key] as? [[String: Any]])?.first : row[key] as? [String: Any]
+      }
+      #expect(field(own)?["text"] as? String == expected)
+      let link = try #require(field(quoted))
+      #expect(link["origin"] as? String == "quoted" && link["text"] == nil)
+      #expect(link["evidenceIDs"] as? [String] == [evidence.id])
+    }
+    let summary = try encode(result)
+    #expect(!summary.contains(quote))
+    try await session.close()
+  }
+
   @Test func sourceSearchHandlesRemainBoundToCurrentOriginalAfterRestart() async throws {
     let f = try ToolFixture(); defer { f.remove() }
     let original = "---\nid: original\n---\n# 회상 연습\n\n회상 연습은 배운 내용을 직접 떠올리는 개인 학습 방법이다.\n"

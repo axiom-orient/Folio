@@ -174,14 +174,18 @@ public struct Reasoner: Sendable {
     if kernel.complete { try checkHierarchy(kernel: &kernel, budget: &budget) }
     if kernel.complete { try checkRelated(kernel: &kernel, budget: &budget) }
     if !kernel.complete {
-      kernel.issues.append(.init(kind: .budgetExceeded, message: "Structural validation is incomplete at its work or depth limit."))
+      kernel.issues.append(.init(kind: .budgetExceeded, message: "Structural validation is incomplete at its work limit."))
     }
     return kernel
   }
 
   private func checkHierarchy(kernel: inout Kernel, budget: inout Budget) throws {
-    // Tarjan's pending stack includes finished siblings until their whole
-    // strongly connected component closes. Only the call depth is bounded by 16.
+    // Iterative Tarjan: the query's proof depth must not limit validation.
+    struct Frame {
+      let node: RecordReference
+      var low: Int
+      var next = 0
+    }
     for rule in [InferenceRule.broaderReachable, .subclassReachable] {
       let hierarchy = kernel.outgoing.compactMapValues { steps -> [ProofStep]? in
         let matches = steps.filter { profile.predicate(id: $0.predicateID)?.rule == rule }
@@ -190,39 +194,49 @@ public struct Reasoner: Sendable {
       var order: [RecordReference: Int] = [:]
       var stack: [RecordReference] = []
       var pending = Set<RecordReference>()
-      func visit(_ node: RecordReference, depth: Int) throws -> Int? {
-        guard depth <= 16, try budget.consume() else { return nil }
+      var frames: [Frame] = []
+      func enter(_ node: RecordReference) {
         let index = order.count
         order[node] = index
         stack.append(node)
         pending.insert(node)
-        var low = index
-        for step in hierarchy[node] ?? [] {
-          guard try budget.consume() else { return nil }
-          if let seen = order[step.object] {
-            if pending.contains(step.object) { low = min(low, seen) }
-          } else {
-            guard let child = try visit(step.object, depth: depth + 1) else { return nil }
-            low = min(low, child)
+        frames.append(Frame(node: node, low: index))
+      }
+      for root in hierarchy.keys.sorted(by: { $0.id < $1.id }) where order[root] == nil {
+        guard try budget.consume() else { kernel.complete = false; return }
+        enter(root)
+        while let frame = frames.last {
+          let steps = hierarchy[frame.node] ?? []
+          if frame.next < steps.count {
+            guard try budget.consume() else { kernel.complete = false; return }
+            let child = steps[frame.next].object
+            let i = frames.count - 1
+            frames[i].next += 1
+            if let seen = order[child] {
+              if pending.contains(child) { frames[i].low = min(frame.low, seen) }
+            } else {
+              guard try budget.consume() else { kernel.complete = false; return }
+              enter(child)
+            }
+            continue
           }
-        }
-        guard low == index else { return low }
-        var component = Set<RecordReference>()
-        repeat {
-          let member = stack.removeLast()
-          pending.remove(member)
-          component.insert(member)
-        } while !component.contains(node)
-        if component.count > 1 || hierarchy[node]?.contains(where: { $0.object == node }) == true {
+          frames.removeLast()
+          if let parent = frames.last {
+            frames[frames.count - 1].low = min(parent.low, frame.low)
+          }
+          guard frame.low == order[frame.node] else { continue }
+          var component = Set<RecordReference>()
+          repeat {
+            let member = stack.removeLast()
+            pending.remove(member)
+            component.insert(member)
+          } while !component.contains(frame.node)
+          guard component.count > 1 || steps.contains(where: { $0.object == frame.node }) else { continue }
           let ids = component.flatMap { hierarchy[$0] ?? [] }.filter { component.contains($0.object) }.map(\.assertionID)
           kernel.cyclic.formUnion(component)
           kernel.issues.append(.init(kind: .hierarchyCycle, assertionIDs: ids.sorted(),
             message: "A local hierarchy contains a cycle; its nodes are excluded from inference."))
         }
-        return low
-      }
-      for root in hierarchy.keys.sorted(by: { $0.id < $1.id }) where order[root] == nil {
-        guard try visit(root, depth: 0) != nil else { kernel.complete = false; return }
       }
     }
   }
@@ -235,16 +249,16 @@ public struct Reasoner: Sendable {
         // Record every predecessor, including alternative proofs of an already
         // reached node. Walk back only from the disputed endpoint.
         var incoming: [RecordReference: [ProofStep]] = [:]
-        var queue = [(start, 0)]
+        var queue = [start]
         var seen: Set<RecordReference> = [start]
         var cursor = 0
         while cursor < queue.count {
-          let (node, depth) = queue[cursor]; cursor += 1
+          let node = queue[cursor]; cursor += 1
           for step in kernel.outgoing[node] ?? [] where profile.predicate(id: step.predicateID)?.rule == .broaderReachable {
-            guard depth < 16, try budget.consume() else { kernel.complete = false; return }
+            guard try budget.consume() else { kernel.complete = false; return }
             incoming[step.object, default: []].append(step)
             if step.object != end, seen.insert(step.object).inserted {
-              queue.append((step.object, depth + 1))
+              queue.append(step.object)
             }
           }
         }
@@ -331,7 +345,11 @@ public struct Reasoner: Sendable {
       guard target == nil || state.node == target else { return true }
       let key = target == nil ? state.predicateID + "|" + state.node.id : "target"
       let count = proofs[key, default: 0]
-      guard count < maximumPaths else { complete = false; truncated = true; return false }
+      // A hidden proof can be the only one whose continuation is not denied.
+      guard count < maximumPaths else {
+        complete = false; truncated = true
+        return target == nil && !kernel.excluded.isEmpty
+      }
       proofs[key] = count + 1
       result.append(.init(subject: incoming ? state.node : start, predicateID: state.predicateID, object: incoming ? start : state.node,
         direct: state.steps.count == 1 && !state.steps[0].reversed, proof: state.steps))

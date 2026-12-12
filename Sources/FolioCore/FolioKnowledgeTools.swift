@@ -307,11 +307,19 @@ import FolioKnowledgeApple
       value["subject"] = referenceJSON(subject); value["predicateID"] = predicateID
       if let target = object.node { value["object"] = referenceJSON(target) } else { value["valueField"] = true }
     }
-    value["conditions"] = assertion.conditions.map { field -> [String: Any] in
+    func fieldJSON(_ field: WikiKnowledgeAssertionText) -> [String: Any] {
       var entry: [String: Any] = ["origin": field.origin.rawValue]
-      if field.origin == .unquoted { entry["text"] = field.text }
+      if field.origin == .unquoted {
+        entry["text"] = field.text
+      } else {
+        entry["evidenceIDs"] = (try? assertion.sourceEvidence(for: field).map(\.id)) ?? []
+      }
       return entry
     }
+    value["conditions"] = assertion.conditions.map(fieldJSON)
+    value["value"] = assertion.value.map(fieldJSON)
+    value["unit"] = assertion.unit.map(fieldJSON)
+    value["edition"] = assertion.edition.map(fieldJSON)
     return value
   }
   func stepJSON(_ step: ProofStep) -> [String: Any] {

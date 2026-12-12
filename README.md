@@ -4,7 +4,7 @@ Folio는 Mac·iPhone·iPad에서 쓰는 개인 온톨로지 라이브러리와 �
 
 ## 라이브러리
 
-앱과 SDK는 iOS·iPadOS 17부터 지식 작성, 조회, 추론, 모순 확인과 일반 OCR을 지원합니다. PDF 표·구조 인식은 26 이상, Apple 기기 내 자동 추출은 26.4 이상에서 Apple Intelligence를 사용할 수 있을 때 동작합니다. 독립 온톨로지 코어는 iOS 16부터 사용할 수 있습니다.
+독립 온톨로지 코어, SDK, 앱의 최소 버전은 iOS·iPadOS 17입니다. SDK와 앱은 지식 작성, 조회, 추론, 모순 확인과 일반 OCR을 지원합니다. PDF 표·구조 인식은 26 이상, Apple 기기 내 자동 추출은 26.4 이상에서 Apple Intelligence를 사용할 수 있을 때 동작합니다.
 
 | 필요한 기능 | 사용할 제품 |
 | --- | --- |
@@ -43,12 +43,12 @@ if let concept = context.concept {
 
 ## 소스 배포와 빌드
 
-[GitHub Releases · v0.7.2](https://github.com/axiom-orient/Folio/releases/tag/v0.7.2)에서 **Folio-0.7.2-source.bundle**와 **Folio-0.7.2-SHA256SUMS.txt**를 받습니다. 소스 bundle에는 Git 이력과 LFS 포인터를 담고, 검색/OCR 모델·토크나이저와 OCR 네이티브 런타임은 첫 빌드 전에 LFS에서 받습니다. 설치용 앱·DMG·IPA는 제공하지 않습니다. [배포 범위·체크섬·검증](docs/RELEASE.md) · [화면과 사용 흐름](docs/FOLIO_REDESIGN.md)
+[GitHub Releases · v0.8.0](https://github.com/axiom-orient/Folio/releases/tag/v0.8.0)에서 **Folio-0.8.0-source.bundle**와 **Folio-0.8.0-SHA256SUMS.txt**를 받습니다. 소스 bundle에는 Git 이력과 LFS 포인터를 담고, 검색/OCR 모델·토크나이저와 OCR 네이티브 런타임은 첫 빌드 전에 LFS에서 받습니다. 설치용 앱·DMG·IPA는 제공하지 않습니다. [배포 범위·체크섬·검증](docs/RELEASE.md) · [화면과 사용 흐름](docs/FOLIO_REDESIGN.md)
 
 Xcode 27.2에서 확인했으며 macOS 27 / iOS·iPadOS 17 이상을 대상으로 합니다. 앱과 선택형 OCR 런타임은 Apple Silicon Mac·iOS arm64·Simulator arm64를 제공합니다. Git으로 받으면 Git LFS를 설치한 뒤 모델을 내려받습니다.
 
 ```sh
-GIT_LFS_SKIP_SMUDGE=1 git clone --branch v0.7.2 https://github.com/axiom-orient/Folio.git
+GIT_LFS_SKIP_SMUDGE=1 git clone --branch v0.8.0 https://github.com/axiom-orient/Folio.git
 cd Folio
 python3 script/git_storage.py setup
 python3 script/git_storage.py prepare

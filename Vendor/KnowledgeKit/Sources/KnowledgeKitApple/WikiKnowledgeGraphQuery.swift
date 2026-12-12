@@ -393,9 +393,9 @@ extension WikiWorkspace {
         if case .binary(let subject, _, let object)? = index.form {
           incident[subject, default: []].append(document.id)
           if let target = object.node, target != subject { incident[target, default: []].append(document.id) }
-        } else {
-          for id in Set(index.conceptIDs).sorted() { thoughts[id, default: []].append(document.id) }
         }
+        // A relationship can also be a claim about a third concept.
+        for id in index.conceptIDs { thoughts[id, default: []].append(document.id) }
         if let previous = index.revises { successors[previous, default: []].append(document.id) }
       }
     }
@@ -418,17 +418,15 @@ extension WikiWorkspace {
     }
     // Seeds are already queued; include them before expanding any relations.
     for seed in pending { include(seed) }
-    // An assertion's own endpoints identify the selected record without
-    // expanding its neighborhood through records that do not refer to it.
-    for seed in pending where seed.kind == .assertion && selected.contains(seed.recordID) {
-      if case .binary(let subject, _, let object)? = indexes[seed.recordID]?.form {
-        _ = retain(subject)
-        if let target = object.node { _ = retain(target) }
-      }
-    }
     while offset < pending.count {
       try Task.checkCancellation()
       let reference = pending[offset]; offset += 1
+      // A selected or tagged assertion needs its own endpoints for validation.
+      // They do not expand the query to unrelated neighbors.
+      if reference.kind == .assertion, case .binary(let subject, _, let object)? = indexes[reference.recordID]?.form {
+        _ = retain(subject)
+        if let target = object.node { _ = retain(target) }
+      }
       for id in incident[reference] ?? [] {
         include(.init(kind: .assertion, recordID: id))
         guard selected.contains(id), let index = indexes[id],

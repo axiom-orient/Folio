@@ -1,6 +1,6 @@
 # Folio SwiftPM SDK
 
-Folio SDK는 Apple 앱에서 개인 개념과 주장을 기록하고, 원문에서 관계 후보를 찾고, 채택한 지식과 그 근거를 조회하는 라이브러리입니다. Swift tools 6.3과 Swift 6을 사용합니다. 루트 SDK는 iOS·iPadOS 17 이상과 macOS 27 이상, 독립 패키지 `Ontology/`는 iOS 16·macOS 13 이상을 대상으로 합니다.
+Folio SDK는 Apple 앱에서 개인 개념과 주장을 기록하고, 원문에서 관계 후보를 찾고, 채택한 지식과 그 근거를 조회하는 라이브러리입니다. Swift tools 6.3과 Swift 6을 사용합니다. SDK와 독립 온톨로지 패키지는 모두 iOS·iPadOS 17 이상을 지원합니다. Mac에서는 SDK는 macOS 27, 독립 패키지는 macOS 13부터 사용할 수 있습니다.
 
 ## 제품과 의존 방향
 
@@ -26,7 +26,7 @@ v0.5.0부터 `FolioUI`도 검색 모델 제품에 의존하지 않습니다. `Wi
 
 ## 소비 방법
 
-Xcode의 Add Package Dependencies에서 배포된 Folio 저장소 URL과 버전 요구사항을 지정하고 `FolioCore`, 필요한 경우 `FolioSDKUI`를 앱 타깃에 추가합니다. 이 문서는 v0.7.2 기준입니다. 개념 종류·관계 정의·명제 타입을 직접 쓰는 타깃에는 `FolioOntology`도 추가합니다. 공개 배포 파일과 빌드는 [릴리스 안내](RELEASE.md)를 따릅니다.
+Xcode의 Add Package Dependencies에서 배포된 Folio 저장소 URL과 버전 요구사항을 지정하고 `FolioCore`, 필요한 경우 `FolioSDKUI`를 앱 타깃에 추가합니다. 이 문서는 v0.8.0 기준입니다. 작성자와 모델의 출처를 나타내는 `KnowledgeProvenance`를 직접 사용하는 타깃은 `FolioKnowledge`를 추가하고 가져옵니다. 출처가 잘못되면 `WikiError.invalidSource`를 던집니다. 개념 종류·관계 정의·명제 타입을 직접 쓰는 타깃에는 `FolioOntology`도 추가합니다. 공개 배포 파일과 빌드는 [릴리스 안내](RELEASE.md)를 따릅니다.
 
 개발 중에는 한 Folio checkout만 local package로 추가해도 됩니다. [독립 예제](../Examples/FolioSDKHost/README.md)의 `.package(path: "../..")`는 이 개발 소비를 보여 주며 루트 SDK가 예제에 의존하는 것은 아닙니다. 버전 기반 소비를 위해 루트 SDK 그래프에는 filesystem package dependency가 없습니다.
 
@@ -262,6 +262,8 @@ for source in sources {
 
 PDF 표·문서 구조를 인식하는 `knowledgePDFStructure(_:)`와 `inspectKnowledgePDFTables(for:pageIndex:)`는 iOS·iPadOS 26 미만에서 `WikiError.unavailable`을 반환합니다. 일반 텍스트 인식과 저장한 인용 열기는 계속 사용할 수 있습니다.
 
+기존 개념에 새 위치를 채택할 때는 `linkConcept(id:revision:as:)`에 검토한 개념 판본과 `.mention` 또는 `.mentionAndAlias`를 전달합니다. 같은 원문의 이전 판본에 연결된 위치는 레코드의 `supersededMentions`에 보존하고 계산에서 제외합니다. `.reference`는 근거를 바꾸지 않습니다. 정의에 쓰인 인용이나 다른 원문의 유효하지 않은 인용은 별도 검토가 필요합니다.
+
 한 번에 기본 8개 배치를 처리합니다. `finished`가 거짓이면 같은 원본으로 다시 호출해 이어갑니다. 완료 뒤에도 `incomplete`가 참일 수 있으므로 `pdfInputIssues`와 함께 확인합니다. `knowledgeSuggestionReview(for:)`는 기존 결과를 읽습니다. 사용자가 원문을 확인한 뒤 `reviewKnowledgeSuggestion(_:source:decision:)`으로 기존 개념 연결, 새 개념 작성, 주장·관계 채택 또는 제외를 선택합니다. `.acceptClaim(conceptID:revision:)`에는 사용자가 연결한 개념의 ID와 검토한 판본을 전달합니다. `.acceptRelation`에는 양쪽 개념의 판본을 전달합니다.
 
 `candidate.proposedKind(in: review.candidates)`는 활성 관계가 허용하는 종류가 하나일 때만 그 종류를 제안합니다. `.linkConcept(id:revision:)`은 기존 개념을 수정하지 않습니다. 근거 위치를 더할 때는 `as: .mention`, 별칭까지 더할 때는 `as: .mentionAndAlias`를 선택합니다. 두 경우 모두 개념의 판본이 바뀔 수 있습니다.
@@ -349,7 +351,7 @@ let prepared = try await tools.call("folio_prepare",
 
 문서 경로는 선택 자료함 안에만 한정합니다. derived 온톨로지 기록은 raw 편집으로 위조·덮어쓰지 못합니다. 원문 인용은 기존 exact reader를 통과하고 private handle에 결속합니다. `folio_query`와 목록의 nextCursor를 끝까지 사용하며 coverageComplete와 이번 페이지의 complete를 구분합니다. 없는 관계를 거짓으로 해석하지 않습니다. PDF 표 구조는 `ocrUnreviewed` 관측입니다.
 
-`folio_query`에 `{"name":"인출 연습"}`을 전달하면 SDK의 `knowledgeContext`를 호출합니다. 뜻이 여러 개면 `choices`에서 고른 `conceptID`를 같은 이름과 함께 보냅니다. 이름 조회는 자료함 전체에 적용되므로 `documentID`와 함께 사용할 수 없습니다. 인용은 `folio_read`에 해당 기록과 `evidenceID`를 전달해 확인합니다. 분류와 추론의 `premiseIDs`는 전제 주장 ID입니다.
+`folio_query`에 `{"name":"인출 연습"}`을 전달하면 SDK의 `knowledgeContext`를 호출합니다. 뜻이 여러 개면 `choices`에서 고른 `conceptID`를 같은 이름과 함께 보냅니다. 이름 조회는 자료함 전체에 적용되므로 `documentID`와 함께 사용할 수 없습니다. 주장의 조건·값·단위·판본은 각 주장에 포함됩니다. 직접 작성한 항목은 본문을, 인용한 항목은 출처 유형과 근거 ID를 제공합니다. 인용은 `folio_read`에 해당 기록과 `evidenceID`를 전달해 확인합니다. 분류와 추론의 `premiseIDs`는 전제 주장 ID입니다.
 
 `folio_find`·`folio_read`·`folio_query`의 노드 조회·`folio_graph`와 `folio_export(kind: knowledgeJSONLD)`는 선택형 documentID를 받습니다. 지정하면 모든 근거가 그 문서에 속하는 기록만 다루며, 인용 없는 개인 기록이나 선택 밖 문서로 확장하지 않습니다. 결과의 selectedDocumentID와 같은 범위를 다음 페이지에도 유지합니다. 검색 근거의 documentID를 그대로 사용할 수 있습니다. sourceZIP은 전체 원문 백업이므로 문서 필터를 받지 않습니다.
 

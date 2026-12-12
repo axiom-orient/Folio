@@ -32,6 +32,22 @@ import Testing
     await reopened.close()
   }
 
+  @Test func anAdditionalConceptFindsTheClaimWithoutBecomingAnEndpoint() async throws {
+    let f = try KnowledgeFixture(); defer { f.remove() }
+    try await installProfile(in: f)
+    for id in ["a", "b", "topic"] { try await save(personal(id, name: id), in: f) }
+    let claim = WikiKnowledgeAssertion(id: "ab",
+      statement: .init(text: "주제와 관련된 분류", citations: [], origin: .unquoted),
+      polarity: .affirmed, conceptIDs: ["a", "b", "topic"], evidence: [],
+      form: .binary(subject: ref("a"), predicateID: "urn:folio:predicate:broader", object: .node(ref("b"))),
+      provenance: .init(origin: .userAuthored))
+    _ = try await saveRelation(claim, in: f)
+    let context = try await f.workspace.knowledgeContext("topic")
+    #expect(context.complete && context.claims.map(\.id) == ["ab"])
+    #expect(context.relations.isEmpty && context.inferences.isEmpty && context.classification.isEmpty)
+    await f.workspace.close()
+  }
+
   @Test func typedRelationsRejectWrongKindsCyclesAndStaleReview() async throws {
     let f = try KnowledgeFixture(); defer { f.remove() }
     try await installProfile(in: f)

@@ -303,6 +303,11 @@ private struct FolioKnowledgeSuggestionReviewView: View {
         Text("원문 위치도 기록").tag(WikiKnowledgeSuggestionDecision.ConceptLink.mention)
         Text("원문 위치와 별칭 추가").tag(WikiKnowledgeSuggestionDecision.ConceptLink.mentionAndAlias)
       }
+      if let selected = choices.first(where: { $0.id == selectedConcept }), case .concept(let record) = selected.record,
+        !record.concept.supersededMentionIDs(by: suggestion.evidence.source).isEmpty {
+        Text(link == .reference ? "원문이 바뀌었습니다. 새 위치를 검토하고 ‘원문 위치도 기록’을 선택하세요."
+          : "이 원문의 이전 위치는 이력에 남고, 지금 확인한 위치가 새 근거가 됩니다.").foregroundStyle(.secondary)
+      }
       Button("선택한 개념에 연결") {
         guard let node = choices.first(where: { $0.id == selectedConcept }) else { return }
         save(.linkConcept(id: node.reference.recordID, revision: node.revision, as: link))

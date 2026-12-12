@@ -6,11 +6,6 @@ struct ReasonerTests {
   private let revision = String(repeating: "a", count: 64)
 
   @Test func relationCodecAndMeaningKeepPresentationSeparateFromSemantics() throws {
-    #expect(throws: OntologyError.self) { try KnowledgeProvenance(origin: .modelProposal).validated() }
-    #expect(throws: OntologyError.self) {
-      try KnowledgeProvenance(origin: .userAuthored, providerID: "model.v1", inputDigest: revision).validated()
-    }
-    _ = try KnowledgeProvenance(origin: .modelProposal, providerID: "model.v1", inputDigest: revision).validated()
     let subject = ref("retrieval")
     let form = AssertionForm.binary(subject: subject,
       predicateID: "urn:folio:predicate:broader", object: .node(ref("learning")))
@@ -175,6 +170,56 @@ struct ReasonerTests {
     #expect(Set(incoming.relations.map(\.subject)) == [ref("d"), ref("b"), ref("c")])
     let limited = try rules.validate(maximumWork: validation.work - 1)
     #expect(limited.truncated && !limited.complete && limited.work == validation.work - 1)
+  }
+
+  @Test func validationChecksDeepHierarchiesInBothIDOrders() throws {
+    let ids = (10...27).map(String.init)
+    let nodes = ids.map { vertex($0) }
+    for chain in [ids, Array(ids.reversed())] {
+      let edges = try zip(chain, chain.dropFirst()).map { try edge("e" + $0, $0, $1, "broader") }
+      let rules = Reasoner(nodes: nodes, premises: edges)
+      #expect(try rules.validate().valid)
+      let result = try rules.relations(from: ref(chain[0]))
+      #expect(result.truncated && result.relations.count == 16)
+      let related = try edge("mixed", chain[0], chain[17], "related")
+      let conflict = try Reasoner(nodes: nodes, premises: edges + [related]).validate()
+      #expect(conflict.complete && conflict.issues.first?.kind == .relatedHierarchyConflict)
+      let loop = try edge("loop", chain[17], chain[0], "broader")
+      let cycle = try Reasoner(nodes: nodes, premises: edges + [loop]).validate()
+      #expect(cycle.complete && cycle.issues.first?.assertionIDs.count == 18)
+    }
+  }
+
+  @Test func fourthProofCanBeTheOnlyValidContinuation() throws {
+    let branches = ["b1", "b2", "b3", "b4"]
+    let nodes = (branches + ["a", "d", "e"]).map { vertex($0) }
+    var edges = [try edge("de", "d", "e", "broader")]
+    for b in branches {
+      edges += try [edge("a" + b, "a", b, "broader"), edge(b + "d", b, "d", "broader")]
+      if b == "b4" { continue }
+      let denied = try edge(b + "e", b, "e", "broader")
+      edges.append(.init(assertionID: denied.assertionID, revision: revision, subject: denied.subject,
+        predicateID: denied.predicateID, object: denied.object, predicateSemanticDigest: denied.predicateSemanticDigest,
+        polarity: .negated))
+    }
+    let rules = Reasoner(nodes: nodes, premises: edges)
+    let path = try #require(try rules.paths(from: ref("a"), to: ref("e")).paths.first)
+    #expect(path.steps.map(\.assertionID) == ["ab4", "b4d", "de"])
+    let result = try rules.relations(from: ref("a"))
+    #expect(result.truncated && result.relations.count { $0.object == ref("d") } == 3)
+    #expect(result.relations.first { $0.object == ref("e") }?.proof == path.steps)
+    let inverse = try rules.neighborhood(from: ref("e")).classification
+    #expect(inverse.relations.first { $0.subject == ref("a") }?.proof == path.steps)
+
+    // Mirror the graph so that incoming classification must keep the fourth proof too.
+    let reversed = try edges.map { edge in
+      RelationPremise(assertionID: edge.assertionID, revision: revision, subject: try #require(edge.object.node),
+        predicateID: edge.predicateID, object: .node(edge.subject), predicateSemanticDigest: edge.predicateSemanticDigest,
+        polarity: edge.polarity)
+    }
+    let classification = try Reasoner(nodes: nodes, premises: reversed).neighborhood(from: ref("a")).classification
+    let proof = classification.relations.first { $0.subject == ref("e") }?.proof
+    #expect(proof?.map(\.assertionID) == ["de", "b4d", "ab4"])
   }
 
   private func ref(_ id: String, _ kind: RecordReference.Kind = .concept) -> RecordReference {

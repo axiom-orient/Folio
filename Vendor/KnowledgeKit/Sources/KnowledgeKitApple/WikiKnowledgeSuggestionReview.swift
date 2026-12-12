@@ -69,24 +69,36 @@ extension WikiWorkspace {
       _ = try await executeKnowledgeConcept(plan, idempotencyKey: id)
     case let .linkConcept(conceptID, revision, link):
       guard let candidate = suggestion.concept else { throw WikiError.changedSource }
-      let current = try await readKnowledgeConcept(id: conceptID)
-      let concept = current.concept
-      guard current.revision == revision, concept.state == .accepted else { throw WikiError.changedSource }
       resultID = conceptID
-      // Referencing a concept must not invalidate previously accepted relations.
-      guard link != .reference else { break }
+      if link == .reference {
+        let current = try await readKnowledgeConcept(id: conceptID)
+        guard current.revision == revision, current.concept.state == .accepted else { throw WikiError.changedSource }
+        break
+      }
+      // Only a reviewed new location can supersede old mentions. The writer rechecks all retained evidence.
+      guard let current = try await knowledgeConceptInventory(matching: nil, conceptID: conceptID).records.first,
+        current.revision == revision, current.concept.state == .accepted else { throw WikiError.changedSource }
+      let concept = current.concept
+      let replaced = concept.supersededMentionIDs(by: suggestion.evidence.source)
+      let active = concept.mentions.filter { !replaced.contains($0.evidence.id) }
+      guard !concept.mentions.contains(where: { $0.isDefinition && replaced.contains($0.evidence.id) }),
+        !(concept.definition?.citations.contains { replaced.contains($0.evidenceID) } ?? false) else {
+        throw WikiError.conflict("이전 원문을 인용한 정의를 먼저 검토해 주세요.")
+      }
       var labels = concept.labels
       if link == .mentionAndAlias, let first = labels.first, first.preferred != candidate.name, !first.aliases.contains(candidate.name) {
         labels[0] = .init(language: first.language, preferred: first.preferred, aliases: first.aliases + [candidate.name])
       }
-      let alreadyLinked = concept.mentions.contains { $0.evidence == suggestion.evidence }
-      if !alreadyLinked || labels != concept.labels {
+      let alreadyLinked = active.contains { $0.evidence == suggestion.evidence }
+      if alreadyLinked && labels == concept.labels && replaced.isEmpty {
+        _ = try readKnowledgeEvidence(active.map(\.evidence))
+      } else {
         let mention = WikiKnowledgeConceptMention(evidence: suggestion.evidence, proposalProvenance: suggestion.provenance)
         let record = WikiKnowledgeConcept(id: conceptID, domain: concept.domain, labels: labels,
-          mentions: alreadyLinked ? concept.mentions : concept.mentions + [mention], nodeKind: concept.nodeKind,
+          mentions: alreadyLinked ? active : active + [mention], nodeKind: concept.nodeKind,
           definition: concept.definition, provenance: concept.provenance)
-        let plan = try await prepareKnowledgeConcept(record, relativePath: current.relativePath, expectedRevision: revision,
-          operationID: operationID)
+        let plan = try await prepareKnowledgeRecord(.concept(record), relativePath: current.relativePath,
+          expectedRevision: revision, operationID: operationID, supersededMentionIDs: replaced)
         previous = try markSuggestionPending(&run, index: index, recordID: conceptID, operationID: operationID,
           existingPath: current.relativePath, source: source, previous: previous)
         _ = try await executeKnowledgeConcept(plan, idempotencyKey: id)

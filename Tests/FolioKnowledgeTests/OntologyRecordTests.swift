@@ -4,6 +4,15 @@ import Testing
 @testable import FolioKnowledge
 
 @Suite struct OntologyRecordTests {
+  @Test func modelRecordsRequireAttributionAndCannotBeRelabelledAsPersonal() throws {
+    let digest = SourceDigest.sha256("input")
+    #expect(throws: WikiError.self) { try KnowledgeProvenance(origin: .modelProposal).validated() }
+    #expect(throws: WikiError.self) {
+      try KnowledgeProvenance(origin: .userAuthored, providerID: "model.v1", inputDigest: digest).validated()
+    }
+    _ = try KnowledgeProvenance(origin: .modelProposal, providerID: "model.v1", inputDigest: digest).validated()
+  }
+
   @Test func metadataPatchPreservesUnknownNumbersCommentsAndOriginalBody() throws {
     let json = #"{"schemaVersion":1,"role":"concept","recordID":"thermal","future":{"big":123456789012345678901234567890,"decimal":1.234567890123456789e-20},"state":"draft"}"#
     let original = Data(("---\r\nid: thermal # keep ID comment\r\nunknown: [one, two] # keep YAML\r\nfolio_ontology_record: '" + json + "' # keep record comment\r\n---\r\n# 열전도율\r\n원문 spelling remains.\r\n").utf8)

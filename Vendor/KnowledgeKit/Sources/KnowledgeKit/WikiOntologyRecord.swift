@@ -2,6 +2,44 @@ import FolioOntology
 import Foundation
 import Yams
 
+/// Who supplied a saved record. This does not determine whether the record is accepted.
+public struct KnowledgeProvenance: Codable, Hashable, Sendable {
+  public enum Origin: String, Codable, CaseIterable, Hashable, Sendable {
+    case sourceSelection, userAuthored, modelProposal, automation, unspecified
+  }
+  public let origin: Origin
+  public let providerID: String?
+  public let inputDigest: String?
+  public var isPersonal: Bool { origin == .userAuthored }
+
+  public init(origin: Origin, providerID: String? = nil, inputDigest: String? = nil) {
+    self.origin = origin; self.providerID = providerID; self.inputDigest = inputDigest
+  }
+
+  public func validated() throws -> Self {
+    if origin == .modelProposal || origin == .automation, providerID == nil || inputDigest == nil {
+      throw WikiError.invalidSource("Model and automation records must preserve their producer and input digest.")
+    }
+    if origin == .userAuthored, providerID != nil || inputDigest != nil {
+      throw WikiError.invalidSource("Model provenance cannot be relabelled as user-authored knowledge.")
+    }
+    if let providerID {
+      guard !providerID.isEmpty, providerID.utf8.count <= 512,
+        !providerID.unicodeScalars.contains(where: { CharacterSet.controlCharacters.contains($0) }) else {
+        throw WikiError.invalidSource("Invalid knowledge provider identity.")
+      }
+    }
+    if let inputDigest, !Self.isDigest(inputDigest) {
+      throw WikiError.invalidSource("Invalid knowledge provenance digest.")
+    }
+    return self
+  }
+
+  private static func isDigest(_ value: String) -> Bool {
+    value.utf8.count == 64 && value.utf8.allSatisfy { (48...57).contains($0) || (97...102).contains($0) }
+  }
+}
+
 /// JSON values retain number tokens so editing known fields cannot round future metadata.
 public indirect enum WikiJSONValue: Sendable, Equatable {
   case object([String: WikiJSONValue]), array([WikiJSONValue]), string(String), number(String), bool(Bool), null
