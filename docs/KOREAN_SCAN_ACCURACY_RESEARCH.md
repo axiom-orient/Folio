@@ -1,23 +1,25 @@
 # Folio 한국어 스캔 정확도 연구와 검증 설계
 
-2026-12-11 · 현재 Folio 작업 트리와 공개 원본 검토 · 제품 변경 전 설계
+2026-12-11 연구 기준선 · 2026-12-12 구현 상태 갱신
 
-## 결정
+이 문서는 연구 근거와 후속 정확도 개선안을 보존합니다. 현재 제품 동작의 정본은 [OCR 입력 품질](OCR_BACKENDS.md#자동-제안의-입력-품질)과 [PDF 표 근거](PDF_EVIDENCE.md#주장-문맥-표-구조)입니다. 첫 품질 차단과 표 근거 검토 흐름은 구현됐습니다. 아래 기준선 수치와 오류 표는 그 전 실험 스냅샷이며, 구 제안 경로가 현재 동작이라는 뜻이 아닙니다. 문장·셀 ID를 출력하게 하는 관계 추출, 여러 표 사이의 자동 대응과 폭넓은 정확도 평가는 후속 과제입니다.
+
+## 연구 결론
 
 PDF에서 제안을 만들기 전에 **본문의 읽기 순서와 표의 행·열 구조를 복원하고, 모델이 원문 구간 ID를 선택하게 한다.** KnowledgeKit은 제안의 채택, 근거 재확인, 지도, JSON-LD를 계속 소유한다. Folio의 한국어 PaddleOCR은 한글 전사와 위치 확인에 사용한다. 표와 저화질 영역에만 별도의 구조 인식과 재판독을 적용해서 오독을 줄인다. 재판독이 충돌하거나 구조가 불명확하면 그 근거와 함께 확인 대기 상태로 남긴다.
 
 첫 비교 후보는 **기존 PaddleOCR + OpenCV 영역 분리 + Apple Vision 표 구조**다. 동일 문서에서 Apple Vision의 표 인식 가능성과 전면 적용의 한계를 모두 확인했다. Apple 경로가 실패하는 기기나 무테 표의 비교 후보로 PaddleOCR의 **SLANet_plus와 PP-DocLayoutV4**를 따로 평가한다. 전체 페이지를 파싱하는 PaddleOCR-VL-1.8과 OvisOCR3는 공개 문서의 데스크톱 대조군으로 사용한다. 후보 채택은 한국어 원문과 근거 좌표를 직접 비교한 결과로 결정한다. [Apple Vision](https://developer.apple.com/videos/play/wwdc2025/272/) · [PaddleOCR 표 구조](https://www.paddleocr.ai/latest/en/version3.x/module_usage/table_structure_recognition.html) · [PaddleOCR 레이아웃](https://www.paddleocr.ai/latest/en/version3.x/module_usage/layout_analysis.html) · [PaddleOCR-VL-1.8 기술 보고서](https://arxiv.org/abs/2612.04209) · [OvisOCR3 기술 보고서](https://arxiv.org/abs/2610.33066)
 
-## 1. 지금 어디서 정확도가 떨어지는가
+## 1. 기준 구현에서 확인한 오류 유형
 
-| 실패 단계 | 관찰 | 현재 경로 |
+| 실패 단계 | 기준선 관찰 | 당시 구현 |
 |---|---|---|
 | 글자 판독 | 스캔의 ‘상담실’, ‘기타문의’에서 오독이 나왔다. 이 문자를 인용해도 OCR 재실행 결과가 같으면 현재 근거 검사를 통과할 수 있다. | OCR 어댑터가 글자·좌표를 반환하고, KnowledgeKit이 동일한 추출기의 UTF-8 범위·좌표·원본 개정 정보를 확인한다. [OCR 계약](../Vendor/KnowledgeKit/Sources/KnowledgeKitApple/WikiPDFOCRProvider.swift#L7) · [원문 재검사](../Vendor/KnowledgeKit/Sources/KnowledgeKitApple/WikiKnowledgeSources.swift#L180) |
 | 읽기 순서와 표 | 4쪽의 개별 금액이 저장됐으나 어떤 항목의 현행값과 조정안인지 함께 전달되지 않았다. | `WikiPDFLayout`이 관측을 줄과 영역으로 묶는다. 표의 헤더 경로와 셀 주소는 별도 타입으로 남지 않고 영역의 전사가 개별 텍스트 블록으로 들어간다. [영역 그룹화](../Vendor/KnowledgeKit/Sources/KnowledgeKitApple/WikiPDFLayout.swift#L10) · [영역에서 텍스트 구성](../Vendor/KnowledgeKit/Sources/KnowledgeKitApple/WikiPDFExtraction.swift#L259) · [제안 입력 생성](../Vendor/KnowledgeKit/Sources/KnowledgeKitApple/WikiKnowledgeSources.swift#L136) |
 | 관계 의미 | 기존 대조군의 일부 제안은 원문의 열거를 개념 간 관계로 해석했다. 수정 빌드에도 단독 숫자, 머리말, 오독된 이름이 섞였다. | 제안 검증은 인용의 위치와 두 이름의 포함 여부를 확인한다. 이 조건만으로 방향, 인과, 부정, 적용 대상을 증명할 수 없다. [모델 출력](../Sources/FolioCore/FolioOnDeviceKnowledgeSuggestions.swift#L65) · [제안 검증](../Vendor/KnowledgeKit/Sources/KnowledgeKitApple/WikiKnowledgeSuggestions.swift#L242) |
 | 표의 값 표현 | 숫자를 단독 개념으로 만들면 근거는 열려도 어떤 값인지 지도에서 알기 어렵다. | 현재 자동 관계 제안은 두 개념에 연결된다. KnowledgeKit의 정식 주장 타입에는 인용된 `value`, `unit`, 복수 근거가 이미 있다. [자동 채택 경로](../Vendor/KnowledgeKit/Sources/KnowledgeKitApple/WikiKnowledgeSuggestionReview.swift#L90) · [주장 스키마](../Vendor/KnowledgeKit/Sources/KnowledgeKitApple/WikiKnowledgeAssertions.swift#L31) |
 
-기존 비교의 공통 12개 구간에서 타당한 제안은 8/13에서 11/17로, 공백을 제외한 인쇄 원문 일치 인용은 11/13에서 14/17로 바뀌었다. 인용 일치율은 84.6%에서 82.4%로 낮아졌다. 표본이 작고 빌드마다 제안 목록도 달라 이 차이만으로 일반적인 품질 변화나 관계 재현율을 판단할 수 없다. 전체 실행의 425개도 생성 개수다. 총량을 정확도 지표에서 제외한다. [기존 판정표](/private/tmp/folio-real-scan.DtyKcy/accuracy.csv) · [기존 검증 기록](/private/tmp/folio-real-scan.DtyKcy/검증기록.md)
+기존 비교의 공통 12개 구간에서 타당한 제안은 8/13에서 11/17로, 공백을 제외한 인쇄 원문 일치 인용은 11/13에서 14/17로 바뀌었다. 인용 일치율은 84.6%에서 82.4%로 낮아졌다. 표본이 작고 빌드마다 제안 목록도 달라 이 차이만으로 일반적인 품질 변화나 관계 재현율을 판단할 수 없다. 전체 실행의 425개도 생성 개수다. 총량을 정확도 지표에서 제외한다. 원시 비교표와 실행 로그는 작업용 임시 경로가 정리되어 현재 제공하지 않는다.
 
 ## 2. 같은 스캔에서 확인한 해법과 한계
 
@@ -32,7 +34,7 @@ PDF에서 제안을 만들기 전에 **본문의 읽기 순서와 표의 행·�
 | 좌표 지정 없이 선으로 후보 선택 | 임시 도구가 명암과 수평·수직선 교차만으로 후보 두 개를 찾았다. 하나는 사진을 잘못 골랐고 Vision은 여기서 표를 얻지 못했다. 다른 하나는 요금 안내 영역을 포함했고 Vision이 두 표와 금액 헤더의 올바른 순서를 복원했다. 이 실험에서는 표의 생산용 자동 검출이나 두 표 사이의 관계 추출까지 구현하지 않았다. |
 | 호출 시간 | 새 프로세스의 첫 요청은 약 29~37초였다. 첫 요청 뒤의 영역 호출은 약 0.11~2.84초였다. 자동 선택한 요금표 영역은 준비 이후 0.47초에 인식했다. 준비 비용과 영역 호출을 분리해 측정해야 한다. |
 
-원본에서 항목명 표는 금액 표 **위**에 있다. 같은 주황색 안내 상자 안에 항목 행 세 개와 현행·조정안 값 행 세 개가 있다. 상자와 순서가 두 표의 대응을 검토할 단서다. 검토 화면은 **기본요금 4,000원 → 4,500원**과 함께 두 표의 실제 위치를 보여주고, 사용자가 항목 연결을 확인할 때 저장한다. 날짜와 단위도 실제 인용으로 연결한다. 단위가 항목 의미와 맞지 않으면 원문을 그대로 표시하고 확인을 기다린다. [원문 요금 안내 영역](/private/tmp/folio-accuracy-research.unPLm7/fare-panel.png) · [처음 실행 로그](/private/tmp/folio-accuracy-research.unPLm7/vision-probe.log) · [영역 변형과 좌표 로그](/private/tmp/folio-accuracy-research.unPLm7/vision-alignment.log) · [자동 선택한 영역](/private/tmp/folio-accuracy-research.unPLm7/icheon-page4-grid-2.png) · [자동 영역 인식 로그](/private/tmp/folio-accuracy-research.unPLm7/vision-auto-grid.log)
+원본에서 항목명 표는 금액 표 **위**에 있다. 같은 주황색 안내 상자 안에 항목 행 세 개와 현행·조정안 값 행 세 개가 있다. 상자와 순서가 두 표의 대응을 검토할 단서다. 검토 화면은 **기본요금 4,000원 → 4,500원**과 함께 두 표의 실제 위치를 보여주고, 사용자가 항목 연결을 확인할 때 저장한다. 날짜와 단위도 실제 인용으로 연결한다. 단위가 항목 의미와 맞지 않으면 원문을 그대로 표시하고 확인을 기다린다. 같은 원본은 [경기도메모리 공개 PDF](https://memory.library.kr/files/original/efb8c74f669f0f102256e38bc9b5565c.pdf)에서 볼 수 있다. 당시 로컬 분석 이미지와 로그는 임시 작업 경로가 정리되면서 제거됐고, 관찰과 한계만 이 문서에 남겼다.
 
 ## 3. 문헌과 도구 검토
 
@@ -61,7 +63,7 @@ PDF에서 제안을 만들기 전에 **본문의 읽기 순서와 표의 행·�
 
 **DREEAM**은 문서 관계 추출에 증거 문장을 활용한다. **HistRED**는 한국어 번역문과 한문 원문에 관계를 표시해 지시어·문서 단위 관계 시험을 설계하는 데 도움이 된다. **ALCE**는 인용의 정확성과 필요한 근거가 모두 붙었는지의 완전성을 별도로 본다. Folio는 텍스트 관계에서 원문의 한 문장 또는 서로 연결되는 근거 범위를 요구하고, 단순 열거·업무 조건 누락·주어와 목적어 뒤집기를 별도의 음성 예제로 평가한다. 한국어 NLI는 ‘지지 / 반박 / 정보 부족’을 분류하는 재검사 후보로 둔다. KLUE·KorNLI 성적만으로 손상된 스캔이나 표의 검증기로 채택하지 않는다. [DREEAM](https://aclanthology.org/2023.eacl-main.145/) · [HistRED](https://aclanthology.org/2023.acl-long.180/) · [ALCE](https://aclanthology.org/2023.emnlp-main.398/) · [KLUE](https://arxiv.org/abs/2105.09680) · [KorNLI](https://aclanthology.org/2020.findings-emnlp.39/)
 
-## 4. 구현 순서와 데이터 계약
+## 4. 후속 확장 설계와 데이터 계약
 
 ### 1. 표와 문단을 유지한 채 근거 후보를 만든다
 
@@ -81,7 +83,7 @@ PDF에서 제안을 만들기 전에 **본문의 읽기 순서와 표의 행·�
 
 - 원본 해시·개정, 페이지, 사각형 또는 범위, 읽기 방식과 버전, 각 근거 ID를 남긴다. 구조 분석기와 재판독 설정이 바뀌면 새 후보를 만든다. 사용자가 채택한 구 인용은 해당 생산자의 reader를 통해 계속 다시 읽는다. OCR을 새로 실행했다고 구 인용의 텍스트와 위치를 고치지 않는다.
 - 기존 단일 근거는 한 원소 목록으로 읽을 수 있게 한다. 새 제안의 모든 근거는 저장 직전에 다시 검증한다. 표의 두 값을 서로 다른 셀로 강조하고, 주장에는 각각의 위치와 역할을 연결한다. 손상된 근거 중 하나라도 빠지면 새 채택을 중지하고 남은 근거는 화면에 보인다. 지도에는 기존 채택 흐름을 거친 주장만 나온다. [제안 채택과 증거 재확인](../Vendor/KnowledgeKit/Sources/KnowledgeKitApple/WikiKnowledgeSuggestionReview.swift#L14) · [기존 OCR 인용 이관](OCR_CITATION_MIGRATION.md)
-- 작업 중단은 페이지·영역 체크포인트, 원본 개정, OCR/구조 정책 해시로 복구한다. 같은 원문의 동일한 후보 ID를 다시 저장하지 않는다. 모델이나 레이아웃이 바뀐 경우 검증되지 않은 캐시는 재생성하고 사용자 채택 상태와 분리한다. JSON-LD에서는 모든 참조 ID를 해석할 수 있어야 하고 위치가 다른 인용은 별도로 유지한다. RDFLib와 Oxigraph에서 정상·근거 삭제·충돌·부정·조건 사례를 재검증한다. [현재 체크포인트](../Vendor/KnowledgeKit/Sources/KnowledgeKitApple/WikiKnowledgeSuggestions.swift#L149) · [JSON-LD 내보내기](../Vendor/KnowledgeKit/Sources/KnowledgeKitApple/WikiKnowledgeGraphExport.swift#L28) · [검증 도구](../Tools/verify_knowledge_jsonld.py)
+- 작업 중단은 페이지·영역 체크포인트, 원본 개정, OCR/구조 정책 해시로 복구한다. 같은 원문의 동일한 후보 ID를 다시 저장하지 않는다. 모델이나 레이아웃이 바뀐 경우 검증되지 않은 캐시는 재생성하고 사용자 채택 상태와 분리한다. 기존 JSON-LD profile과 내보내기는 이미 호환성을 확인했다. 이 설계처럼 셀·문장별 근거 식별자를 확장하면 참조 ID와 개별 위치를 보존하는 회귀 검증을 다시 수행한다. [현재 체크포인트](../Vendor/KnowledgeKit/Sources/KnowledgeKitApple/WikiKnowledgeSuggestions.swift#L149) · [JSON-LD 내보내기](../Vendor/KnowledgeKit/Sources/KnowledgeKitApple/WikiKnowledgeGraphExport.swift#L28) · [검증 도구](../Tools/verify_knowledge_jsonld.py)
 
 ## 5. 이 방법이 실제로 더 정확한지 판정하는 방법
 
@@ -110,16 +112,16 @@ PDF에서 제안을 만들기 전에 **본문의 읽기 순서와 표의 행·�
 | 두 단에서 같은 이름 반복, 문장 속 부정·예외, 단순 열거 | 실제 문단·문장으로 되돌아간다. 관계의 방향과 조건을 보존한다. 열거에서는 관계가 생성되지 않는다. |
 | 다른 원본 개정으로 교체한 뒤 중단된 작업 재개 | 새 제안은 새 개정에서 다시 계산된다. 이전 개정의 기존 근거는 변경 상태로 표시된다. 다른 개정의 일부 셀과 합쳐 저장되지 않는다. |
 
-## 구현 우선순위
+## 후속 구현 우선순위
 
-**첫 단계는 자동으로 표 영역을 잡고 원문 좌표와 함께 행·열을 복원하는 것**이다. 이 단계에서 1개 구간의 오류를 더 잘 읽는지와, 여러 구간을 엉뚱하게 연결하는지 구별할 수 있다. 제101호에서는 요금 안내 패널을 좌표 하드코딩 없이 찾고, 현행·조정안 셀 좌표로 실제 값을 다시 열며, 위아래 두 표의 항목 연결을 사용자가 확인하는 것이 첫 인수 기준이다. 다음 단계에서 같은 구조화 입력으로 개념·관계 근거 ID와 로컬 재검사를 적용한다. 동일한 원문·위치에 대한 오류 유형별 비교에서 통과한 구성만 기본 검토 흐름에 넣는다.
+**다음 단계는 표 영역의 문서별 재현율과 관계 정확도를 짝지어 평가하는 것**이다. 현재 화면은 선 기반 영역 후보를 보여주고 기존 OCR과 텍스트·위치가 일치한 셀만 저장 근거로 연결한다. 자동 표·열 관계나 서로 떨어진 표 사이의 행 대응은 만들지 않는다. 제101호와 다른 문서 유형에서 누락·오연결을 따로 측정한 뒤, 근거 위치와 머리글·조건을 보존하는 확장만 채택한다. 동일한 원문·위치에 대한 오류 유형별 비교에서 통과한 구성만 기본 검토 흐름에 넣는다.
 
 이 문서의 후보 비교와 인수 기준은 구현 설계다. 직접 실행 증거는 같은 스캔에 대한 Mac Vision 및 선 검출 실험과 앞선 Folio 시뮬레이터 검증이다. 여러 문서에 대한 자동 검출·관계 정확도, 비교용 문서 VLM, iPhone 실기기 성능은 후속 비교에 남아 있다.
 
-## 첫 구현 · 표 근거 검토
+## 구현된 첫 단계 · 표 근거 검토
 
 12월 초 공개된 PaddleOCR-VL-1.8은 페이지에서 먼저 위치와 읽기 순서를 정하고, 이후 잘라낸 영역을 인식한다. 2026년 EMNLP Industry의 문서 1,114개 비교 연구는 실문서와 합성 문서의 정확도 차이를 보여주고 오추출과 누락을 따로 점수화했다. Folio의 첫 구현은 영역과 전사를 분리하고, 두 판독이 합의하는 셀과 화면에서 다시 확인할 셀을 구분한다. [PaddleOCR-VL-1.8](https://arxiv.org/html/2612.04209v1) · [EMNLP Industry 2026 문서 추출 비교](https://aclanthology.org/2026.emnlp-industry.56/) · [MDPBench 2026-12-04 개정판](https://arxiv.org/html/2603.28130v2)
 
-PDF의 **개념·관계 제안 → 표 근거 검토**에서 페이지를 지정한다. 선의 교차로 만든 영역 후보를 Apple Vision으로 읽고, 기존 OCR이 같은 위치에서 공백을 제외한 동일한 글자·숫자·기호를 읽었을 때만 기존 방식의 인용을 연결한다. 일치하지 않는 셀도 원문에서 위치를 확인할 수 있다. 같은 행의 확인된 인용을 기존 주장 편집기에 함께 넣고, 사용자가 내용을 작성해 저장한다. 저장된 주장은 인용별 위치를 유지한다. 서로 다른 표 사이의 행 대응은 원문에서 검토해야 한다. [표 영역 검출](../Vendor/KnowledgeKit/Sources/KnowledgeKitApple/WikiPDFRuledTableRegions.swift) · [두 판독의 문자·위치 대조](../Vendor/KnowledgeKit/Sources/KnowledgeKitApple/WikiKnowledgePDFTables.swift) · [표 검토 화면](../Sources/FolioUI/FolioKnowledgePDFTablesView.swift)
+PDF의 **개념·관계 제안 → 표 근거 검토**에서 페이지를 지정한다. 선의 교차로 만든 영역 후보를 Apple Vision으로 읽고, 기존 OCR이 같은 위치에서 동일한 글자·숫자·기호를 읽었을 때만 기존 방식의 인용을 연결한다. 서로 다른 표 사이의 행 대응은 자동 생성하지 않는다. 동작과 제한은 [PDF 근거 문서](PDF_EVIDENCE.md)에 두고, 구현은 [표 영역 검출](../Vendor/KnowledgeKit/Sources/KnowledgeKitApple/WikiPDFRuledTableRegions.swift), [두 판독 대조](../Vendor/KnowledgeKit/Sources/KnowledgeKitApple/WikiKnowledgePDFTables.swift), [검토 화면](../Sources/FolioUI/FolioKnowledgePDFTablesView.swift)에서 확인한다.
 
 Folio의 Mac 검증에서 제101호 4쪽의 표 두 개를 찾았다. 인식된 셀 15개 중 10개에 기존 OCR 인용을 연결했다. ‘현행’과 ‘조정안’에는 원문 확인 표시가 남았다. iPhone 시뮬레이터에서 4,500원 셀로 원본 4쪽을 다시 열고, 같은 행의 두 인용을 연결한 주장을 저장했다. 저장 파일에는 서로 다른 두 인용 ID와 같은 원본 4쪽 위치, 정확한 문자열 4,000원과 4,500원이 들어 있었다. 이 결과의 범위는 한 페이지이며, 무테 표나 여러 문서의 재현율은 별도의 검증이 필요하다. 실행 로그와 화면·저장 검증 자료는 로컬 검증 기록에 별도로 보관한다.
