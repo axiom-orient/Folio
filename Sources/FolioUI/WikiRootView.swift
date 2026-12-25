@@ -4,7 +4,7 @@ import FolioKnowledge
 
 public struct WikiRootView: View {
   @Environment(\.scenePhase) private var scenePhase
-  @Environment(\.colorScheme) private var scheme
+  @Environment(\.folioPalette) private var palette
   @Environment(\.folioAppConnectionAction) private var appConnection
   @State private var model: WikiAppModel
   @State private var window = WikiWindowState()
@@ -48,7 +48,7 @@ public struct WikiRootView: View {
         .keyboardShortcut("n", modifiers: .command).disabled(!model.hasOpenWorkspace).hidden()
     }
     .navigationTitle("Folio")
-    .tint(FolioTheme.accent(scheme))
+    .tint(palette.accent)
     .task { await model.attach(window); await model.refreshCloudLibrary() }
     .modifier(WikiWindowTasks(model: model, window: window))
     .onDisappear { Task { await model.detach(window) } }
@@ -106,7 +106,7 @@ public struct WikiRootView: View {
       } else { libraryHeader }
       if window.filter != WikiDocumentFilter() {
         HStack(alignment: .firstTextBaseline, spacing: 8) {
-          Text(filterOptions.summary).font(.callout).foregroundStyle(FolioTheme.muted(scheme))
+          Text(filterOptions.summary).font(.callout).foregroundStyle(palette.muted)
             .lineLimit(nil).multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
             .frame(maxWidth: .infinity, alignment: .leading)
             .accessibilityLabel(filterOptions.accessibilitySummary).accessibilityIdentifier("document-list-scope")
@@ -116,7 +116,7 @@ public struct WikiRootView: View {
       }
       documentList
     }
-    .background(FolioTheme.paper(scheme))
+    .background(palette.paper)
     .popover(isPresented: $showBrowse) { WikiDocumentBrowseView(model: model, window: window) }
   }
 
@@ -146,7 +146,7 @@ public struct WikiRootView: View {
           .accessibilityIdentifier("document-management")
         Button("받은 파일", systemImage: "tray.and.arrow.down") { showInbox = true }
       }.labelStyle(.iconOnly).menuStyle(.borderlessButton).accessibilityIdentifier("document-list-options")
-    }.buttonStyle(.borderless).foregroundStyle(FolioTheme.text(scheme))
+    }.buttonStyle(.borderless).foregroundStyle(palette.text)
       .padding(.horizontal, 16).padding(.vertical, 16)
   }
 
@@ -204,7 +204,7 @@ public struct WikiRootView: View {
       }
     }.listStyle(.sidebar)
       .scrollContentBackground(.hidden)
-      .background(FolioTheme.paper(scheme))
+      .background(palette.paper)
   }
 
   private var documentSelection: Binding<String?> {

@@ -179,8 +179,9 @@ struct WikiNearbyView: View {
   }
 
   private func prepare() async {
+    guard transfer.showsTransferActions, !Task.isCancelled else { return }
     checkingFiles = true
-    await transfer.ready()
+    await transfer.ready(userInitiated: true)
     checkingFiles = false
     guard let source, !Task.isCancelled else { return }
     await preparation.prepare(source, using: transfer)

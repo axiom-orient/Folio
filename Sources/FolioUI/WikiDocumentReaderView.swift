@@ -13,7 +13,7 @@ struct WikiDocumentReaderView: View {
   let activity: String?
   let contentInset: CGFloat
   let onReview: () -> Void
-  @Environment(\.colorScheme) private var scheme
+  @Environment(\.folioPalette) private var palette
   @ScaledMetric(relativeTo: .title) private var titleSize = 28.0
   @ScaledMetric(relativeTo: .body) private var bodySize = 17.0
 
@@ -22,7 +22,7 @@ struct WikiDocumentReaderView: View {
       Text(document.title).font(.system(size: titleSize, weight: .semibold)).textSelection(.enabled)
         .fixedSize(horizontal: false, vertical: true).accessibilityAddTraits(.isHeader)
       if let activity {
-        Text(activity).font(.callout).foregroundStyle(FolioTheme.muted(scheme))
+        Text(activity).font(.callout).foregroundStyle(palette.muted)
       }
     }.frame(maxWidth: .infinity, alignment: .leading)
       .padding(.top, 24).id(document.id)
@@ -59,7 +59,7 @@ struct WikiDocumentReaderView: View {
                 .frame(maxWidth: .infinity, alignment: .leading).id(section.id)
             }
         }.scrollTargetLayout().frame(maxWidth: 720, alignment: .leading)
-          .foregroundStyle(FolioTheme.text(scheme))
+          .foregroundStyle(palette.text)
           .padding(.horizontal, contentInset).padding(.bottom, 32).frame(maxWidth: .infinity)
       }
       .scrollPosition(id: Binding<String?>(get: { window.readingAnchors[document.id] },
@@ -141,15 +141,15 @@ private struct WikiDocumentPDFReaderView: View {
 
 struct WikiStaleDraftBanner: View {
   let onReview: () -> Void
-  @Environment(\.colorScheme) private var scheme
+  @Environment(\.folioPalette) private var palette
 
   var body: some View {
     VStack(alignment: .leading, spacing: 8) {
       Text("새 변경을 받았습니다. 저장할 때 함께 확인합니다.")
-        .foregroundStyle(FolioTheme.text(scheme)).fixedSize(horizontal: false, vertical: true)
+        .foregroundStyle(palette.text).fixedSize(horizontal: false, vertical: true)
       Button("원문 버전 확인", action: onReview)
     }
     .font(.callout).padding(12).frame(maxWidth: .infinity, alignment: .leading)
-    .background(FolioTheme.accent(scheme).opacity(0.1), in: RoundedRectangle(cornerRadius: 8))
+    .background(palette.accent.opacity(0.1), in: RoundedRectangle(cornerRadius: 8))
   }
 }

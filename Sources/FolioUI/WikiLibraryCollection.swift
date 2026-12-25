@@ -2,7 +2,7 @@ import SwiftUI
 
 /// A location chooser. Selection and source effects remain with the caller.
 struct WikiLibraryCollection: View {
-  @Environment(\.colorScheme) private var scheme
+  @Environment(\.folioPalette) private var palette
   let current: FolioLibraryChoice?
   let local: [FolioLibraryChoice]
   let cloud: [FolioLibraryChoice]
@@ -46,7 +46,7 @@ struct WikiLibraryCollection: View {
             FolioActionLabel(title: "자료함 설정", icon: "slider.horizontal.3")
           }
           .buttonStyle(.plain)
-          .foregroundStyle(FolioTheme.text(scheme))
+          .foregroundStyle(palette.text)
           .accessibilityValue(current.name)
         }
         if !archived.isEmpty {
@@ -59,8 +59,8 @@ struct WikiLibraryCollection: View {
       .padding(20)
     }
     .accessibilityIdentifier("library-scroll")
-    .background(FolioTheme.paper(scheme))
-    .tint(FolioTheme.accent(scheme))
+    .background(palette.paper)
+    .tint(palette.accent)
     .toolbar {
       ToolbarItem(placement: .primaryAction) {
         Menu("자료함 추가", systemImage: "plus") {
@@ -88,7 +88,7 @@ struct WikiLibraryCollection: View {
         VStack(alignment: .leading, spacing: 2) {
           Text(storage.title)
             .font(.caption.weight(.medium))
-            .foregroundStyle(FolioTheme.muted(scheme))
+            .foregroundStyle(palette.muted)
             .accessibilityAddTraits(.isHeader)
           ForEach(group) { choice in
             let isCurrent = !restoring && current?.id == choice.id

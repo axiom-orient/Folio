@@ -37,7 +37,7 @@ struct WikiDocumentContextActions: View {
 
 /// Each window owns its presentation; both platforms use the same actions.
 struct WikiWindowPresentation: ViewModifier {
-  @Environment(\.colorScheme) private var scheme
+  @Environment(\.folioPalette) private var palette
   @Bindable var model: WikiAppModel
   @Bindable var window: WikiWindowState
   @Binding var showLibrary: Bool
@@ -109,6 +109,6 @@ struct WikiWindowPresentation: ViewModifier {
           }
         }
       }
-      .tint(FolioTheme.accent(scheme))
+      .tint(palette.accent)
   }
 }

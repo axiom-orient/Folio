@@ -2,11 +2,11 @@ import SwiftUI
 
 struct FolioWelcomeView: View {
   let openLibrary: () -> Void
-  @Environment(\.colorScheme) private var scheme
+  @Environment(\.folioPalette) private var palette
   var body: some View {
     ContentUnavailableView {
       Label { Text("열린 자료함이 없습니다") } icon: {
-        FolioBrandMark().frame(width: 64, height: 44).foregroundStyle(FolioTheme.accent(scheme))
+        FolioBrandMark().frame(width: 64, height: 44).foregroundStyle(palette.accent)
       }
     } actions: {
       Button("자료함 열기", action: openLibrary)

@@ -1,7 +1,7 @@
 import SwiftUI
 
 struct WikiLibraryChoiceRow: View {
-  @Environment(\.colorScheme) private var scheme
+  @Environment(\.folioPalette) private var palette
   let choice: FolioLibraryChoice
   var isCurrent = false
   let open: () -> Void
@@ -9,19 +9,19 @@ struct WikiLibraryChoiceRow: View {
   var body: some View {
     Button(action: open) {
       HStack(alignment: .firstTextBaseline, spacing: 12) {
-        Image(systemName: "folder").font(.body).foregroundStyle(FolioTheme.accent(scheme)).accessibilityHidden(true)
+        Image(systemName: "folder").font(.body).foregroundStyle(palette.accent).accessibilityHidden(true)
         VStack(alignment: .leading, spacing: 4) {
-          Text(choice.name).font(.body.weight(isCurrent ? .semibold : .regular)).foregroundStyle(FolioTheme.text(scheme))
+          Text(choice.name).font(.body.weight(isCurrent ? .semibold : .regular)).foregroundStyle(palette.text)
             .multilineTextAlignment(.leading)
             .fixedSize(horizontal: false, vertical: true)
           if let notice = choice.notice {
             Label(notice.text, systemImage: notice.symbol).font(.caption)
-              .foregroundStyle(FolioTheme.text(scheme)).fixedSize(horizontal: false, vertical: true)
+              .foregroundStyle(palette.text).fixedSize(horizontal: false, vertical: true)
           }
         }.frame(maxWidth: .infinity, alignment: .leading).lineLimit(nil)
         if isCurrent {
           Image(systemName: "checkmark").font(.body.weight(.semibold))
-            .foregroundStyle(FolioTheme.accent(scheme)).accessibilityHidden(true)
+            .foregroundStyle(palette.accent).accessibilityHidden(true)
         }
       }
       .padding(.horizontal, 10).padding(.vertical, 8)

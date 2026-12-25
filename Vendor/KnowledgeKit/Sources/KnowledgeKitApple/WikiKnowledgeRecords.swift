@@ -236,9 +236,31 @@ extension WikiWorkspace {
     return nil
   }
 
+  /// Explicit review only. Old text is not evidence for a new assertion.
+  public func previousEditionAssertions(for focus: WikiKnowledgeEvidence) async throws -> WikiKnowledgeAssertionInventory {
+    _ = try readKnowledgeEvidence(focus)
+    let source = focus.source
+    let inventory = try await knowledgeGraphInventory()
+    let records = inventory.assertions.filter { record in
+      let claim = record.assertion
+      guard claim.state == .accepted, !inventory.excluded(claim.id),
+        inventory.bindingCurrentness[claim.id] == true, !claim.allEvidence.isEmpty,
+        claim.allEvidence.allSatisfy({ $0.source.documentID == source.documentID }) else { return false }
+      return claim.allEvidence.contains {
+        $0.source.kind == source.kind && $0.source.relativePath == source.relativePath
+          && $0.source.revision != source.revision
+      }
+    }
+    try Task.checkCancellation()
+    _ = try readKnowledgeEvidence(focus)
+    return .init(records: records, fingerprint: inventory.fingerprint,
+      diagnostics: inventory.diagnostics, complete: inventory.complete)
+  }
+
   /// A selected source must contain the complete assertion evidence bundle; no partial claim is relabelled as complete.
   public func knowledgeAssertionInventory(conceptID: String? = nil, documentID: String? = nil,
-    unit: String? = nil, edition: String? = nil, query: String? = nil, limit: Int = 100) async throws -> WikiKnowledgeAssertionInventory {
+    unit: String? = nil, edition: String? = nil, query: String? = nil, limit: Int = 100,
+    currentOnly: Bool = false) async throws -> WikiKnowledgeAssertionInventory {
     guard (1...1000).contains(limit),
       conceptID.map({ !$0.isEmpty && $0.utf8.count <= 512 && !$0.contains("\0") }) ?? true,
       documentID.map({ !$0.isEmpty && $0.utf8.count <= 512 && !$0.contains("\0") }) ?? true else {
@@ -252,14 +274,27 @@ extension WikiWorkspace {
     if let documentID, !snapshot.documents.contains(where: { $0.id == documentID }) {
       throw WikiError.invalidSource("선택한 자료가 현재 자료함에 없습니다.")
     }
+    var revisions = KnowledgeRevisionIndex()
     var records: [WikiKnowledgeAssertionRecord] = []
     var diagnostics = snapshot.diagnostics.map { "\($0.path): \($0.reason)" }
     var truncated = false
+    // Resolve the full lineage before spending any result slots on superseded rows.
+    // Keep only references for overflow so a long history cannot retain every source record.
+    var matches: [(document: WikiDocument, revision: String, cached: WikiKnowledgeRawRecord?)] = []
+    func admit(_ raw: WikiKnowledgeRawRecord) throws {
+      guard case .assertion(let assertion) = raw.payload,
+        try knowledgeGraphBindingIsCurrent(raw),
+        SourceDigest.sha256(try knowledgeRead(path: raw.relativePath, maximumBytes: 256 * 1024)) == raw.revision
+      else { throw WikiError.changedSource }
+      records.append(.init(assertion: assertion, relativePath: raw.relativePath, revision: raw.revision, record: raw.record))
+    }
     for document in snapshot.documents.sorted(by: { $0.id < $1.id }) {
       try Task.checkCancellation()
       do {
-        guard let raw = try knowledgeRecord(document, role: "assertion"), case .assertion(let assertion) = raw.payload,
-          assertion.state == .accepted, !assertion.allEvidence.isEmpty else { continue }
+        guard let raw = try knowledgeRecord(document, role: "assertion"), case .assertion(let assertion) = raw.payload else { continue }
+        // Process lineage before the keyword filter. A correction may change every word of its predecessor.
+        if currentOnly { revisions.add(assertion) }
+        guard assertion.state == .accepted, !assertion.allEvidence.isEmpty else { continue }
         if let conceptID, !assertion.conceptIDs.contains(conceptID) { continue }
         func key(_ text: String) -> String { text.precomposedStringWithCanonicalMapping.lowercased() }
         if let unit, (assertion.unit?.text ?? "").precomposedStringWithCanonicalMapping
@@ -270,12 +305,31 @@ extension WikiWorkspace {
           if !texts.contains(where: { key($0).contains(key(query)) }) { continue }
         }
         if let documentID, !assertion.allEvidence.allSatisfy({ $0.source.documentID == documentID }) { continue }
-        if records.count == limit { truncated = true; break }
-        guard try knowledgeGraphBindingIsCurrent(raw) else { throw WikiError.changedSource }
-        guard SourceDigest.sha256(try knowledgeRead(path: raw.relativePath, maximumBytes: 256 * 1024)) == raw.revision else { throw WikiError.changedSource }
-        records.append(.init(assertion: assertion, relativePath: raw.relativePath, revision: raw.revision, record: raw.record))
+        if currentOnly {
+          matches.append((document, raw.revision, matches.count < limit ? raw : nil))
+        } else {
+          if records.count == limit { truncated = true; break }
+          try admit(raw)
+        }
       } catch is CancellationError { throw CancellationError() }
       catch { diagnostics.append("\(document.relativePath): \(error.localizedDescription)") }
+    }
+    if currentOnly {
+      let ambiguous = revisions.unresolved
+      if matches.contains(where: { ambiguous.contains($0.document.id) }) {
+        diagnostics.append("변경안이 여럿인 주장은 저장 목록에서 대조해 주세요.")
+      }
+      for (document, revision, cached) in matches {
+        try Task.checkCancellation()
+        if revisions.superseded.contains(document.id) || ambiguous.contains(document.id) { continue }
+        if records.count == limit { truncated = true; break }
+        do {
+          guard let raw = try cached ?? knowledgeRecord(document, role: "assertion"), raw.revision == revision
+          else { throw WikiError.changedSource }
+          try admit(raw)
+        } catch is CancellationError { throw CancellationError() }
+        catch { diagnostics.append("\(document.relativePath): \(error.localizedDescription)") }
+      }
     }
     if truncated { diagnostics.append("주장 조회 한도에 도달했습니다. 범위를 좁혀 주세요.") }
     diagnostics.sort()

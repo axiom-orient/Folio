@@ -393,7 +393,8 @@ extension WikiAppModel {
   }
 
   @discardableResult func saveKnowledgeAssertion(_ assertion: WikiKnowledgeAssertion,
-    existing: WikiKnowledgeAssertionRecord? = nil, expectedConceptRevisions: [String: String]? = nil) async -> Bool {
+    existing: WikiKnowledgeAssertionRecord? = nil, expectedConceptRevisions: [String: String]? = nil,
+    revising: WikiKnowledgeAssertionRecord? = nil) async -> Bool {
     do {
       let digest = try assertion.contentDigest()
       let identity = "assertion:" + (existing?.assertion.id ?? "new") + ":" + digest
@@ -401,9 +402,22 @@ extension WikiAppModel {
         if existing == nil {
           if try await workspace.matchingKnowledgeAssertion(assertion) != nil { return .existing }
         }
+        var graph: WikiKnowledgeGraphReview?
+        if let previous = assertion.revises {
+          let review = try await workspace.knowledgeGraphReview(for: assertion)
+          if let revising {
+            guard previous.recordID == revising.assertion.id,
+              review.endpointRevisions[previous.recordID] == revising.revision else { throw WikiError.changedSource }
+          } else {
+            guard let existing, existing.assertion.revises == previous,
+              try await workspace.readKnowledgeAssertion(id: assertion.id).revision == existing.revision
+            else { throw WikiError.changedSource }
+          }
+          graph = review
+        }
         let plan = try await workspace.prepareKnowledgeAssertion(assertion, relativePath: existing?.relativePath,
           expectedRevision: existing?.revision, expectedConceptRevisions: expectedConceptRevisions,
-          operationID: UUID())
+          graphReview: graph, operationID: UUID())
         return .edit(id: assertion.id, plan: plan)
       }, execute: { workspace, plan in try await workspace.executeKnowledgeAssertion(plan) })
     } catch { message = error.localizedDescription; return false }

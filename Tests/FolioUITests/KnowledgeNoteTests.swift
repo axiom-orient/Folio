@@ -485,11 +485,20 @@ import Testing
     #expect(linked.concept.labels[1] == concept.labels[1])
     #expect(linked.concept.mentions.first == concept.mentions.first)
     #expect(Set(linked.concept.mentions.map(\.evidence.id)) == [first.id, second.id])
-    // A real Concept change still requires review of dependent assertions.
-    await #expect(throws: WikiError.changedSource) { try await workspace.readKnowledgeAssertion(id: claim.id) }
+    // A new alias and a non-defining mention leave the meaning and the claim intact.
+    #expect(try await workspace.readKnowledgeAssertion(id: claim.id).assertion == claim)
     #expect(try await workspace.source(relativePath: claimPlan.relativePath) == claimBytes)
     #expect(!(await model.saveKnowledgeConcept(name: "열전도율", aliases: [], domain: "", evidence: second, existing: record)))
     #expect(try await workspace.readKnowledgeConcept(id: concept.id).revision == linked.revision)
+    // Promoting the same quotation to a definition changes the actual meaning digest.
+    let changed = WikiKnowledgeConcept(id: concept.id, domain: concept.domain, labels: linked.concept.labels,
+      mentions: [.init(evidence: second, isDefinition: true)])
+    let update = try await workspace.prepareKnowledgeConcept(changed, relativePath: linked.relativePath,
+      expectedRevision: linked.revision, operationID: UUID())
+    _ = try await workspace.executeKnowledgeConcept(update)
+    await #expect(throws: WikiError.changedSource) { try await workspace.readKnowledgeAssertion(id: claim.id) }
+    #expect(try await workspace.reviewKnowledgeAssertion(id: claim.id).requiresConceptReview)
+    #expect(try await workspace.source(relativePath: claimPlan.relativePath) == claimBytes)
     #expect(try Data(contentsOf: note) == bytes)
   } catch { await model.close(); throw error }
   await model.close()

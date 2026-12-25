@@ -17,24 +17,61 @@ public struct WikiRootView: View {
   @State private var sceneSessionID: String?
   @FocusState private var searchFocused: Bool
   @Environment(\.horizontalSizeClass) private var horizontalSizeClass
-  public init(model: WikiAppModel = WikiAppModel()) { _model = State(initialValue: model) }
+  @Environment(\.folioPalette) private var palette
+  private let hosted: Bool
+  @Environment(\.dismiss) private var dismiss
+
+  public init(model: WikiAppModel = WikiAppModel(), attachedWindow: WikiWindowState? = nil) {
+    _model = State(initialValue: model)
+    hosted = attachedWindow != nil
+    if let attachedWindow { _window = State(initialValue: attachedWindow) }
+  }
 
   public var body: some View {
-    TabView(selection: $window.destination) {
-      FolioKnowledgeHomeView(model: model, window: window, openLibrary: { showLibrary = true })
-        .tabItem { Label("지식", systemImage: "lightbulb") }
-        .tag(WikiWindowState.Destination.knowledge)
-      libraryNavigation
-        .tabItem { Label("자료", systemImage: "books.vertical") }
-        .tag(WikiWindowState.Destination.library)
+    VStack(spacing: 0) {
+      if hosted {
+        HStack {
+          Button("닫기") { model.persistDrafts(); dismiss() }
+            .accessibilityIdentifier("folio.close")
+          Spacer()
+        }.padding(.horizontal, 20).frame(minHeight: 44)
+      }
+      tabs
+    }.background(palette.paper).tint(palette.accent)
+  }
+
+  private var tabs: some View {
+    Group {
+      if hosted {
+        libraryNavigation
+      } else {
+        TabView(selection: $window.destination) {
+          libraryNavigation
+            .tabItem { Label("자료", systemImage: "books.vertical") }
+            .tag(WikiWindowState.Destination.library)
+          FolioKnowledgeHomeView(model: model, window: window, openLibrary: { showLibrary = true })
+            .tabItem { Label("지식", systemImage: "lightbulb") }
+            .tag(WikiWindowState.Destination.knowledge)
+        }
+      }
     }
     .task {
-      await model.attach(window)
-      window.selectedDocumentID = nil; initialized = true
+      if hosted {
+        window.destination = .library
+        if let id = window.selectedDocumentID { path = [id]; compactColumn = .detail }
+      } else {
+        await model.attach(window)
+        if model.snapshot == nil {
+          await model.prepareFirstLocalLibrary()
+          if model.hasOpenWorkspace { window.destination = .library }
+        }
+        window.selectedDocumentID = nil
+      }
+      initialized = true
     }
     .background(WikiSceneIdentity { sceneSessionID = $0 }.frame(width: 0, height: 0))
     .onReceive(NotificationCenter.default.publisher(for: UIScene.didDisconnectNotification)) { note in
-      guard let scene = note.object as? UIScene, scene.session.persistentIdentifier == sceneSessionID else { return }
+      guard !hosted, let scene = note.object as? UIScene, scene.session.persistentIdentifier == sceneSessionID else { return }
       Task { await model.detach(window) }
     }
     .onChange(of: window.selectedDocumentID) { _, id in

@@ -17,7 +17,31 @@ public actor WikiKnowledgeQuery {
     let source: WikiKnowledgeSource
     let unreadablePages: Int
   }
-  private struct Vector: Codable { let vector: [Double] }
+  // A replaceable projection. Store Double bits once, without a second vector store.
+  // Existing JSON arrays remain readable until their normal source/model invalidation.
+  private struct Vector: Decodable { let vector: [Double] }
+
+  static func encodeVector(_ values: [Double]) -> String {
+    let bytes = values.map { $0.bitPattern.littleEndian }.withUnsafeBytes { Data($0) }
+    return "\"f64le:" + bytes.base64EncodedString() + "\""
+  }
+
+  static func decodeVector(_ json: String, dimensions: Int) -> [Double]? {
+    guard (1...8192).contains(dimensions) else { return nil }
+    if json.hasPrefix("\"f64le:"), json.hasSuffix("\"") {
+      guard let bytes = Data(base64Encoded: String(json.dropFirst(7).dropLast())),
+        bytes.count == dimensions * MemoryLayout<UInt64>.size else { return nil }
+      var values = [Double](repeating: 0, count: dimensions)
+      _ = values.withUnsafeMutableBytes { bytes.copyBytes(to: $0) }
+      #if _endian(big)
+      values = values.map { Double(bitPattern: UInt64(littleEndian: $0.bitPattern)) }
+      #endif
+      return normalized(values)
+    }
+    guard let stored = try? JSONDecoder().decode(Vector.self, from: Data(json.utf8)),
+      stored.vector.count == dimensions else { return nil }
+    return normalized(stored.vector)
+  }
   private struct Prepared {
     let inventory: WikiKnowledgeInventory
     let records: [String: Envelope]
@@ -116,7 +140,7 @@ public actor WikiKnowledgeQuery {
     if includeAssertions, !concepts.resolution.isAmbiguous {
       let selectedID = concepts.resolution.selectedConceptID
       assertions = try await workspace.knowledgeAssertionInventory(conceptID: selectedID,
-        documentID: documentID.flatMap { prepared.inventory.documentScopes[$0] }, query: selectedID == nil ? question : nil, limit: 20)
+        documentID: documentID.flatMap { prepared.inventory.documentScopes[$0] }, query: selectedID == nil ? question : nil, limit: 20, currentOnly: true)
     } else { assertions = nil }
     var diagnostics = coverage.diagnostics
     var semanticComplete = false
@@ -142,8 +166,7 @@ public actor WikiKnowledgeQuery {
           let evidence = try Self.evidence(row.block, records: prepared.records)
           let vector: [Double]
           if row.block.vectorModelID == pipeline, let json = row.block.vectorJSON,
-            let stored = try? JSONDecoder().decode(Vector.self, from: Data(json.utf8)),
-            stored.vector.count == embedding.dimensions, let valid = Self.normalized(stored.vector) {
+            let valid = Self.decodeVector(json, dimensions: embedding.dimensions) {
             vector = valid
           } else {
             let generated: [Double]
@@ -159,7 +182,7 @@ public actor WikiKnowledgeQuery {
             }
             vector = valid
             guard try await workspace.projection.storeKnowledgeVector(blockID: row.block.id,
-              modelID: pipeline, valueJSON: Self.json(Vector(vector: vector))) else { throw WikiError.changedSource }
+              modelID: pipeline, valueJSON: Self.encodeVector(vector)) else { throw WikiError.changedSource }
           }
           let score = zip(normalizedQuery, vector).reduce(0.0) { $0 + $1.0 * $1.1 }
           if score >= searchPolicy.minimumCandidateSimilarity {

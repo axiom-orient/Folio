@@ -7,15 +7,15 @@ struct WikiDocumentLabel: View {
   let isDirty: Bool
   var isSelected = false
   var showsFolder = false
-  @Environment(\.colorScheme) private var scheme
+  @Environment(\.folioPalette) private var palette
   var body: some View {
     let preview = self.preview
     VStack(alignment: .leading, spacing: 5) {
       HStack(spacing: 8) {
-        Text(document.title).font(.body.weight(.medium)).foregroundStyle(FolioTheme.text(scheme))
+        Text(document.title).font(.body.weight(.medium)).foregroundStyle(palette.text)
           .fixedSize(horizontal: false, vertical: true).frame(maxWidth: .infinity, alignment: .leading)
         if isDirty {
-          Image(systemName: "circle.fill").font(.system(size: 6)).foregroundStyle(FolioTheme.accent(scheme))
+          Image(systemName: "circle.fill").font(.system(size: 6)).foregroundStyle(palette.accent)
         }
       }
       if showsFolder {
@@ -33,7 +33,7 @@ struct WikiDocumentLabel: View {
     .accessibilityValue(([isDirty ? "저장하지 않은 편집" : "", showsFolder && folder.isEmpty ? "문서" : folder, preview])
       .filter { !$0.isEmpty }.joined(separator: ", "))
   }
-  private var supportingColor: Color { isSelected ? FolioTheme.text(scheme) : FolioTheme.muted(scheme) }
+  private var supportingColor: Color { isSelected ? palette.text : palette.muted }
   private var preview: String {
     if WikiAttachmentImport.unmodifiedPDFPath(in: document) != nil { return "PDF" }
     let line = document.sections.lazy.flatMap { $0.sourceText.components(separatedBy: "\n") }
@@ -82,11 +82,11 @@ struct WikiSearchHitLabel: View {
   let query: String
   let snapshot: WikiSnapshot?
   var isSelected = false
-  @Environment(\.colorScheme) private var scheme
+  @Environment(\.folioPalette) private var palette
   var body: some View {
     let excerpt = hit.folioExcerpt(query: query, snapshot: snapshot)
     VStack(alignment: .leading, spacing: 5) {
-      Text(hit.title).font(.body.weight(.medium)).foregroundStyle(FolioTheme.text(scheme))
+      Text(hit.title).font(.body.weight(.medium)).foregroundStyle(palette.text)
         .fixedSize(horizontal: false, vertical: true)
       if !hit.folioBreadcrumb.isEmpty {
         Text(hit.folioBreadcrumb.joined(separator: " › ")).font(.caption)
@@ -102,5 +102,5 @@ struct WikiSearchHitLabel: View {
       .accessibilityLabel(([hit.title] + hit.folioBreadcrumb).joined(separator: " › "))
       .accessibilityValue(excerpt.text)
   }
-  private var supportingColor: Color { isSelected ? FolioTheme.text(scheme) : FolioTheme.muted(scheme) }
+  private var supportingColor: Color { isSelected ? palette.text : palette.muted }
 }

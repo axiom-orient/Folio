@@ -7,7 +7,7 @@ struct WikiDocumentView: View {
   let model: WikiAppModel
   @Bindable var window: WikiWindowState
   var documentID: String? = nil
-  @Environment(\.colorScheme) private var scheme
+  @Environment(\.folioPalette) private var palette
   @State private var infoSelection: InfoSelection?
   private struct InfoSelection: Identifiable {
     let document: WikiDocument
@@ -72,7 +72,7 @@ struct WikiDocumentView: View {
         ContentUnavailableView("문서를 선택하세요", systemImage: "doc.text")
       }
     }
-    .background(FolioTheme.paper(scheme)).tint(FolioTheme.accent(scheme))
+    .background(palette.paper).tint(palette.accent)
     .sheet(item: $sendSource) { WikiNearbyView(model: model, window: window, source: $0) }
     .sheet(item: savedCitationSelection) { saved in
       if canPresentSavedCitation(saved) {
@@ -182,11 +182,11 @@ struct WikiDocumentView: View {
 
   private func editingHeader(_ document: WikiDocument) -> some View {
     VStack(alignment: .leading, spacing: 5) {
-      Text(document.title).font(.headline).foregroundStyle(FolioTheme.text(scheme))
+      Text(document.title).font(.headline).foregroundStyle(palette.text)
         .lineLimit(2).fixedSize(horizontal: false, vertical: true)
         .accessibilityAddTraits(.isHeader)
         .accessibilityIdentifier("editor-document-title")
-      if let activity { Text(activity).font(.caption).foregroundStyle(FolioTheme.muted(scheme)) }
+      if let activity { Text(activity).font(.caption).foregroundStyle(palette.muted) }
     }
     .frame(maxWidth: .infinity, alignment: .leading)
     .padding(.top, 8).padding(.bottom, 12)
@@ -278,7 +278,7 @@ struct WikiDocumentView: View {
         Button("제목·태그 편집…", systemImage: "tag") { window.metadataSelection = .init(document: document, context: context) }
       }
       documentShare
-      if let document, let share = model.markdownShare(document: document) {
+      if model.nearby.showsTransferActions, let document, let share = model.markdownShare(document: document) {
         Button(draft?.isDirty == true ? "저장한 문서 보내기" : "기기로 보내기", systemImage: "laptopcomputer.and.iphone") { sendSource = .document(share) }
           .disabled(model.nearby.isWorking)
       }
@@ -372,7 +372,7 @@ struct WikiDocumentView: View {
 }
 
 private struct WikiUnavailableDocumentView: View {
-  @Environment(\.colorScheme) private var scheme
+  @Environment(\.folioPalette) private var palette
   let document: WikiDocument
   let reason: String?
   let contentInset: CGFloat
@@ -384,7 +384,7 @@ private struct WikiUnavailableDocumentView: View {
     ScrollView {
       VStack(alignment: .leading, spacing: 24) {
         Text(document.title).font(.system(size: titleSize, weight: .semibold))
-          .foregroundStyle(FolioTheme.text(scheme)).textSelection(.enabled)
+          .foregroundStyle(palette.text).textSelection(.enabled)
           .lineLimit(nil).fixedSize(horizontal: false, vertical: true)
           .accessibilityAddTraits(.isHeader).accessibilityIdentifier("unavailable-document-title")
         VStack(alignment: .leading, spacing: 8) {
@@ -403,7 +403,7 @@ private struct WikiUnavailableDocumentView: View {
               .buttonStyle(.borderedProminent)
           }
         }
-        .font(.callout).foregroundStyle(FolioTheme.muted(scheme))
+        .font(.callout).foregroundStyle(palette.muted)
         .lineLimit(nil).fixedSize(horizontal: false, vertical: true)
       }
       .frame(maxWidth: 720, alignment: .leading)

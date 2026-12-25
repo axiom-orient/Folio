@@ -1,3 +1,4 @@
+import FolioReadingIntegration
 import FolioUI
 import FolioSemanticModels
 import FolioMCPAppUI
@@ -12,9 +13,10 @@ struct FolioIOSApp: App {
   init() {
     let model = WikiAppModel(knowledgeSearchProviders: .init(
       embedding: MultilingualE5Embedding(), relevance: MultilingualMiniLMRelevance()))
+    installReading(in: model)
     _model = State(initialValue: model); delegate.model = model
   }
   var body: some Scene { WindowGroup("Folio") {
-    WikiRootView(model: model).folioAppConnection(model: model, connection: connection, appScenePhase: scenePhase)
+    WikiRootView(model: model).folioAppConnection(model: model, connection: connection, appScenePhase: scenePhase).folioAppearance()
   } }
 }

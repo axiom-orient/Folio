@@ -19,7 +19,10 @@ struct FolioKnowledgeAssertionRow: View {
             .accessibilityIdentifier("assertion-edit-" + assertion.id)
         }
       }
-      if assertion.statement.origin == .interpretation {
+      if assertion.revises != nil { Label("이전 판단 정정", systemImage: "arrow.triangle.2.circlepath").font(.caption) }
+      if let origin = assertion.provenance, origin.origin == .modelProposal {
+        Text("모델 제안에서 시작 · " + (origin.providerID ?? "")).font(.caption).foregroundStyle(.secondary)
+      } else if assertion.statement.origin == .interpretation {
         Label("작성한 해석", systemImage: "pencil").font(.caption).foregroundStyle(.secondary)
           .accessibilityElement(children: .combine).accessibilityLabel("작성한 해석")
           .accessibilityIdentifier("assertion-origin-interpretation")

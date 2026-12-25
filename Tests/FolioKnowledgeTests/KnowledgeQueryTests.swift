@@ -4,6 +4,27 @@ import FolioKnowledge
 import FolioKnowledgeApple
 
 @Suite struct KnowledgeQueryTests {
+  @Test func packedVectorsReuseLegacyValuesAndRecoverFromBrokenData() async throws {
+    let f = try QueryFixture(); defer { f.remove() }
+    try f.write("---\nid: source\n---\n# Pool\ntarget-evidence 회원만 수영 가능\n")
+    let embedding = QueryEmbedding()
+    let engine = WikiKnowledgeQuery(workspace: f.workspace, embedding: embedding, relevance: QueryRelevance(),
+      policy: try semanticTestPolicy(embedding: embedding, relevance: QueryRelevance()))
+    let first = try await engine.answer("pool", useSemantic: true)
+    let initialCount = await embedding.passageCount()
+    let page = try await f.workspace.projection.knowledgeBlockPage(afterRowID: 0, limit: 10)
+    let block = try #require(page.first?.block)
+    #expect(block.vectorJSON?.hasPrefix("\"f64le:") == true)
+    let pipeline = try #require(block.vectorModelID)
+    for (payload, delta) in [(#"{"vector":[1,0]}"#, 0), (#""f64le:AA==""#, 1)] {
+      #expect(try await f.workspace.projection.storeKnowledgeVector(blockID: block.id, modelID: pipeline, valueJSON: payload))
+      let result = try await engine.answer("pool", useSemantic: true)
+      #expect(result.evidence == first.evidence)
+      #expect(await embedding.passageCount() == initialCount + delta)
+    }
+    await f.workspace.close()
+  }
+
   @Test func lexicalNeedsNoModelsAndOptionalSemanticVisitsAndCachesMoreThan512Blocks() async throws {
     let fixture = try QueryFixture(); defer { fixture.remove() }
     let source = "---\nid: large\n---\n" + (0..<600).map { index in

@@ -29,13 +29,19 @@ struct WikiWorkspaceView: View {
         actionRow("사진 추가", icon: "photo", action: .photo).disabled(isAddingPhoto)
         #endif
       }
-      Section("공유") {
-        if let archive = model.archiveShare {
-          ShareLink(item: archive, preview: SharePreview(archive.title)) { FolioActionLabel(title: "자료함 내보내기", icon: "square.and.arrow.up") }
-          actionRow("자료함을 기기로 보내기", icon: "laptopcomputer.and.iphone", action: .sendArchive)
-            .disabled(model.nearby.isWorking)
+      if model.nearby.showsTransferActions || model.archiveShare != nil {
+        Section("공유") {
+          if let archive = model.archiveShare {
+            ShareLink(item: archive, preview: SharePreview(archive.title)) { FolioActionLabel(title: "자료함 내보내기", icon: "square.and.arrow.up") }
+            if model.nearby.showsTransferActions {
+              actionRow("자료함을 기기로 보내기", icon: "laptopcomputer.and.iphone", action: .sendArchive)
+                .disabled(model.nearby.isWorking)
+            }
+          }
+          if model.nearby.showsTransferActions {
+            actionRow("다른 파일 보내기…", icon: "doc", action: .sendFile).disabled(model.nearby.isWorking)
+          }
         }
-        actionRow("다른 파일 보내기…", icon: "doc", action: .sendFile).disabled(model.nearby.isWorking)
       }
       Section {
         DisclosureGroup("고급") {

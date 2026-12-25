@@ -89,6 +89,95 @@ import FolioKnowledgeApple
     await f.workspace.close()
   }
 
+  @Test func adoptedPoolCorrectionKeepsOriginHistoryAndAmbiguousBranchesOutOfLookup() async throws {
+    let f = try KnowledgeFixture(); defer { f.remove() }
+    try f.write("---\nid: rules\n---\n# 수영장\n토요일 15시는 회원만 수영할 수 있다.\n", path: "notes/rules.md")
+    let quote = try await evidence(f, documentID: "rules")
+    let engine = WikiKnowledgeQuery(workspace: f.workspace)
+    let origin = KnowledgeProvenance(origin: .modelProposal, providerID: "fixture/test",
+      inputDigest: String(repeating: "a", count: 64))
+    for (id, statement) in [("old", "주말 수영 제외"), ("new", "주말 수영은 회원만 가능"), ("fork", "주말 수영 보류")] {
+      let value = WikiKnowledgeAssertion(id: id,
+        statement: .init(text: statement, citations: [.init(evidenceID: quote.id, quote: quote.text)], origin: .interpretation),
+        evidence: [.init(evidence: quote)], form: id == "old" ? nil : .text, provenance: origin,
+        revises: id == "old" ? nil : .init(kind: .assertion, recordID: "old"))
+      let review = try await f.workspace.knowledgeGraphReview(for: value)
+      let plan = try await f.workspace.prepareKnowledgeAssertion(value, graphReview: review, operationID: UUID())
+      _ = try await f.workspace.executeKnowledgeAssertion(plan)
+      let current = try await engine.lookup("주말 수영")
+      let records = try #require(current.assertions)
+      if id == "fork" {
+        #expect(!records.complete && records.records.isEmpty)
+      } else {
+        #expect(records.records.map(\.assertion.id) == [id])
+        #expect(records.records.first?.assertion.provenance == origin)
+      }
+      if id == "new" {
+        #expect(try await engine.lookup("주말 수영 제외").assertions?.records.isEmpty == true)
+        #expect(try await f.workspace.matchingKnowledgeAssertion(value)?.assertion.id == id)
+      }
+    }
+    #expect(try await f.workspace.knowledgeAssertionInventory().records.count == 3)
+    await f.workspace.close()
+  }
+
+  @Test func explicitCorrectionAfterEditionChangeSurvivesReopenWithoutRebindingOldQuote() async throws {
+    let f = try KnowledgeFixture(); defer { f.remove() }
+    func replace(_ rule: String) throws {
+      try f.write("---\nid: pool\n---\n# 수영장\n" + rule + "\n", path: "notes/pool.md")
+    }
+    try replace("토요일은 회원만 입장")
+    let first = try await evidence(f, documentID: "pool")
+    let old = WikiKnowledgeAssertion(id: "prior",
+      statement: .init(text: "토요일 비회원은 입장 불가",
+        citations: [.init(evidenceID: first.id, quote: first.text)], origin: .interpretation),
+      evidence: [.init(evidence: first)])
+    try await saveClaim(f, old)
+    #expect(try await f.workspace.previousEditionAssertions(for: first).records.isEmpty)
+    try replace("토요일 14시부터 비회원도 입장")
+    let next = try await evidence(f, documentID: "pool")
+    await #expect(throws: WikiError.changedSource) { try await f.workspace.previousEditionAssertions(for: first) }
+    let options = try await f.workspace.previousEditionAssertions(for: next)
+    #expect(options.records.map(\.assertion.id) == ["prior"])
+    let claim = WikiKnowledgeAssertion(id: "latest",
+      statement: .init(text: "토요일 비회원은 14시부터 입장 가능",
+        citations: [.init(evidenceID: next.id, quote: next.text)], origin: .interpretation),
+      evidence: [.init(evidence: next)], form: .text, revises: .init(kind: .assertion, recordID: old.id))
+    let review = try await f.workspace.knowledgeGraphReview(for: claim)
+    let op = UUID()
+    let plan = try await f.workspace.prepareKnowledgeAssertion(claim, graphReview: review, operationID: op)
+    _ = try await f.workspace.executeKnowledgeAssertion(plan)
+    await f.workspace.close()
+    let reopened = try WikiWorkspace(root: f.root, localStateDirectory: f.base.appendingPathComponent("State"))
+    let receipt = try await reopened.knowledgeAssertionOperationStatus(operationID: op)
+    #expect(receipt.sourceObserved && receipt.assertionID == "latest")
+    #expect(try await reopened.previousEditionAssertions(for: next).records.isEmpty)
+    #expect(try await reopened.readKnowledgeEvidence(next) == next.text)
+    await #expect(throws: WikiError.changedSource) { try await reopened.readKnowledgeEvidence(first) }
+    let history = try await reopened.knowledgeGraphInventory()
+    #expect(history.assertions.count == 2)
+    #expect(history.assertions.first { $0.assertion.id == "prior" }?.assertion.allEvidence == [first])
+    #expect(try await WikiKnowledgeQuery(workspace: reopened).lookup("토요일 비회원").assertions?.records.map(\.assertion.id) == ["latest"])
+    await reopened.close()
+  }
+
+  @Test func anOldClaimCannotConsumeTheOnlyResultSlot() async throws {
+    let f = try KnowledgeFixture(); defer { f.remove() }
+    try f.write("---\nid: rule\n---\n# Rule\nPool hours changed.\n", path: "notes/rule.md")
+    let quote = try await evidence(f, documentID: "rule")
+    let first = claim(id: "a-old", quote: quote)
+    try await saveClaim(f, first)
+    let next = WikiKnowledgeAssertion(id: "z-current",
+      statement: .init(text: "재료 해석 정정", citations: [.init(evidenceID: quote.id, quote: quote.text)], origin: .interpretation),
+      evidence: [.init(evidence: quote)], form: .text, revises: .init(kind: .assertion, recordID: first.id))
+    let review = try await f.workspace.knowledgeGraphReview(for: next)
+    let plan = try await f.workspace.prepareKnowledgeAssertion(next, graphReview: review, operationID: UUID())
+    _ = try await f.workspace.executeKnowledgeAssertion(plan)
+    let page = try await f.workspace.knowledgeAssertionInventory(query: "재료 해석", limit: 1, currentOnly: true)
+    #expect(page.complete && page.records.map(\.assertion.id) == ["z-current"])
+    await f.workspace.close()
+  }
+
   private func evidence(_ f: KnowledgeFixture, documentID: String) async throws -> WikiKnowledgeEvidence {
     let source = try #require(try await f.workspace.knowledgeInventory().sources.first { $0.documentID == documentID })
     return try #require(try await f.workspace.knowledgeBlocks(for: source).evidence.first)

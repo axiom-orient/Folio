@@ -4,27 +4,27 @@ import FolioKnowledge
 /// Browsing changes the same filter used by both the list and search results.
 struct WikiDocumentBrowseView: View {
   @Environment(\.dismiss) private var dismiss
-  @Environment(\.colorScheme) private var scheme
+  @Environment(\.folioPalette) private var palette
   let model: WikiAppModel
   @Bindable var window: WikiWindowState
 
   var body: some View {
     #if os(macOS)
     WikiDocumentBrowseChoices(model: model, window: window)
-      .frame(width: 360, height: 420).tint(FolioTheme.accent(scheme))
+      .frame(width: 360, height: 420).tint(palette.accent)
     #else
     NavigationStack {
       WikiDocumentBrowseChoices(model: model, window: window)
         .navigationTitle("찾아보기").navigationBarTitleDisplayMode(.inline)
         .toolbar { ToolbarItem(placement: .cancellationAction) { Button("닫기") { dismiss() } } }
-    }.tint(FolioTheme.accent(scheme))
+    }.tint(palette.accent)
     #endif
   }
 }
 
 private struct WikiDocumentBrowseChoices: View {
   @Environment(\.dismiss) private var dismiss
-  @Environment(\.colorScheme) private var scheme
+  @Environment(\.folioPalette) private var palette
   let model: WikiAppModel
   @Bindable var window: WikiWindowState
 
@@ -101,7 +101,7 @@ private struct WikiDocumentBrowseChoices: View {
   private func heading(_ title: String) -> some View {
     VStack(alignment: .leading, spacing: 12) {
       Divider().accessibilityHidden(true)
-      Text(title).font(.caption.weight(.medium)).foregroundStyle(FolioTheme.muted(scheme))
+      Text(title).font(.caption.weight(.medium)).foregroundStyle(palette.muted)
         .accessibilityAddTraits(.isHeader)
     }.padding(.top, 4)
   }

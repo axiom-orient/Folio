@@ -2,6 +2,10 @@
 
 Folio는 Mac·iPhone·iPad에서 쓰는 개인 온톨로지 라이브러리와 앱입니다. 개념 이름이나 별칭으로 **내가 정한 뜻, 기록한 주장, 원문 근거, 추론의 전제**를 함께 읽습니다.
 
+[개인 지식 서비스 방향](docs/FOLIO_PERSONAL_KNOWLEDGE_SERVICE_DIRECTION.md) · [Runo 통합과 검증 범위](docs/FOLIO_RUNO_IMPLEMENTATION_PLAN.md)
+
+두 저장소를 나란히 둔 iOS 개발 빌드에서는 **검색 또는 질문 → 근거로 묻기**로 구절을 골라 설명을 요청할 수 있습니다. Runo는 자료가 있으면 질문창의 책 버튼을 기본으로 켭니다. Folio가 기기에서 먼저 검색합니다. 입력창 위에 원문 일부가 보이면 화살표로 질문과 해당 구절을 보냅니다. Runo 설정에서 선택한 모델을 사용합니다. 별도로 설치한 앱 사이에는 자료나 로그인을 자동으로 복사하지 않습니다. iPhone에서 기존 Runo 연결로 [구독 응답과 직접 인용을 확인했습니다](docs/FOLIO_RUNO_IMPLEMENTATION_PLAN.md#일반-입력창-검증). 기본 SDK에는 Runo 의존성이 없습니다.
+
 ## 라이브러리
 
 독립 온톨로지 코어, SDK, 앱의 최소 버전은 iOS·iPadOS 17입니다. SDK와 앱은 지식 작성, 조회, 추론, 모순 확인과 일반 OCR을 지원합니다. PDF 표·구조 인식은 26 이상, Apple 기기 내 자동 추출은 26.4 이상에서 Apple Intelligence를 사용할 수 있을 때 동작합니다.
@@ -10,6 +14,8 @@ Folio는 Mac·iPhone·iPad에서 쓰는 개인 온톨로지 라이브러리와 �
 | --- | --- |
 | 개념·분류·사례, 관계 정의, 모순 판별, 전제가 있는 추론 | [`FolioOntology`](Ontology/Package.swift) |
 | 개인 자료함, 근거·판본 관리, 자동 추출과 검토, 지식 조회 | [`FolioCore`](Sources/FolioCore/FolioSession.swift) |
+
+ASK 검색 결과와 연결하는 [선택 패키지와 권한 안내](AgentIntegration/Knowledge/README.md)에서 구절 대조, 로컬 선별, 채택 검토와 PKS 문서 검토를 확인할 수 있습니다. 별도 로컬 체크아웃이 필요합니다.
 
 온톨로지만 쓰려면 체크아웃의 `Ontology/`를 Swift 패키지로 열면 됩니다. 외부 패키지나 모델 파일 없이 `swift test --package-path Ontology`로 실행할 수 있습니다. 루트 패키지에서도 같은 소스로 `FolioOntology` 제품을 제공합니다.
 
@@ -33,7 +39,7 @@ if let concept = context.concept {
 
 1. **지식**에서 개념과 내 생각을 작성합니다. 상세의 **연결**에서 관계를 저장합니다.
 2. **자료 추가**에서 PDF·Markdown을 가져오거나 노트를 만듭니다. **지식 → 더 보기 → 자료함 지식 제안**에서 미완료 자료를 분석합니다. 원문을 확인하고 기존 개념에 연결하거나 새 개념을 만듭니다. 주장과 관계는 각각 채택합니다.
-3. **자료에서 검색**으로 저장한 주장과 원문을 찾습니다. 인용을 누르면 페이지·영역·행을 확인할 수 있습니다. 뜻 검색은 검색 옵션에서 선택합니다. 채택한 관계만 둘러보려면 **지식 → 더 보기 → 개인 지식 지도**를 엽니다.
+3. **자료에서 검색** 또는 **검색 또는 질문**으로 저장한 주장과 원문을 찾습니다. 인용을 누르면 페이지·영역·행을 확인할 수 있습니다. 뜻 검색은 검색 옵션에서 선택합니다. 채택한 관계만 둘러보려면 **지식 → 더 보기 → 개인 지식 지도**를 엽니다.
 
 ## 원문·승인·복구
 
@@ -43,12 +49,12 @@ if let concept = context.concept {
 
 ## 소스 배포와 빌드
 
-[GitHub Releases · v0.8.0](https://github.com/axiom-orient/Folio/releases/tag/v0.8.0)에서 **Folio-0.8.0-source.bundle**와 **Folio-0.8.0-SHA256SUMS.txt**를 받습니다. 소스 bundle에는 Git 이력과 LFS 포인터를 담고, 검색/OCR 모델·토크나이저와 OCR 네이티브 런타임은 첫 빌드 전에 LFS에서 받습니다. 설치용 앱·DMG·IPA는 제공하지 않습니다. [배포 범위·체크섬·검증](docs/RELEASE.md) · [화면과 사용 흐름](docs/FOLIO_REDESIGN.md)
+[GitHub Releases · v0.9.0](https://github.com/axiom-orient/Folio/releases/tag/v0.9.0)에서 **Folio-0.9.0-source.bundle**와 **Folio-0.9.0-SHA256SUMS.txt**를 받습니다. 소스 bundle에는 Git 이력과 LFS 포인터를 담고, 검색/OCR 모델·토크나이저와 OCR 네이티브 런타임은 첫 빌드 전에 LFS에서 받습니다. 설치용 앱·DMG·IPA는 제공하지 않습니다. [배포 범위·체크섬·검증](docs/RELEASE.md) · [화면과 사용 흐름](docs/FOLIO_REDESIGN.md)
 
 Xcode 27.2에서 확인했으며 macOS 27 / iOS·iPadOS 17 이상을 대상으로 합니다. 앱과 선택형 OCR 런타임은 Apple Silicon Mac·iOS arm64·Simulator arm64를 제공합니다. Git으로 받으면 Git LFS를 설치한 뒤 모델을 내려받습니다.
 
 ```sh
-GIT_LFS_SKIP_SMUDGE=1 git clone --branch v0.8.0 https://github.com/axiom-orient/Folio.git
+GIT_LFS_SKIP_SMUDGE=1 git clone --branch v0.9.0 https://github.com/axiom-orient/Folio.git
 cd Folio
 python3 script/git_storage.py setup
 python3 script/git_storage.py prepare

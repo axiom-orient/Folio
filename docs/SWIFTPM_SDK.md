@@ -26,9 +26,16 @@ v0.5.0부터 `FolioUI`도 검색 모델 제품에 의존하지 않습니다. `Wi
 
 ## 소비 방법
 
-Xcode의 Add Package Dependencies에서 배포된 Folio 저장소 URL과 버전 요구사항을 지정하고 `FolioCore`, 필요한 경우 `FolioSDKUI`를 앱 타깃에 추가합니다. 이 문서는 v0.8.0 기준입니다. 작성자와 모델의 출처를 나타내는 `KnowledgeProvenance`를 직접 사용하는 타깃은 `FolioKnowledge`를 추가하고 가져옵니다. 출처가 잘못되면 `WikiError.invalidSource`를 던집니다. 개념 종류·관계 정의·명제 타입을 직접 쓰는 타깃에는 `FolioOntology`도 추가합니다. 공개 배포 파일과 빌드는 [릴리스 안내](RELEASE.md)를 따릅니다.
+Xcode의 Add Package Dependencies에서 배포된 Folio 저장소 URL과 버전 요구사항을 지정하고 `FolioCore`, 필요한 경우 `FolioSDKUI`를 앱 타깃에 추가합니다. 이 문서는 v0.9.0 기준입니다. 작성자와 모델의 출처를 나타내는 `KnowledgeProvenance`를 직접 사용하는 타깃은 `FolioKnowledge`를 추가하고 가져옵니다. 출처가 잘못되면 `WikiError.invalidSource`를 던집니다. 개념 종류·관계 정의·명제 타입을 직접 쓰는 타깃에는 `FolioOntology`도 추가합니다. 공개 배포 파일과 빌드는 [릴리스 안내](RELEASE.md)를 따릅니다.
 
 개발 중에는 한 Folio checkout만 local package로 추가해도 됩니다. [독립 예제](../Examples/FolioSDKHost/README.md)의 `.package(path: "../..")`는 이 개발 소비를 보여 주며 루트 SDK가 예제에 의존하는 것은 아닙니다. 버전 기반 소비를 위해 루트 SDK 그래프에는 filesystem package dependency가 없습니다.
+
+## iPhone 앱에서 화면 재사용
+
+`FolioUI`의 `WikiRootView(model: model)`은 자료와 지식을 함께 표시합니다. Runo처럼 이미 열린 자료함만 보여 주려면 같은 모델과 연결한 창을 `attachedWindow:`로 전달합니다.
+
+- 앱에서 색을 관리하면 `WikiRootView(model: model).environment(\.folioPalette, palette).tint(palette.accent)`로 [FolioPalette](../Sources/FolioUI/FolioTheme.swift)를 주입합니다. 이 방식은 별도 테마 설정을 저장하지 않습니다.
+- 기본 테마 선택을 쓰려면 루트에 `.folioAppearance()`를 한 번 적용합니다. `FolioAppearancePicker()`는 해당 앱의 색과 밝기 모드를 저장합니다. [Runo 앱](../../runo/Apps/Runo/RunoApp.swift)은 이 색을 대화 화면에도 전달합니다.
 
 ## 호스트가 정하는 저장소
 
@@ -88,6 +95,8 @@ provider는 호스트 소유이며 원문 읽기·쓰기·승인 권한을 받�
 ### 원문과 저장한 주장 한 번에 찾기
 
 `knowledgeLookup(_:documentID:useSemantic:conceptID:)`는 같은 요청으로 `WikiKnowledgeLookup`을 반환합니다. `answer`는 기존 `WikiKnowledgeAnswer`이고 `assertions`는 현재 원문·개념 binding을 확인한 accepted 기록 목록입니다. 검토한 별칭이 하나의 개념으로 해소되면 그 ID에 연결한 주장을 최대 20개 읽습니다. 개념이 해소되지 않으면 주장·조건·값·단위·판본의 대소문자 무시 literal substring으로 찾습니다. 주장 전체에 대한 임의 자연어 의미 검색이나 논리 추론은 아닙니다. 상세 단위·판본 필터는 기존 `knowledgeAssertions`를 사용합니다.
+
+통합 검색에서는 채택된 정정이 가리키는 이전 기록을 현재 답에서 제외합니다. 정정문에 원래 검색어가 없어도 과거 답을 다시 보여주지 않습니다. 변경안이 갈라지면 관련 기록을 현재 답에서 빼고 결과가 불완전함을 알립니다. 전체 주장 목록은 이력 대조를 위해 원문 검사를 통과한 과거 기록도 유지합니다. 수신하지 못한 파일이나 확인할 수 없는 판본의 내용은 보장하지 않습니다.
 
 ```swift
 let found = try await session.knowledgeLookup("thermal conductivity", documentID: bookID)
@@ -432,6 +441,10 @@ iOS의 foreground·보호 데이터·현재 자료함 범위에서만 사용할 
 여러 창이 공유하는 연결에는 App 수준의 scenePhase를 전달합니다. 한 창이 백그라운드가 돼도 다른 창이 활성 상태면 연결을 유지합니다. iOS 잠금 때는 Class C 문서·초안의 기존 보존 정책과 별개로 외부 command gate를 먼저 철회합니다.
 
 외부 입력은 host의 file grant 또는 `folio_input` begin→append→finish로 얻는 fileID입니다. chunk 반복은 클라이언트 호스트가 처리합니다. 업로드된 Markdown은 derived 기록을 위조할 수 없습니다. evidence·OCR review·artifact handle은 원래 source/recovery scope와 revision에 묶이며 재시작 후에도 다시 검증합니다.
+
+### 선택한 구절로 ChatGPT에 묻기
+
+iPhone용 [선택 조립](../AgentIntegration/Sources/FolioReadingIntegration/InstallReading.swift)은 Folio의 현재 자료함에서 원문을 다시 읽고 Runo의 FolioReadingAgent를 호출합니다. 독립 SDK의 의존성은 그대로입니다. Runo 호스트는 이미 로그인한 ChatGPTAccountSession을 같은 읽기 제품에 전달합니다. [계정 소유권과 검증 범위](FOLIO_RUNO_IMPLEMENTATION_PLAN.md)를 참고하세요.
 
 ### 질문과 지정한 근거로 주장 초안 만들기
 

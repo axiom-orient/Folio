@@ -1,5 +1,6 @@
 // swift-tools-version: 6.3
 import PackageDescription
+import Foundation
 
 var products: [Product] = [
   .library(name: "FolioMCPBridge", targets: ["FolioMCPBridge"]),
@@ -41,12 +42,22 @@ targets += [
 ]
 #endif
 
+// Standalone Folio builds keep manual lookup, editing and inference without a sibling checkout.
+let direct = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
+  .appendingPathComponent("../../runo/Knowledge/FolioReadingAgent/Sources/FolioReadingAgent/FolioReadingAgent.swift")
+let withRuno = FileManager.default.fileExists(atPath: direct.standardizedFileURL.path)
+products.append(.library(name: "FolioReadingIntegration", targets: ["FolioReadingIntegration"]))
+targets.append(.target(name: "FolioReadingIntegration", dependencies: [
+  .product(name: "FolioUI", package: "Folio"),
+  .product(name: "FolioKnowledge", package: "Folio"), .product(name: "FolioKnowledgeApple", package: "Folio")
+] + (withRuno ? [.product(name: "FolioReadingAgent", package: "FolioReadingAgent")] : [])))
+
 let package = Package(
   name: "FolioAgentIntegration", platforms: [.macOS("27.0"), .iOS(.v17)],
   products: products,
   dependencies: [
     .package(name: "Folio", path: ".."),
     .package(url: "https://github.com/axiom-orient/swiftMcp.git", exact: "0.4.4"),
-  ],
+  ] + (withRuno ? [.package(name: "FolioReadingAgent", path: "../../runo/Knowledge/FolioReadingAgent")] : []),
   targets: targets, swiftLanguageModes: [.v6]
 )

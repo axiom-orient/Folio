@@ -27,6 +27,16 @@ extension WikiAppModel {
     return cloudLibrary.workspaces
   }
 
+  /// A host may bootstrap a blank library once. Never replace an unavailable or closed library.
+  public func prepareFirstLocalLibrary() async {
+    guard hasStorageAccess, protectedDataAvailable, !hasOpenWorkspace, !isBusy, message == nil,
+      session.restoredLocation == nil, !isSuspended else { return }
+    do {
+      guard try WikiWorkspaceAccess.localWorkspaces().isEmpty else { return }
+      await createLocal(name: "내 자료")
+    } catch { message = error.localizedDescription }
+  }
+
   public func createLocal(name: String = "내 위키") async {
     _ = await createLibrary(name: name, useCloud: false)
   }

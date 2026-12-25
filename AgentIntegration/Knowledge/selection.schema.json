@@ -1,0 +1,22 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Knowledge document review receipt v1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema","workspace","document","source","node","sourceDigest","selectionDigest","exportDigest","firstLine","lastLine","startByte","endByte"],
+  "properties": {
+    "schema": {"const": "knowledge.review.v1"},
+    "workspace": {"type": "string", "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"},
+    "document": {"type": "string", "minLength": 1},
+    "source": {"type": "string", "minLength": 1},
+    "node": {"type": "string", "minLength": 1},
+    "sourceDigest": {"$ref": "#/$defs/sha256"},
+    "selectionDigest": {"$ref": "#/$defs/sha256"},
+    "exportDigest": {"$ref": "#/$defs/sha256"},
+    "firstLine": {"type":"integer","minimum":1},
+    "lastLine": {"type":"integer","minimum":1},
+    "startByte": {"type":"integer","minimum":0},
+    "endByte": {"type":"integer","minimum":1}
+  },
+  "$defs": {"sha256":{"type":"string","pattern":"^[a-f0-9]{64}$"}}
+}

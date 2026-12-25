@@ -59,6 +59,12 @@ import AppKit
     let didPublish: Bool
   }
   private let enabled: Bool
+  #if os(iOS)
+  private var requested = false
+  var showsTransferActions: Bool { enabled }
+  #else
+  var showsTransferActions: Bool { true }
+  #endif
   private var accessAllowed = true
   private var admitted: Bool { enabled && accessAllowed }
   private var pendingOutgoingObservation: AcornryTransferID?
@@ -70,10 +76,15 @@ import AppKit
   /// A disabled instance can never regain admission through a lifecycle callback.
   init(enabled: Bool = true) { self.enabled = enabled }
 
-  /// Preparation belongs to app foreground lifetime, not a setup screen.
-  func ready() async {
+  /// iOS foreground callbacks may resume a transfer session only after the
+  /// user has opened the inbox or a send destination in this app lifetime.
+  func ready(userInitiated: Bool = false) async {
     if let stopping { await stopping.value }
     guard admitted else { return }
+    #if os(iOS)
+    if userInitiated && !Task.isCancelled { requested = true }
+    guard requested else { return }
+    #endif
     if isRunning, let nearby {
       await refresh(nearby, generation: generation, reloadFiles: true)
       return
@@ -115,6 +126,9 @@ import AppKit
     catch { key = nil; connectionGuidance = error.localizedDescription }
   }
   func start() async {
+    #if os(iOS)
+    guard requested else { return }
+    #endif
     guard admitted, stopping == nil, !isStarting, !isRunning else { return }
     loadConnection()
     #if os(macOS)
@@ -206,6 +220,9 @@ import AppKit
   func allowAccess() {
     guard enabled else { return }
     accessAllowed = true
+    #if os(iOS)
+    guard requested else { return }
+    #endif
     loadConnection()
   }
 

@@ -3,7 +3,7 @@ import SwiftUI
 
 struct WikiDocumentMergeView: View {
   @Environment(\.dismiss) private var dismiss
-  @Environment(\.colorScheme) private var scheme
+  @Environment(\.folioPalette) private var palette
   let model: WikiAppModel
   let selection: WikiAppModel.MergeSelection
   @State private var choices: [Int: FolioDocumentMerge.Choice] = [:]
@@ -23,11 +23,11 @@ struct WikiDocumentMergeView: View {
         VStack(alignment: .leading, spacing: 24) {
           VStack(alignment: .leading, spacing: 12) {
             Text(selection.title).font(.title2.weight(.semibold))
-              .foregroundStyle(FolioTheme.text(scheme))
+              .foregroundStyle(palette.text)
               .lineLimit(nil).fixedSize(horizontal: false, vertical: true)
               .accessibilityAddTraits(.isHeader)
             Text("같은 부분이 다르게 수정됐어요. 남길 내용을 선택하세요.")
-              .font(.callout).foregroundStyle(FolioTheme.muted(scheme))
+              .font(.callout).foregroundStyle(palette.muted)
               .fixedSize(horizontal: false, vertical: true)
           }
           ForEach(selection.plan.conflicts, id: \.id) { conflict in
@@ -49,7 +49,7 @@ struct WikiDocumentMergeView: View {
         .frame(maxWidth: 680, alignment: .leading)
         .padding(24).frame(maxWidth: .infinity, alignment: .top)
       }
-      .background(FolioTheme.paper(scheme))
+      .background(palette.paper)
       .navigationTitle("변경 내용 확인")
       #if os(iOS)
       .navigationBarTitleDisplayMode(.inline)
@@ -67,7 +67,7 @@ struct WikiDocumentMergeView: View {
       .disabled(isSaving)
       .interactiveDismissDisabled(isSaving)
     }
-    .tint(FolioTheme.accent(scheme))
+    .tint(palette.accent)
     .folioSheetSize(width: 680, height: 600)
   }
 
@@ -79,7 +79,7 @@ struct WikiDocumentMergeView: View {
 }
 
 private struct WikiMergeChoice: View {
-  @Environment(\.colorScheme) private var scheme
+  @Environment(\.folioPalette) private var palette
   let title: String
   let text: String
   let isSelected: Bool
@@ -95,20 +95,20 @@ private struct WikiMergeChoice: View {
           Text(title).font(.callout.weight(.semibold))
           Spacer(minLength: 12)
           Image(systemName: isSelected ? "checkmark.circle.fill" : "circle")
-            .foregroundStyle(isSelected ? FolioTheme.accent(scheme) : FolioTheme.muted(scheme))
+            .foregroundStyle(isSelected ? palette.accent : palette.muted)
             .accessibilityHidden(true)
         }
         Text(verbatim: displayedText).font(.body)
           .lineLimit(nil).fixedSize(horizontal: false, vertical: true)
       }
-      .foregroundStyle(FolioTheme.text(scheme))
+      .foregroundStyle(palette.text)
       .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
       .padding(16).contentShape(Rectangle())
-      .background(isSelected ? FolioTheme.accent(scheme).opacity(0.08) : .clear,
+      .background(isSelected ? palette.accent.opacity(0.08) : .clear,
         in: RoundedRectangle(cornerRadius: 10))
       .overlay {
         RoundedRectangle(cornerRadius: 10)
-          .strokeBorder(isSelected ? FolioTheme.accent(scheme) : FolioTheme.muted(scheme).opacity(0.3))
+          .strokeBorder(isSelected ? palette.accent : palette.muted.opacity(0.3))
       }
     }
     .buttonStyle(.plain)

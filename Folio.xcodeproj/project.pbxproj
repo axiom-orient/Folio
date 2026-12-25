@@ -9,6 +9,7 @@
 /* Begin PBXBuildFile section */
 		F01100E10000000000000001 /* FolioMCPAppUI in Frameworks */ = {isa = PBXBuildFile; productRef = F01100E10000000000000003 /* FolioMCPAppUI */; };
 		F01100E10000000000000002 /* FolioMCPAppUI in Frameworks */ = {isa = PBXBuildFile; productRef = F01100E10000000000000004 /* FolioMCPAppUI */; };
+		F01100E20000000000000002 /* FolioReadingIntegration in Frameworks */ = {isa = PBXBuildFile; productRef = F01100E20000000000000004 /* FolioReadingIntegration */; };
 		F01100D10000000000000001 /* FolioSemanticModels in Frameworks */ = {isa = PBXBuildFile; productRef = F01100D10000000000000003 /* FolioSemanticModels */; };
 		F01100D10000000000000002 /* FolioSemanticModels in Frameworks */ = {isa = PBXBuildFile; productRef = F01100D10000000000000004 /* FolioSemanticModels */; };
 		F01100C10000000000000007 /* LegacyOCRTables.pdf in Resources */ = {isa = PBXBuildFile; fileRef = F01100C10000000000000009 /* LegacyOCRTables.pdf */; };
@@ -155,6 +156,7 @@
 			files = (
 				240641B527C53195B3995B10 /* FolioUI in Frameworks */,
 				F01100E10000000000000002 /* FolioMCPAppUI in Frameworks */,
+				F01100E20000000000000002 /* FolioReadingIntegration in Frameworks */,
 				F01100D10000000000000002 /* FolioSemanticModels in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
@@ -370,6 +372,7 @@
 			packageProductDependencies = (
 				6FEB6429CAA5A1186443441A /* FolioUI */,
 				F01100E10000000000000004 /* FolioMCPAppUI */,
+				F01100E20000000000000004 /* FolioReadingIntegration */,
 				F01100D10000000000000004 /* FolioSemanticModels */,
 			);
 			productName = FolioIOS;
@@ -1380,6 +1383,11 @@
 			isa = XCSwiftPackageProductDependency;
 			package = F01100E10000000000000005 /* XCLocalSwiftPackageReference "AgentIntegration" */;
 			productName = FolioMCPAppUI;
+		};
+		F01100E20000000000000004 /* FolioReadingIntegration */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = F01100E10000000000000005 /* XCLocalSwiftPackageReference "AgentIntegration" */;
+			productName = FolioReadingIntegration;
 		};
 		F01100D10000000000000003 /* FolioSemanticModels */ = {
 			isa = XCSwiftPackageProductDependency;

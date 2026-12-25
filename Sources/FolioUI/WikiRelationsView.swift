@@ -6,7 +6,7 @@ struct WikiRelationsView: View {
   let model: WikiAppModel
   @Bindable var window: WikiWindowState
   let document: WikiDocument
-  @Environment(\.colorScheme) private var scheme
+  @Environment(\.folioPalette) private var palette
   @State private var showSuggestions = false
   @State private var observation: Observation?
   private struct Observation: Identifiable { let id = UUID(); let text: String; let path: String; let line: Int; let detail: FolioRelationDetail }
@@ -21,7 +21,7 @@ struct WikiRelationsView: View {
       relationGroup("이 문서를 참조", items: relations.filter { $0.sourceID != document.id }, outgoing: false)
       if relations.isEmpty { Text("아직 연결된 문서가 없습니다.").foregroundStyle(.secondary) }
     }
-    .tint(FolioTheme.accent(scheme))
+    .tint(palette.accent)
     .sheet(item: $observation) { evidence in
       NavigationStack {
         ScrollView {
@@ -45,7 +45,7 @@ struct WikiRelationsView: View {
   @ViewBuilder private func relationGroup(_ title: String, items: [WikiRelation], outgoing: Bool) -> some View {
     if !items.isEmpty {
       VStack(alignment: .leading, spacing: 8) {
-        Text(title).font(.caption).foregroundStyle(FolioTheme.muted(scheme))
+        Text(title).font(.caption).foregroundStyle(palette.muted)
         ForEach(targets(in: items, outgoing: outgoing), id: \.self) { targetID in
           let declarations = items.filter { (outgoing ? $0.targetID : $0.sourceID) == targetID }
           let target = model.snapshot?.documents.first { $0.id == targetID }
@@ -54,9 +54,9 @@ struct WikiRelationsView: View {
               if target != nil { window.selectedDocumentID = targetID }
             } label: {
               VStack(alignment: .leading, spacing: 4) {
-                Text(target?.title ?? "확인할 문서").foregroundStyle(FolioTheme.accent(scheme))
+                Text(target?.title ?? "확인할 문서").foregroundStyle(palette.accent)
                 Text(Array(Set(declarations.map { FolioRelationLabel.title($0.predicate) })).sorted().joined(separator: " · "))
-                  .font(.caption).foregroundStyle(FolioTheme.muted(scheme))
+                  .font(.caption).foregroundStyle(palette.muted)
                 if declarations.contains(where: { $0.status != .valid }) {
                   Label(declarations.contains(where: { $0.status == .invalid }) ? "관계 규칙 확인 필요" : "대상 확인 필요", systemImage: "exclamationmark.triangle")
                     .font(.caption).foregroundStyle(.orange)

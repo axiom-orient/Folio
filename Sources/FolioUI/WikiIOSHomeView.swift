@@ -7,6 +7,7 @@ import UIKit
 struct WikiIOSHomeView: View {
   let model: WikiAppModel
   @Bindable var window: WikiWindowState
+  @State private var showAppearance = false
   @Binding var showLibrary: Bool
   @Binding var showBrowse: Bool
   @Binding var isCreatingNote: Bool
@@ -14,7 +15,7 @@ struct WikiIOSHomeView: View {
   @Binding var documentImportTarget: FolioReceivedTarget?
   @FocusState.Binding var searchFocused: Bool
   let selectFromList: (String) -> Void
-  @Environment(\.colorScheme) private var colorScheme
+  @Environment(\.folioPalette) private var palette
   @Environment(\.folioAppConnectionAction) private var appConnection
 
   var body: some View {
@@ -36,11 +37,12 @@ struct WikiIOSHomeView: View {
                     .padding(.vertical, 12).listRowSeparator(.hidden).listRowBackground(Color.clear)
                 } else {
                   ContentUnavailableView {
-                    Label("아직 문서가 없습니다", systemImage: "doc.badge.plus")
+                    Label("새 노트로 시작하세요", systemImage: "doc.text")
                   } actions: {
-                    Button("문서 가져오기") { documentImportTarget = model.receivedFileTarget }
-                      .disabled(model.receivedFileTarget == nil)
-                      .buttonStyle(.borderedProminent)
+                    Button("첫 노트 쓰기") { Task { await model.quickCreateDocument(in: window) } }
+                      .disabled(window.isCreatingDocument)
+                      .buttonStyle(.borderedProminent).foregroundStyle(palette.onAccent)
+                      .accessibilityIdentifier("folio.firstNote")
                   }
                   .listRowSeparator(.hidden)
                   .listRowBackground(Color.clear)
@@ -88,28 +90,29 @@ struct WikiIOSHomeView: View {
           WikiRecoverySections(model: model, window: window, snapshot: snapshot)
         }
         .listStyle(.plain)
-        .tint(FolioTheme.accent(colorScheme))
+        .tint(palette.accent)
         .safeAreaInset(edge: .top, spacing: 0) {
           VStack(spacing: 0) {
             if window.isSearchVisible || window.hasSearchQuery { searchInput }
             else { libraryHeader }
             if window.filter != .init() { activeScope(documents: snapshot.documents) }
-          }.background(FolioTheme.paper(colorScheme))
+          }.background(palette.paper)
         }
         .contentMargins(.top, 0, for: .scrollContent)
         .scrollContentBackground(.hidden)
-        .background(FolioTheme.paper(colorScheme))
+        .background(palette.paper)
         .scrollDismissesKeyboard(.interactively)
       } else {
         FolioWelcomeView { showLibrary = true }
       }
     }
+    .sheet(isPresented: $showAppearance) { FolioAppearancePicker() }
     .navigationTitle("")
     .navigationBarTitleDisplayMode(.inline)
-    .tint(FolioTheme.accent(colorScheme))
+    .tint(palette.accent)
     .toolbar(.hidden, for: .navigationBar)
     .safeAreaInset(edge: .top, spacing: 0) {
-      if model.snapshot == nil {
+      if model.snapshot == nil, model.nearby.showsTransferActions {
         Button("받은 파일", systemImage: "tray.and.arrow.down") { showInbox = true }
           .frame(minHeight: 44)
           .frame(maxWidth: .infinity, alignment: .trailing)
@@ -133,7 +136,7 @@ struct WikiIOSHomeView: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .foregroundStyle(FolioTheme.text(colorScheme))
+        .foregroundStyle(palette.text)
         .accessibilityLabel("자료함 선택")
         .accessibilityValue(model.snapshot?.workspace.name ?? "")
         .accessibilityIdentifier("library-picker")
@@ -150,7 +153,11 @@ struct WikiIOSHomeView: View {
               Button("앱 연결", systemImage: "app.connected.to.app.below.fill", action: connect)
             }
           }
-          Button("받은 파일", systemImage: "tray.and.arrow.down") { showInbox = true }
+          if model.nearby.showsTransferActions {
+            Button("받은 파일", systemImage: "tray.and.arrow.down") { showInbox = true }
+          }
+          Button("테마", systemImage: "paintpalette") { showAppearance = true }
+            .accessibilityIdentifier("folio.appearance")
         }.labelStyle(.iconOnly).frame(minWidth: 44, minHeight: 44)
           .accessibilityIdentifier("document-list-options")
       }
@@ -161,7 +168,7 @@ struct WikiIOSHomeView: View {
         }
       }
     }
-    .foregroundStyle(FolioTheme.text(colorScheme))
+    .foregroundStyle(palette.text)
     .padding(.horizontal, 20).padding(.top, 8)
   }
 
@@ -170,27 +177,27 @@ struct WikiIOSHomeView: View {
       searchFocused = false
       model.openKnowledgeSearch(in: window)
     } label: {
-      Label("자료에서 검색", systemImage: "magnifyingglass")
+      Label(model.makeReadingService == nil ? "자료에서 검색" : "검색 또는 질문", systemImage: "magnifyingglass")
         .padding(.horizontal, 12)
         .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
-        .background(Color(uiColor: .secondarySystemFill), in: RoundedRectangle(cornerRadius: 12))
+        .background(palette.surface, in: RoundedRectangle(cornerRadius: 12))
         .contentShape(Rectangle())
     }.buttonStyle(.plain)
-      .foregroundStyle(FolioTheme.muted(colorScheme))
+      .foregroundStyle(palette.muted)
       .accessibilityIdentifier("knowledge-search-open")
   }
 
   private var addMenu: some View {
-    WikiLibraryAddMenu(model: model, window: window, importTarget: $documentImportTarget, showsTitle: true) {
+    WikiLibraryAddMenu(model: model, window: window, importTarget: $documentImportTarget, showsTitle: false) {
       isCreatingNote = true
     }
-    .foregroundStyle(FolioTheme.accent(colorScheme))
+    .foregroundStyle(palette.accent)
   }
 
   private var searchInput: some View {
     HStack(spacing: 10) {
       HStack(spacing: 8) {
-        Image(systemName: "magnifyingglass").foregroundStyle(FolioTheme.muted(colorScheme)).accessibilityHidden(true)
+        Image(systemName: "magnifyingglass").foregroundStyle(palette.muted).accessibilityHidden(true)
         TextField("노트 검색", text: $window.query)
           .font(.body)
           .textFieldStyle(.plain)
@@ -205,13 +212,13 @@ struct WikiIOSHomeView: View {
         if !window.query.isEmpty {
           Button("검색 지우기", systemImage: "xmark.circle.fill") { window.query = "" }
             .labelStyle(.iconOnly)
-            .foregroundStyle(FolioTheme.muted(colorScheme))
+            .foregroundStyle(palette.muted)
             .frame(minWidth: 44, minHeight: 44)
             .accessibilityIdentifier("document-search-clear")
         }
       }
       .padding(.leading, 12).padding(.trailing, window.query.isEmpty ? 12 : 0)
-      .background(Color(uiColor: .secondarySystemFill), in: RoundedRectangle(cornerRadius: 12))
+      .background(palette.surface, in: RoundedRectangle(cornerRadius: 12))
       Button("닫기") { window.query = ""; window.isSearchVisible = false; searchFocused = false }
         .buttonStyle(.borderless).frame(minHeight: 44).accessibilityLabel("검색 닫기")
     }
@@ -228,7 +235,7 @@ struct WikiIOSHomeView: View {
         .fixedSize(horizontal: false, vertical: true)
         .accessibilityLabel(options.accessibilitySummary)
         .accessibilityIdentifier("document-list-scope")
-        .foregroundStyle(FolioTheme.muted(colorScheme))
+        .foregroundStyle(palette.muted)
       Spacer(minLength: 8)
       Button("모두 보기") { window.filter = .init() }
         .font(.subheadline)

@@ -9,6 +9,7 @@ import FolioCore
 /// Each service retains its own mutable state and asynchronous work.
 @MainActor @Observable
 public final class WikiAppModel {
+  public var makeReadingService: (() -> any FolioReadingService)?
   typealias Draft = FolioDraft
   var conflictSelection: ConflictSelection?
   let sourceRepairs = FolioSourceRepairs()

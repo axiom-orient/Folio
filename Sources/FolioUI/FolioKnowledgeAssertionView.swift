@@ -10,6 +10,12 @@ struct FolioKnowledgeAssertionView: View {
   let focus: WikiKnowledgeEvidence
   let existing: WikiKnowledgeAssertionRecord?
   let review: WikiKnowledgeAssertionReview?
+  let proposal: (text: String, origin: KnowledgeProvenance)?
+  let corrections: [WikiKnowledgeAssertionRecord]
+  @State private var previousID = ""
+  @State private var previousEditions: [WikiKnowledgeAssertionRecord]?
+  private var options: [WikiKnowledgeAssertionRecord] { corrections + (previousEditions ?? []) }
+  private var revising: WikiKnowledgeAssertionRecord? { options.first { $0.assertion.id == previousID } }
   let onSaved: (() -> Void)?
   private let generation: Int
   private let recordID: String
@@ -39,19 +45,21 @@ struct FolioKnowledgeAssertionView: View {
 
   init(model: WikiAppModel, focus: WikiKnowledgeEvidence, candidates: [WikiKnowledgeEvidence] = [],
     conceptID: String? = nil, existing: WikiKnowledgeAssertionRecord? = nil,
-    review: WikiKnowledgeAssertionReview? = nil, useAllInitialEvidence: Bool = false, onSaved: (() -> Void)? = nil) {
+    review: WikiKnowledgeAssertionReview? = nil, useAllInitialEvidence: Bool = false,
+    proposal: (text: String, origin: KnowledgeProvenance)? = nil, corrections: [WikiKnowledgeAssertionRecord] = [],
+    onSaved: (() -> Void)? = nil) {
     self.model = model; self.focus = focus; self.existing = existing; self.review = review
-    self.onSaved = onSaved
+    self.onSaved = onSaved; self.proposal = proposal; self.corrections = corrections
     generation = model.workspaceGeneration; recordID = existing?.assertion.id ?? UUID().uuidString.lowercased()
     let old = existing?.assertion
-    _statement = State(initialValue: old?.statement.text ?? (useAllInitialEvidence ? "" : Self.initialStatement(focus.text)))
+    _statement = State(initialValue: old?.statement.text ?? proposal?.text ?? (useAllInitialEvidence ? "" : Self.initialStatement(focus.text)))
     _conditions = State(initialValue: old?.conditions.map { ConditionInput(text: $0.text) } ?? [ConditionInput(text: "")])
     _value = State(initialValue: old?.value?.text ?? "")
     _unit = State(initialValue: old?.unit?.text ?? "")
     _edition = State(initialValue: old?.edition?.text ?? "")
     _polarity = State(initialValue: old?.polarity ?? .unspecified)
     var seen = Set<String>()
-    let pool = old?.allEvidence ?? ([focus] + candidates.filter {
+    let pool = old?.allEvidence ?? (proposal != nil ? candidates : [focus] + candidates.filter {
       $0.source.scopeID == focus.source.scopeID && $0.source.relativePath == focus.source.relativePath
         && $0.source.revision == focus.source.revision
     })
@@ -94,10 +102,34 @@ struct FolioKnowledgeAssertionView: View {
             }
           }
         }
+        if existing == nil {
+          Section {
+            if !options.isEmpty {
+              Picker("저장 방식", selection: $previousID) {
+                Text("새 주장").tag("")
+                ForEach(options, id: \.assertion.id) { record in
+                  Text("정정 · " + record.assertion.statement.text).tag(record.assertion.id)
+                }
+              }
+            }
+            if let revising {
+              Text(verbatim: revising.assertion.statement.text)
+              Text("이전 판단은 보존됩니다. 새로 선택한 인용만 근거로 사용합니다.").font(.callout)
+            }
+            if previousEditions == nil {
+              Button("이 자료의 이전 판본에서 정정할 주장 찾기", action: findPrevious)
+                .disabled(loadingContext || saving)
+            } else if previousEditions?.isEmpty == true {
+              Text("확인한 범위에서 이전 판본의 주장을 찾지 못했습니다.").font(.callout)
+            }
+          }
+        }
         Section("주장") {
           TextField("원문에서 확인한 내용", text: $statement, axis: .vertical)
             .lineLimit(3...8).accessibilityIdentifier("assertion-statement")
-          if statementIsInterpretation {
+          if let origin = proposal?.origin ?? existing?.assertion.provenance, origin.origin == .modelProposal {
+            Text("모델 제안에서 시작 · " + (origin.providerID ?? "")).font(.callout)
+          } else if statementIsInterpretation {
             Label("직접 작성한 해석으로 기록합니다.", systemImage: "pencil").font(.callout).foregroundStyle(.secondary)
           }
         }
@@ -216,6 +248,21 @@ struct FolioKnowledgeAssertionView: View {
     return .init(text: text, citations: sources.map { .init(evidenceID: $0.id, quote: $0.text) },
       origin: matches.isEmpty ? .interpretation : .quoted)
   }
+  private func findPrevious() {
+    guard isCurrent, !loadingContext, !saving, let workspace = model.workspace else { return }
+    loadingContext = true
+    task = Task {
+      defer { loadingContext = false; task = nil }
+      do {
+        let results = try await workspace.previousEditionAssertions(for: focus)
+        guard isCurrent, !Task.isCancelled else { return }
+        let alreadyShown = Set(corrections.map { $0.assertion.id })
+        previousEditions = results.records.filter { !alreadyShown.contains($0.assertion.id) }
+        if !results.complete { message = "일부 기록을 확인할 수 없어 확인한 주장만 표시합니다." }
+      } catch { if isCurrent && !Task.isCancelled { message = error.localizedDescription } }
+    }
+  }
+
   private func save() {
     guard isCurrent, !saving else { return }
     do {
@@ -230,7 +277,10 @@ struct FolioKnowledgeAssertionView: View {
         value: try field(value, label: "값", interpretation: false, previous: existing?.assertion.value),
         unit: try field(unit, label: "단위", interpretation: false, previous: existing?.assertion.unit),
         edition: try field(edition, label: "판본", interpretation: false, previous: existing?.assertion.edition),
-        evidence: chosen.map { .init(evidence: $0, role: roles[$0.id] ?? .context) })
+        evidence: chosen.map { .init(evidence: $0, role: roles[$0.id] ?? .context) },
+        form: existing?.assertion.form ?? (revising == nil ? nil : .text),
+        provenance: existing?.assertion.provenance ?? proposal?.origin,
+        revises: existing?.assertion.revises ?? revising.map { .init(kind: .assertion, recordID: $0.assertion.id) })
       var fields: [(String, WikiKnowledgeAssertionText?)] = [("주장", claim)]
       fields += facets.map { ("조건", $0) }
       fields += [("값", assertion.value), ("단위", assertion.unit), ("판본", assertion.edition)]
@@ -255,7 +305,7 @@ struct FolioKnowledgeAssertionView: View {
       task = Task { @MainActor in
         defer { saving = false; task = nil }
         let saved = await model.saveKnowledgeAssertion(assertion, existing: existing,
-          expectedConceptRevisions: expectedConcepts)
+          expectedConceptRevisions: expectedConcepts, revising: revising)
         guard isCurrent, !Task.isCancelled else { return }
         if saved { onSaved?(); dismiss() } else { message = model.message ?? "지금은 주장을 저장할 수 없습니다." }
       }

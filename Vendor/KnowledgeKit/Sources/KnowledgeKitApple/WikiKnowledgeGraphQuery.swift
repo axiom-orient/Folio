@@ -2,6 +2,28 @@ import FolioOntology
 import Foundation
 import FolioKnowledge
 
+/// Preserve the complete history, but never pick one side of a fork by document order.
+struct KnowledgeRevisionIndex {
+  private var successors: [String: Set<String>] = [:]
+  private(set) var superseded = Set<String>()
+
+  mutating func add(_ assertion: WikiKnowledgeAssertion) {
+    guard assertion.state != .retired, let previous = assertion.revises?.recordID else { return }
+    successors[previous, default: []].insert(assertion.id)
+    if assertion.state == .accepted { superseded.insert(previous) }
+  }
+
+  var forks: [String] { successors.compactMap { $0.value.count > 1 ? $0.key : nil } }
+  var unresolved: Set<String> {
+    var pending = forks
+    var found = Set<String>()
+    while let id = pending.popLast() {
+      if found.insert(id).inserted, let children = successors[id] { pending.append(contentsOf: children) }
+    }
+    return found
+  }
+}
+
 public struct WikiKnowledgeGraphScope: Codable, Hashable, Sendable {
   public let documentID: String?
   public let includePersonal: Bool
@@ -27,6 +49,8 @@ public struct WikiKnowledgeGraphInventory: Sendable {
   public let bindingCurrentness: [String: Bool]
   let verifiedConflicts: [Conflict<WikiKnowledgeAssertion>]
   public let unresolvedRevisionIDs: Set<String>
+  let supersededIDs: Set<String>
+  func excluded(_ id: String) -> Bool { supersededIDs.contains(id) || unresolvedRevisionIDs.contains(id) }
   public let scope: WikiKnowledgeGraphScope
   public let checkedAt: Date
   public let atomicSnapshot = false
@@ -328,14 +352,11 @@ extension WikiWorkspace {
       } catch is CancellationError { throw CancellationError() }
       catch { diagnostics.append("\(document.relativePath): \(error.localizedDescription)") }
     }
-    var branches: [RecordReference: [String]] = [:]
-    for record in assertions where record.assertion.state != .retired {
-      if let previous = record.assertion.revises { branches[previous, default: []].append(record.assertion.id) }
-    }
-    var unresolvedRevisionIDs = Set<String>()
-    for (previous, successors) in branches.sorted(by: { $0.key.id < $1.key.id }) where successors.count > 1 {
-      unresolvedRevisionIDs.insert(previous.recordID); unresolvedRevisionIDs.formUnion(successors)
-      diagnostics.append("\(previous.recordID): 변경안이 둘 이상입니다. 자동으로 하나를 선택하거나 이전 기록을 폐기하지 않습니다.")
+    var revisions = KnowledgeRevisionIndex()
+    for record in assertions { revisions.add(record.assertion) }
+    let unresolvedRevisionIDs = revisions.unresolved
+    for previous in revisions.forks.sorted() {
+      diagnostics.append("\(previous): 변경안이 둘 이상입니다. 자동으로 하나를 선택하거나 이전 기록을 폐기하지 않습니다.")
     }
     if truncated && work == maximumScan { diagnostics.append("지식 목록에서 최대 \(maximumScan)개 자료를 확인했습니다. 결과는 일부 범위입니다.") }
     // Each raw reader checks its own revision. Recheck the admitted record set
@@ -359,7 +380,7 @@ extension WikiWorkspace {
       diagnostics: diagnostics, complete: snapshot.coverageComplete && diagnostics.isEmpty && !truncated,
       schemaRevision: schemaRevision, profileIdentity: profile?.profileID, schemaReadable: schemaReadable,
       recordCurrentness: currentness, bindingCurrentness: bindings, verifiedConflicts: [],
-      unresolvedRevisionIDs: unresolvedRevisionIDs,
+      unresolvedRevisionIDs: unresolvedRevisionIDs, supersededIDs: revisions.superseded,
       scope: scope, checkedAt: Date())
     return .init(inventory: inventory, rawRecords: rawRecords, profile: profile, schemaReadable: schemaReadable, snapshotRevision: snapshot.revision,
       resumeAfterDocumentID: resumeAfterDocumentID, hasMore: hasMore)
@@ -470,7 +491,7 @@ extension WikiWorkspace {
       // claims can contradict each other, but never become unqualified premises.
       var eligible = assertion.state == .accepted && assertion.polarity != .unspecified
         && inventory.bindingCurrentness[assertion.id] == true
-        && !inventory.unresolvedRevisionIDs.contains(assertion.id)
+        && !inventory.excluded(assertion.id)
       if eligible {
         guard let raw = read.rawRecords[assertion.id] else { throw WikiError.changedSource }
         do {
@@ -486,7 +507,7 @@ extension WikiWorkspace {
       let checkedClaim = eligible
       let endpoints = [subject] + [object.node].compactMap { $0 }
       for endpoint in endpoints {
-        eligible = eligible && !inventory.unresolvedRevisionIDs.contains(endpoint.recordID)
+        eligible = eligible && !inventory.excluded(endpoint.recordID)
         switch endpoint.kind {
         case .concept:
           eligible = eligible && inventory.concepts.contains { $0.concept.id == endpoint.recordID && $0.concept.state == .accepted }
@@ -526,7 +547,7 @@ extension WikiWorkspace {
       complete: inventory.complete && diagnostics == inventory.diagnostics, schemaRevision: inventory.schemaRevision,
       profileIdentity: inventory.profileIdentity, schemaReadable: inventory.schemaReadable,
       recordCurrentness: currentness, bindingCurrentness: inventory.bindingCurrentness, verifiedConflicts: conflicts,
-      unresolvedRevisionIDs: inventory.unresolvedRevisionIDs,
+      unresolvedRevisionIDs: inventory.unresolvedRevisionIDs, supersededIDs: inventory.supersededIDs,
       scope: inventory.scope, checkedAt: Date())
     return .init(profile: profile, nodes: vertices, premises: edges)
   }
@@ -707,12 +728,12 @@ extension WikiWorkspace {
       }
       offset = page.offset
     } else { offset = 0 }
-    let active = Self.graphNodes(inventory).filter { $0.state == "accepted" && !inventory.unresolvedRevisionIDs.contains($0.reference.recordID) }
+    let active = Self.graphNodes(inventory).filter { $0.state == "accepted" && !inventory.excluded($0.reference.recordID) }
     let available = Set(active.map(\.reference))
     let definitions = Dictionary(uniqueKeysWithValues: inventory.predicates.map { ($0.id, $0) })
     let possible = inventory.assertions.compactMap { record -> WikiKnowledgeMapPage.Connection? in
       let claim = record.assertion
-      guard claim.state == .accepted, !inventory.unresolvedRevisionIDs.contains(claim.id),
+      guard claim.state == .accepted, !inventory.excluded(claim.id),
         inventory.bindingCurrentness[claim.id] == true, let form = claim.form, case .binary(let subject, let id, let value) = form,
         let object = value.node, available.contains(subject), available.contains(object),
         let predicate = definitions[id] else { return nil }

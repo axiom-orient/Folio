@@ -3,7 +3,7 @@ import SwiftUI
 
 struct WikiFileBrowserView: View {
   @Environment(\.dismiss) private var dismiss
-  @Environment(\.colorScheme) private var scheme
+  @Environment(\.folioPalette) private var palette
   let model: WikiAppModel
   let window: WikiWindowState
   let context: FolioDocumentContext
@@ -44,7 +44,7 @@ struct WikiFileBrowserView: View {
         #else
         List { catalogContents }.listStyle(.plain).scrollContentBackground(.hidden)
         #endif
-      }.background(FolioTheme.paper(scheme))
+      }.background(palette.paper)
       .navigationTitle(showingTrash ? "휴지통" : "문서 정리")
       #if os(iOS)
       .navigationBarTitleDisplayMode(.inline)
@@ -80,7 +80,7 @@ struct WikiFileBrowserView: View {
     WikiDocumentLibraryNotice(model: model)
     if showingTrash {
       if model.documentLibrary.trash.isEmpty && catalogObserved {
-        Text("휴지통이 비어 있습니다.").foregroundStyle(FolioTheme.muted(scheme))
+        Text("휴지통이 비어 있습니다.").foregroundStyle(palette.muted)
       }
       ForEach(model.documentLibrary.trash) { entry in
         WikiFileBrowserTrashRow(entry: entry, context: context, action: $action) {
@@ -92,7 +92,7 @@ struct WikiFileBrowserView: View {
       }
     } else {
       let entries = model.documentLibrary.children(in: folder)
-      if entries.isEmpty && catalogObserved { Text("빈 폴더입니다.").foregroundStyle(FolioTheme.muted(scheme)) }
+      if entries.isEmpty && catalogObserved { Text("빈 폴더입니다.").foregroundStyle(palette.muted) }
       let folders = entries.filter(\.isDirectory)
       if !folders.isEmpty {
         WikiFileBrowserFolders(entries: folders, context: context, action: $action, open: open)

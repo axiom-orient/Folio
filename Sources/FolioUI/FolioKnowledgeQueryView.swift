@@ -5,14 +5,14 @@ import PDFKit
 import SwiftUI
 
 /// One sheet owns the request, its admitted evidence, and the lifetime of its PDF snapshots.
-struct FolioKnowledgeQueryView: View {
+public struct FolioKnowledgeQueryView: View {
   let model: WikiAppModel
   let window: WikiWindowState?
   let documentID: String?
   let selectionSource: WikiKnowledgeSource?
   let onSelectEvidence: ((WikiKnowledgeEvidence) -> Void)?
   @Environment(\.dismiss) private var dismiss
-  @Environment(\.colorScheme) private var scheme
+  @Environment(\.folioPalette) private var palette
   @FocusState private var questionFocused: Bool
   @State private var question: String
   @State private var searchMode = SearchMode.keyword
@@ -54,10 +54,11 @@ struct FolioKnowledgeQueryView: View {
     let root: URL
   }
   private enum Sheet: Identifiable {
-    case information, source(FolioKnowledgeSourceSelection), concept(WikiKnowledgeEvidence)
+    case reading, information, source(FolioKnowledgeSourceSelection), concept(WikiKnowledgeEvidence)
     case assertion(WikiKnowledgeEvidence), assertions
     var id: String {
       switch self {
+      case .reading: "reading"
       case .information: "information"
       case .source(let source): source.id.uuidString
       case .concept(let evidence): "concept:" + evidence.id
@@ -86,7 +87,11 @@ struct FolioKnowledgeQueryView: View {
     return "\(snapshot.workspace.name) 전체"
   }
 
-  var body: some View {
+  public var body: some View {
+    search.onDisappear { task?.cancel(); releaseResources() }
+  }
+
+  private var search: some View {
     NavigationStack {
       ScrollView {
         // This result is bounded (10 quotations and 20 assertions). Eager layout
@@ -102,13 +107,13 @@ struct FolioKnowledgeQueryView: View {
         .frame(maxWidth: 656, alignment: .leading).padding(.horizontal, 20)
         .frame(maxWidth: .infinity)
       }
-      .background(FolioTheme.paper(scheme)).tint(FolioTheme.accent(scheme))
+      .background(palette.paper).tint(palette.accent)
       .safeAreaInset(edge: .top, spacing: 0) { questionField }
       .safeAreaInset(edge: .bottom, spacing: 0) {
         if let answer, !answer.evidence.isEmpty, onSelectEvidence == nil, window != nil {
           saveButton(answer).buttonStyle(.borderedProminent)
             .frame(maxWidth: .infinity).padding(.horizontal, 20).padding(.vertical, 10)
-            .background(FolioTheme.paper(scheme))
+            .background(palette.paper)
         }
       }
       .navigationTitle(onSelectEvidence == nil ? "자료 검색" : "근거 추가")
@@ -148,9 +153,17 @@ struct FolioKnowledgeQueryView: View {
       .onChange(of: model.workspaceGeneration) { _, _ in invalidate() }
       .onChange(of: model.openedSourceRoot) { _, _ in invalidate() }
       .onChange(of: model.hasOpenWorkspace) { _, open in if !open { invalidate() } }
-      .onDisappear { task?.cancel(); releaseResources() }
       .sheet(item: $sheet, onDismiss: finishSourceSave) { destination in
         switch destination {
+        case .reading:
+          #if os(iOS)
+          if let session, workspaceIsCurrent(session), let workspace = model.workspace,
+            let answer, let make = model.makeReadingService {
+            FolioReadingView(model: model, workspace: workspace, generation: session.generation,
+              answer: answer, saved: result?.assertions?.records ?? [], make: make,
+              onSaved: { knowledgeChanged = true; sheet = nil })
+          }
+          #endif
         case .information: informationView
         case .concept(let evidence):
           conceptView(evidence)
@@ -187,7 +200,7 @@ struct FolioKnowledgeQueryView: View {
       }
     }
     .folioSheetSize(width: 700, height: 680)
-    .tint(FolioTheme.accent(scheme))
+    .tint(palette.accent)
   }
 
   private var questionField: some View {
@@ -210,7 +223,7 @@ struct FolioKnowledgeQueryView: View {
     }
     .disabled(phase.isBusy || writing || phase == .unavailable)
     .frame(maxWidth: 656).padding(.horizontal, 20).padding(.vertical, 12).frame(maxWidth: .infinity)
-    .background(FolioTheme.paper(scheme)).overlay(alignment: .bottom) { Divider() }
+    .background(palette.paper).overlay(alignment: .bottom) { Divider() }
   }
 
   private var findButton: some View {
@@ -227,7 +240,7 @@ struct FolioKnowledgeQueryView: View {
 
   private func assertionView(_ evidence: WikiKnowledgeEvidence) -> FolioKnowledgeAssertionView {
     FolioKnowledgeAssertionView(model: model, focus: evidence, candidates: answer?.evidence ?? [evidence],
-      conceptID: answer?.concepts?.selectedConceptID, onSaved: { knowledgeChanged = true })
+      conceptID: answer?.concepts?.selectedConceptID, corrections: result?.assertions?.records ?? [], onSaved: { knowledgeChanged = true })
   }
 
   @ViewBuilder private func results(_ answer: WikiKnowledgeAnswer) -> some View {
@@ -278,6 +291,12 @@ struct FolioKnowledgeQueryView: View {
           ? "검색어를 바꾸거나 검색 옵션에서 ‘뜻으로 찾기’를 선택하세요." : "검색어를 바꿔 주세요."))
     } else if !visible.isEmpty {
       Text("원문 근거 \(visible.count)개").font(.subheadline).foregroundStyle(.secondary).padding(.vertical, 10)
+      #if os(iOS)
+      if model.makeReadingService != nil, onSelectEvidence == nil, answer.concepts?.isAmbiguous != true {
+        Button("근거로 묻기", systemImage: "text.bubble") { sheet = .reading }
+          .buttonStyle(.bordered).disabled(phase.isBusy || writing).accessibilityIdentifier("knowledge-ask")
+      }
+      #endif
       Divider()
       ForEach(visible) { evidence in evidenceRow(evidence) }
     }
@@ -528,7 +547,7 @@ struct FolioKnowledgeSourceView: View {
   var onConnectConcept: (() -> Void)? = nil
   var isSaving = false
   var message: String? = nil
-  @Environment(\.colorScheme) private var scheme
+  @Environment(\.folioPalette) private var palette
   var body: some View {
     Group {
       switch selection.content {
@@ -561,11 +580,11 @@ struct FolioKnowledgeSourceView: View {
             }
           }
         }.frame(maxWidth: 656).padding(.horizontal, 20).padding(.vertical, 10)
-          .frame(maxWidth: .infinity).background(FolioTheme.paper(scheme))
+          .frame(maxWidth: .infinity).background(palette.paper)
       }
     }
     .interactiveDismissDisabled(isSaving)
-    .tint(FolioTheme.accent(scheme))
+    .tint(palette.accent)
   }
 }
 
@@ -575,7 +594,7 @@ struct FolioKnowledgeMarkdownView: View {
   let location: String
   @State private var anchor: String?
   @Environment(\.dismiss) private var dismiss
-  @Environment(\.colorScheme) private var scheme
+  @Environment(\.folioPalette) private var palette
 
   init(document: WikiDocument, sectionID: String, location: String) {
     self.document = document
@@ -598,7 +617,7 @@ struct FolioKnowledgeMarkdownView: View {
           .padding(20).frame(maxWidth: .infinity)
       }
       .scrollPosition(id: $anchor, anchor: .top)
-      .background(FolioTheme.paper(scheme))
+      .background(palette.paper)
       .navigationTitle("원문 · \(location)")
       #if os(iOS)
       .navigationBarTitleDisplayMode(.inline)

@@ -2,7 +2,7 @@ import FolioKnowledgeApple
 import SwiftUI
 
 struct WikiFileBrowserBreadcrumb: View {
-  @Environment(\.colorScheme) private var scheme
+  @Environment(\.folioPalette) private var palette
   let workspace: String
   let folder: String
   let showingTrash: Bool
@@ -13,7 +13,7 @@ struct WikiFileBrowserBreadcrumb: View {
       HStack(spacing: 6) {
         workspaceLabel
         if !showingTrash {
-          Image(systemName: "chevron.right").font(.caption2).foregroundStyle(FolioTheme.muted(scheme)).accessibilityHidden(true)
+          Image(systemName: "chevron.right").font(.caption2).foregroundStyle(palette.muted).accessibilityHidden(true)
           crumbs
         }
       }.fixedSize(horizontal: true, vertical: false)
@@ -25,7 +25,7 @@ struct WikiFileBrowserBreadcrumb: View {
   }
 
   private var workspaceLabel: some View {
-    Text(workspace).font(.callout).foregroundStyle(FolioTheme.muted(scheme))
+    Text(workspace).font(.callout).foregroundStyle(palette.muted)
       .lineLimit(nil).fixedSize(horizontal: false, vertical: true)
   }
 
@@ -34,9 +34,9 @@ struct WikiFileBrowserBreadcrumb: View {
     ForEach(components.indices, id: \.self) { index in
       let path = components.prefix(index + 1).joined(separator: "/")
       HStack(spacing: 6) {
-        if index > 0 { Image(systemName: "chevron.right").font(.caption2).foregroundStyle(FolioTheme.muted(scheme)).accessibilityHidden(true) }
+        if index > 0 { Image(systemName: "chevron.right").font(.caption2).foregroundStyle(palette.muted).accessibilityHidden(true) }
         if index == components.count - 1 {
-          Text(index == 0 ? "문서" : components[index]).foregroundStyle(FolioTheme.text(scheme))
+          Text(index == 0 ? "문서" : components[index]).foregroundStyle(palette.text)
         } else {
           Button(index == 0 ? "문서" : components[index]) { navigate(path) }.buttonStyle(.plain).foregroundStyle(.blue)
         }
@@ -46,7 +46,7 @@ struct WikiFileBrowserBreadcrumb: View {
 }
 
 struct WikiFileBrowserFolders: View {
-  @Environment(\.colorScheme) private var scheme
+  @Environment(\.folioPalette) private var palette
   @ScaledMetric(relativeTo: .body) private var minimumTileWidth: CGFloat = 140
   let entries: [WikiLibraryEntry]
   let context: FolioDocumentContext
@@ -60,7 +60,7 @@ struct WikiFileBrowserFolders: View {
           Button { open(entry) } label: {
             VStack(spacing: 10) {
               Image(systemName: "folder.fill").font(.system(size: 56)).symbolRenderingMode(.hierarchical).foregroundStyle(.blue)
-              Text((entry.relativePath as NSString).lastPathComponent).font(.body).foregroundStyle(FolioTheme.text(scheme))
+              Text((entry.relativePath as NSString).lastPathComponent).font(.body).foregroundStyle(palette.text)
                 .multilineTextAlignment(.center).lineLimit(nil).fixedSize(horizontal: false, vertical: true)
             }.padding(12).frame(maxWidth: .infinity, minHeight: 112, alignment: .top).contentShape(Rectangle())
           }.buttonStyle(.plain).accessibilityElement(children: .ignore)
@@ -82,7 +82,7 @@ struct WikiFileBrowserFolders: View {
 }
 
 struct WikiFileBrowserDocumentRow: View {
-  @Environment(\.colorScheme) private var scheme
+  @Environment(\.folioPalette) private var palette
   let entry: WikiLibraryEntry
   let title: String
   let documentType: String?
@@ -96,11 +96,11 @@ struct WikiFileBrowserDocumentRow: View {
     HStack(alignment: .top, spacing: 12) {
       Button(action: open) {
         HStack(alignment: .top, spacing: 12) {
-          Image(systemName: isProject ? "briefcase" : "doc.text").font(.title2).foregroundStyle(FolioTheme.muted(scheme))
+          Image(systemName: isProject ? "briefcase" : "doc.text").font(.title2).foregroundStyle(palette.muted)
           VStack(alignment: .leading, spacing: 5) {
-            Text(title).font(.body).foregroundStyle(FolioTheme.text(scheme))
-            if isProject { Text(FolioTheme.typeName(documentType)).font(.caption).foregroundStyle(FolioTheme.muted(scheme)) }
-            Text((entry.relativePath as NSString).lastPathComponent).font(.caption).foregroundStyle(FolioTheme.muted(scheme))
+            Text(title).font(.body).foregroundStyle(palette.text)
+            if isProject { Text(FolioTheme.typeName(documentType)).font(.caption).foregroundStyle(palette.muted) }
+            Text((entry.relativePath as NSString).lastPathComponent).font(.caption).foregroundStyle(palette.muted)
           }.lineLimit(nil).fixedSize(horizontal: false, vertical: true)
         }.frame(maxWidth: .infinity, minHeight: 44, alignment: .leading).contentShape(Rectangle())
       }.buttonStyle(.plain)
@@ -151,7 +151,7 @@ private struct WikiFileBrowserItemActions: View {
 }
 
 struct WikiFileBrowserTrashRow: View {
-  @Environment(\.colorScheme) private var scheme
+  @Environment(\.folioPalette) private var palette
   let entry: WikiTrashEntry
   let context: FolioDocumentContext
   @Binding var action: WikiFileAction?
@@ -164,7 +164,7 @@ struct WikiFileBrowserTrashRow: View {
         systemImage: entry.metadataAvailable ? (entry.isDirectory ? "folder" : "doc.text") : "icloud")
         .lineLimit(nil).fixedSize(horizontal: false, vertical: true).textSelection(.enabled)
       if entry.metadataAvailable {
-        Text(entry.deletedAt, style: .date).font(.caption).foregroundStyle(FolioTheme.muted(scheme))
+        Text(entry.deletedAt, style: .date).font(.caption).foregroundStyle(palette.muted)
       }
       if entry.state == .downloading {
         HStack {
@@ -187,7 +187,7 @@ struct WikiFileBrowserTrashRow: View {
         .disabled(!entry.isAvailable).buttonStyle(.borderless)
       Spacer()
       #if os(macOS)
-      purgeButton.buttonStyle(.borderless).foregroundStyle(FolioTheme.muted(scheme))
+      purgeButton.buttonStyle(.borderless).foregroundStyle(palette.muted)
       #else
       Menu("휴지통 항목 관리", systemImage: "ellipsis") { purgeButton }
         .labelStyle(.iconOnly).menuStyle(.borderlessButton).menuIndicator(.hidden)
