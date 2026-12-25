@@ -1,6 +1,10 @@
-# Folio v0.9.0
+# Folio v0.9.1
 
-[GitHub 소스 릴리스](https://github.com/axiom-orient/Folio/releases/tag/v0.9.0) · [개인 온톨로지](KNOWLEDGE_PLATFORM_IMPLEMENTATION.md) · [SDK](SWIFTPM_SDK.md)
+[GitHub 소스 릴리스](https://github.com/axiom-orient/Folio/releases/tag/v0.9.1) · [개인 온톨로지](KNOWLEDGE_PLATFORM_IMPLEMENTATION.md) · [SDK](SWIFTPM_SDK.md)
+
+## 0.9.1의 변경 사항
+
+- 원문과 함께 보낸 사진과 글의 개수를 자료 대화의 질문 위에 표시한다. 답변을 받은 뒤에는 사진 데이터를 자료 대화 기록에 따로 보관하지 않는다.
 
 ## 0.9.0의 변경 사항
 
@@ -10,11 +14,11 @@
 
 ## 받기
 
-GitHub에 첨부한 `Folio-0.9.0-source.bundle`에는 태그·Git 이력·소스·라이선스와 LFS 포인터가 들어 있다. `Folio-0.9.0-SHA256SUMS.txt`로 파일을 확인한다. GitHub의 자동 생성 소스 압축 파일과 다른 형식이다.
+GitHub에 첨부한 `Folio-0.9.1-source.bundle`에는 태그·Git 이력·소스·라이선스와 LFS 포인터가 들어 있다. `Folio-0.9.1-SHA256SUMS.txt`로 파일을 확인한다. GitHub의 자동 생성 소스 압축 파일과 다른 형식이다.
 
 ```sh
-shasum -a 256 -c Folio-0.9.0-SHA256SUMS.txt
-GIT_LFS_SKIP_SMUDGE=1 git clone --branch v0.9.0 Folio-0.9.0-source.bundle Folio
+shasum -a 256 -c Folio-0.9.1-SHA256SUMS.txt
+GIT_LFS_SKIP_SMUDGE=1 git clone --branch v0.9.1 Folio-0.9.1-source.bundle Folio
 cd Folio
 git remote set-url origin https://github.com/axiom-orient/Folio.git
 git fetch origin main
@@ -23,7 +27,7 @@ git fetch origin main
 GitHub에서 직접 시작할 때는 위 명령 대신 다음 명령을 사용한다.
 
 ```sh
-GIT_LFS_SKIP_SMUDGE=1 git clone --branch v0.9.0 https://github.com/axiom-orient/Folio.git
+GIT_LFS_SKIP_SMUDGE=1 git clone --branch v0.9.1 https://github.com/axiom-orient/Folio.git
 cd Folio
 ```
 

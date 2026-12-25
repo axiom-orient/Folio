@@ -17,6 +17,7 @@ import SwiftUI
   private struct Turn: Identifiable {
     let id = UUID()
     let question: String
+    let attachmentSummary: String
     let answer: String
     let quote: String
     let evidence: WikiKnowledgeEvidence
@@ -108,7 +109,12 @@ import SwiftUI
         guard model.workspaceGeneration == generation, model.hasOpenWorkspace, response.citations.count == 1,
           let citation = response.citations.first, citation.index == 0 else { throw WikiError.changedSource }
         pinned = nil
-        turns.append(Turn(question: question, answer: response.statement, quote: citation.quote, evidence: evidence))
+        // Keep a receipt for comparison inputs without retaining image data in the transcript.
+        let photos = attachments.filter { if case .jpeg = $0 { true } else { false } }.count
+        let texts = attachments.count - photos
+        let summary = [photos > 0 ? "사진 \(photos)장" : nil, texts > 0 ? "글 \(texts)건" : nil]
+          .compactMap { $0 }.joined(separator: " · ")
+        turns.append(Turn(question: question, attachmentSummary: summary, answer: response.statement, quote: citation.quote, evidence: evidence))
       } catch {
         guard generation == model.workspaceGeneration, model.hasOpenWorkspace else { return }
         draft = question
@@ -180,7 +186,7 @@ import SwiftUI
   public var transcript: some View {
     VStack(alignment: .leading, spacing: 22) {
       ForEach(turns) { turn in
-        self.bubble(turn.question)
+        self.bubble(turn.question, summary: turn.attachmentSummary)
         Text(verbatim: turn.answer).lineSpacing(5).textSelection(.enabled)
           .accessibilityIdentifier("knowledge-answer")
         Button { self.open(turn.evidence) } label: {
@@ -196,10 +202,15 @@ import SwiftUI
     }.frame(maxWidth: .infinity, alignment: .leading)
   }
 
-  private func bubble(_ text: String) -> some View {
+  private func bubble(_ text: String, summary: String = "") -> some View {
     HStack {
       Spacer(minLength: 40)
-      Text(verbatim: text).textSelection(.enabled).padding(16)
+      VStack(alignment: .trailing, spacing: 4) {
+        if !summary.isEmpty {
+          Label(summary, systemImage: "paperclip").font(.caption).foregroundStyle(.secondary)
+        }
+        Text(verbatim: text).textSelection(.enabled)
+      }.padding(16)
         .background(.tint.opacity(0.12), in: RoundedRectangle(cornerRadius: 20))
         .accessibilityIdentifier("runo.userMessage")
     }
