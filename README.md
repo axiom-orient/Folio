@@ -15,7 +15,7 @@ Folio는 Mac·iPhone·iPad에서 쓰는 개인 온톨로지 라이브러리와 �
 | 개념·분류·사례, 관계 정의, 모순 판별, 전제가 있는 추론 | [`FolioOntology`](Ontology/Package.swift) |
 | 개인 자료함, 근거·판본 관리, 자동 추출과 검토, 지식 조회 | [`FolioCore`](Sources/FolioCore/FolioSession.swift) |
 
-ASK 검색 결과와 연결하는 [선택 패키지와 권한 안내](AgentIntegration/Knowledge/README.md)에서 구절 대조, 로컬 선별, 채택 검토와 PKS 문서 검토를 확인할 수 있습니다. 별도 로컬 체크아웃이 필요합니다.
+문서 관리 앱은 ASK의 문서 엔진과 열린 FolioSession을 사용합니다. 원본·판본과 지식 노트는 Folio가 보관합니다. 외부 도구는 [Folio MCP](AgentIntegration/Package.swift)를 사용합니다. [Runo 문서 검색](docs/FOLIO_RUNO_IMPLEMENTATION_PLAN.md#별도-ask-문서-엔진)은 앱이 허용한 범위에서만 실행합니다.
 
 온톨로지만 쓰려면 체크아웃의 `Ontology/`를 Swift 패키지로 열면 됩니다. 외부 패키지나 모델 파일 없이 `swift test --package-path Ontology`로 실행할 수 있습니다. 루트 패키지에서도 같은 소스로 `FolioOntology` 제품을 제공합니다.
 

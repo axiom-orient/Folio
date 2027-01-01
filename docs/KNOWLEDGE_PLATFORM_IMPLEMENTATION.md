@@ -2,6 +2,10 @@
 
 **같은 개념에 대해 내가 무엇을 기록했고, 어디서 읽었으며, 어떤 전제로 결론을 얻었는가?** Folio는 이 세 가지를 구분해 돌려준다. 앱과 SDK는 같은 자료함과 저장 코드를 사용한다.
 
+## 승인 상태와 이번 조회의 차이
+
+제안은 직접 승인한 뒤 지식 기록이 된다. 승인 사실은 이후에도 보존한다. 이번 답변에 쓸 수 있는지는 원문 판본과 정정 계보를 다시 확인한다. [검토 상태](../Vendor/KnowledgeKit/Sources/KnowledgeKitApple/WikiKnowledgeGraphQuery.swift)는 현재 원문을 확인한 `verified`와 원문 없이 작성한 `unquoted`를 구분한다. 이전 판본, 갈라진 정정, 검증된 모순, 변경·접근 실패, 미검사, 비활성 상태는 새 결론에서 분리한다. 원문 없는 생각은 개인 판단 목록에만 포함할 수 있다. [사용자 결정과 에이전트 경계](FOLIO_RUNO_IMPLEMENTATION_PLAN.md) · [검증](EVIDENCE_VERIFICATION.md)
+
 ## 독립 코어
 
 [`FolioOntology`](../Ontology/Package.swift)는 Foundation과 CryptoKit을 사용한다. [어휘](../Ontology/Sources/FolioOntology/Vocabulary.swift)는 개념 종류와 관계의 뜻을 정하고, [명제](../Ontology/Sources/FolioOntology/Statement.swift)는 조건이 같은 긍정·부정을 비교한다. [추론기](../Ontology/Sources/FolioOntology/Reasoner.swift)는 호출자가 채택한 전제를 입력받아 [증명](../Ontology/Sources/FolioOntology/Proof.swift)을 돌려준다.

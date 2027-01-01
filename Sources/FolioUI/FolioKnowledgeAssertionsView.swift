@@ -10,14 +10,16 @@ import SwiftUI
   struct Request: Hashable {
     let query: String
     let refreshID: UUID
+    let includesHistory: Bool
   }
   private enum State {
     case loading, loaded(WikiKnowledgeAssertionInventory), failed(String)
   }
   var query = ""
+  var includesHistory = false
   private var refreshID = UUID()
   private var state = State.loading
-  var request: Request { .init(query: query.trimmingCharacters(in: .whitespacesAndNewlines), refreshID: refreshID) }
+  var request: Request { .init(query: query.trimmingCharacters(in: .whitespacesAndNewlines), refreshID: refreshID, includesHistory: includesHistory) }
   var isLoading: Bool { if case .loading = state { true } else { false } }
   var records: [WikiKnowledgeAssertionRecord] {
     if case .loaded(let result) = state { result.records } else { [] }
@@ -89,6 +91,8 @@ struct FolioKnowledgeAssertionsView: View {
     NavigationStack {
       ScrollView {
         LazyVStack(alignment: .leading, spacing: 20) {
+          Toggle("이전 판단과 정정 충돌도 보기", isOn: $listing.includesHistory)
+            .font(.callout).toggleStyle(.switch).accessibilityIdentifier("assertion-include-history")
           if listing.isLoading { ProgressView("주장 확인 중…") }
           if let message { Text(message).foregroundStyle(.secondary) }
           if let status = listing.statusTitle {
@@ -170,7 +174,7 @@ struct FolioKnowledgeAssertionsView: View {
     await listing.load(submitted) {
       if !submitted.query.isEmpty { try await Task.sleep(for: .milliseconds(200)) }
       let result = try await workspace.knowledgeAssertionInventory(conceptID: conceptID, documentID: documentID,
-        query: submitted.query.isEmpty ? nil : submitted.query, limit: 100)
+        query: submitted.query.isEmpty ? nil : submitted.query, limit: 100, currentOnly: !submitted.includesHistory)
       guard isCurrent else { throw CancellationError() }
       return result
     }

@@ -45,7 +45,7 @@ struct WikiDocumentView: View {
               WikiStaleDraftBanner { showInformation(for: document) }
             }
             WikiRawEditor(text: editorText(for: document, generation: editingGeneration), documentID: document.id,
-              startsAtEnd: window.editorStartsAtEnd,
+              startsAtEnd: window.editorStartsAtEnd, owner: window,
               canEdit: { model.canAcceptPrivateEdits && model.editorGeneration == editingGeneration })
               .disabled(!model.canAcceptPrivateEdits)
               .id(document.id).id(model.openedSourceRoot).id(editingGeneration)
@@ -215,7 +215,7 @@ struct WikiDocumentView: View {
       Button(knowledgeRole == "assertion" ? "주장 수정" : draft?.isDirty == true ? "편집 이어쓰기" : "편집",
         systemImage: "pencil") {
         if knowledgeRole == "assertion" { openAssertionEditor() }
-        else { window.editorStartsAtEnd = false; window.isEditing = true }
+        else { window.beginEditing() }
       }
         .labelStyle(.titleOnly)
         .disabled(!model.hasOpenWorkspace || draft == nil || openingAssertion)
@@ -268,11 +268,11 @@ struct WikiDocumentView: View {
       if !window.isEditing, let document, let context = model.documentContext {
         if knowledgeRole == "assertion" {
           Button("텍스트 직접 편집", systemImage: "text.cursor") {
-            window.editorStartsAtEnd = false; window.isEditing = true
+            window.beginEditing()
           }.disabled(!model.hasOpenWorkspace || draft == nil)
         } else if WikiAttachmentImport.unmodifiedPDFPath(in: document) != nil {
           Button("첨부 노트 편집", systemImage: "pencil") {
-            window.editorStartsAtEnd = false; window.isEditing = true
+            window.beginEditing()
           }.disabled(!model.hasOpenWorkspace || draft == nil)
         }
         Button("제목·태그 편집…", systemImage: "tag") { window.metadataSelection = .init(document: document, context: context) }

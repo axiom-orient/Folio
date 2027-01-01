@@ -4,7 +4,7 @@ import FolioSemanticModels
 import FolioKnowledge
 import FolioKnowledgeApple
 
-@Suite(.serialized)
+extension SearchRuntimeTests {
 struct BilingualSemanticTests {
   @Test func bundledAssetsMatchPinnedManifest() async throws {
     struct Manifest: Decodable { let files: [String: String] }
@@ -119,4 +119,6 @@ struct BilingualSemanticTests {
     let model = MultilingualMiniLMRelevance()
     for item in reference.cases { #expect(try await model.tokenIDs(query: item.query, passage: item.passage) == item.ids, "Pair mismatch: \(item.query)") }
   }
+}
+
 }

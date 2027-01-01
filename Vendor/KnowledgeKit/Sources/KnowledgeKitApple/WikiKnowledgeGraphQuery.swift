@@ -32,6 +32,13 @@ public struct WikiKnowledgeGraphScope: Codable, Hashable, Sendable {
   }
 }
 
+/// A record can be kept for review even when it cannot support a new answer.
+public enum WikiAssertionReviewState: String, Sendable {
+  case verified, unquoted, superseded, forked, disputed, changed, inaccessible, unchecked, inactive
+
+  public var usable: Bool { self == .verified || self == .unquoted }
+}
+
 /// Admitted record metadata, not a publication of the stored quotations.
 /// Open quotations through the strict evidence readers. Their currentness is
 /// deliberately independent of the existence of a Concept or Assertion.
@@ -50,6 +57,33 @@ public struct WikiKnowledgeGraphInventory: Sendable {
   let verifiedConflicts: [Conflict<WikiKnowledgeAssertion>]
   public let unresolvedRevisionIDs: Set<String>
   let supersededIDs: Set<String>
+  let reviewedLineage: Bool
+  public var assertionReviewStates: [String: WikiAssertionReviewState] {
+    let disputed = disputedAssertionIDs
+    return Dictionary(uniqueKeysWithValues: assertions.map {
+      ($0.assertion.id, reviewState(of: $0.assertion, disputed: disputed))
+    })
+  }
+  public func reviewState(for id: String) -> WikiAssertionReviewState {
+    guard let record = assertions.first(where: { $0.assertion.id == id }) else { return .unchecked }
+    return reviewState(of: record.assertion, disputed: disputedAssertionIDs)
+  }
+
+  private func reviewState(of assertion: WikiKnowledgeAssertion, disputed: Set<String>) -> WikiAssertionReviewState {
+    let id = assertion.id
+    guard assertion.state == .accepted else { return .inactive }
+    if unresolvedRevisionIDs.contains(id) { return .forked }
+    if supersededIDs.contains(id) { return .superseded }
+    if disputed.contains(id) { return .disputed }
+    switch recordCurrentness[id] {
+    case .current: return reviewedLineage ? .verified : .unchecked
+    case .notApplicable: return reviewedLineage ? .unquoted : .unchecked
+    case .changed: return .changed
+    case .inaccessible: return .inaccessible
+    case .unknown, nil: return .unchecked
+    }
+  }
+
   func excluded(_ id: String) -> Bool { supersededIDs.contains(id) || unresolvedRevisionIDs.contains(id) }
   public let scope: WikiKnowledgeGraphScope
   public let checkedAt: Date
@@ -214,7 +248,7 @@ extension WikiWorkspace {
     guard (1...16).contains(maximumDepth) else { throw WikiError.invalidSource("계층 조회 깊이는 1...16이어야 합니다.") }
     var read = try await knowledgeGraphRead(scope: scope, requiredReferences: [node])
     if let snapshotRevision, read.snapshotRevision != snapshotRevision { throw WikiError.changedSource }
-    let rules = try graphRules(read: &read)
+    let rules = try graphRules(read: &read, reviewing: node)
     guard rules.nodes.contains(where: { $0.reference == node }) else {
       throw WikiError.unavailable("선택한 범위에 지식 기록이 없습니다.")
     }
@@ -282,6 +316,8 @@ extension WikiWorkspace {
     let candidates = requiredReferences.isEmpty ? nil
       : try Self.graphCandidates(in: snapshot, seeds: requiredReferences, maximumRecords: maximumScan)
     if let candidates { diagnostics.append(contentsOf: candidates.diagnostics) }
+    var reviewedLineage = snapshot.coverageComplete && diagnostics.isEmpty && afterDocumentID == nil &&
+      query == nil && exactReference == nil && scope.includePersonal && scope.documentID == nil
     var concepts: [WikiKnowledgeConceptRecord] = []
     var assertions: [WikiKnowledgeAssertionRecord] = []
     var rawRecords: [String: WikiKnowledgeRawRecord] = [:]
@@ -350,7 +386,10 @@ extension WikiWorkspace {
           diagnostics.append("\(raw.relativePath): \(error.localizedDescription)")
         }
       } catch is CancellationError { throw CancellationError() }
-      catch { diagnostics.append("\(document.relativePath): \(error.localizedDescription)") }
+      catch {
+        reviewedLineage = false
+        diagnostics.append("\(document.relativePath): \(error.localizedDescription)")
+      }
     }
     var revisions = KnowledgeRevisionIndex()
     for record in assertions { revisions.add(record.assertion) }
@@ -381,6 +420,7 @@ extension WikiWorkspace {
       schemaRevision: schemaRevision, profileIdentity: profile?.profileID, schemaReadable: schemaReadable,
       recordCurrentness: currentness, bindingCurrentness: bindings, verifiedConflicts: [],
       unresolvedRevisionIDs: unresolvedRevisionIDs, supersededIDs: revisions.superseded,
+      reviewedLineage: reviewedLineage && !hasMore,
       scope: scope, checkedAt: Date())
     return .init(inventory: inventory, rawRecords: rawRecords, profile: profile, schemaReadable: schemaReadable, snapshotRevision: snapshot.revision,
       resumeAfterDocumentID: resumeAfterDocumentID, hasMore: hasMore)
@@ -469,7 +509,7 @@ extension WikiWorkspace {
 
   // graphCandidates has already selected the component. Trimming premises to
   // the requested result depth would hide cycles and conflicting longer paths.
-  func graphRules(read: inout WikiKnowledgeGraphRead) throws -> Reasoner {
+  func graphRules(read: inout WikiKnowledgeGraphRead, reviewing node: RecordReference? = nil) throws -> Reasoner {
     guard read.schemaReadable else { throw WikiError.unavailable("지식 관계 정의를 읽을 수 없습니다.") }
     // Reading a personal node or its text claims does not create a profile.
     // Existing binary claims still require their stored schema/endpoint binding.
@@ -482,6 +522,30 @@ extension WikiWorkspace {
     var checkedEndpoints: [String: Bool] = [:]
     var verified = Set<String>()
     var edges: [RelationPremise] = []
+    // A direct text claim is not a premise. Verify just the displayed records
+    // for this meaning, without running OCR over an unrelated component.
+    if let node {
+      var visible = inventory.claims(about: node)
+      if node.kind == .assertion, let record = inventory.assertions.first(where: { $0.assertion.id == node.recordID }) {
+        visible.append(record)
+      }
+      for record in visible {
+        try Task.checkCancellation()
+        let id = record.assertion.id
+        guard !inventory.excluded(id), inventory.bindingCurrentness[id] == true,
+          let raw = read.rawRecords[id], record.assertion.state == .accepted else { continue }
+        if case .binary = record.assertion.form, record.assertion.polarity != .unspecified { continue }
+        do {
+          guard try knowledgeGraphBindingIsCurrent(raw, validateEvidence: true) else { throw WikiError.changedSource }
+          read.strictRecordIDs.insert(id)
+          currentness[id] = record.assertion.allEvidence.isEmpty ? .notApplicable : .current
+        } catch is CancellationError { throw CancellationError() }
+        catch {
+          currentness[id] = (error as? WikiError) == .changedSource ? .changed : .inaccessible
+          diagnostics.append("\(record.relativePath): 주장을 뒷받침하는 원문 또는 연결을 다시 확인해 주세요.")
+        }
+      }
+    }
     for record in inventory.assertions {
       try Task.checkCancellation()
       let assertion = record.assertion
@@ -548,6 +612,7 @@ extension WikiWorkspace {
       profileIdentity: inventory.profileIdentity, schemaReadable: inventory.schemaReadable,
       recordCurrentness: currentness, bindingCurrentness: inventory.bindingCurrentness, verifiedConflicts: conflicts,
       unresolvedRevisionIDs: inventory.unresolvedRevisionIDs, supersededIDs: inventory.supersededIDs,
+      reviewedLineage: inventory.reviewedLineage,
       scope: inventory.scope, checkedAt: Date())
     return .init(profile: profile, nodes: vertices, premises: edges)
   }

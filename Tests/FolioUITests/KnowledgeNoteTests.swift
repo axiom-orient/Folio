@@ -11,6 +11,90 @@ import Testing
 @testable import FolioUI
 
 @Suite @MainActor struct KnowledgeNoteTests {
+@Test func editorAdmissionUsesOneWindowOneRevisionAndAnObservedInputControl() async throws {
+  let fixture = try await KnowledgeNoteFixture()
+  defer { fixture.cleanup() }
+  let model = fixture.model
+  let original = Data("---\nid: test\n---\n# 운동\n\n실내 수영장\n".utf8)
+  let file = fixture.root.appending(path: "notes/test.md")
+  do {
+    try original.write(to: file)
+    await model.refresh()
+    let window = WikiWindowState()
+    await model.attach(window)
+    window.selectedDocumentID = "test"
+    await model.loadSelection(window)
+    let target = try #require(model.editorSelection(in: window))
+    var effects = 0
+    #expect(await model.openEditor(target, in: WikiWindowState()) { effects += 1; return true } == .blocked)
+    #expect(await model.openEditor(target, in: window) { false } == .blocked)
+    #expect(!window.isEditing && effects == 0)
+    let key = ObjectIdentifier(window)
+    #expect(await model.openEditor(target, in: window) {
+      effects += 1
+      window.observeEditor(key, documentID: "test") { true }
+      return true
+    } == .opened)
+    #expect(await model.openEditor(target, in: window) { effects += 1; return true } == .alreadyOpen)
+    #expect(effects == 1)
+    window.observeEditor(ObjectIdentifier(model), documentID: "test") { true }
+    #expect(!window.confirmsEditor("test"))
+    window.forgetEditor(ObjectIdentifier(model))
+    window.forgetEditor(key)
+    #expect(!window.confirmsEditor("test"))
+    #expect(try Data(contentsOf: file) == original)
+    window.selectedDocumentID = nil
+    window.selectedDocumentID = "test"
+    let new = try #require(model.editorSelection(in: window))
+    #expect(new.binding != target.binding)
+    #expect(await model.openEditor(target, in: window) { effects += 1; return true } == .blocked)
+    #expect(await model.openEditor(new, in: window) {
+      window.selectedDocumentID = nil
+      return true
+    } == .unconfirmed)
+    #expect(!window.isEditing && effects == 1)
+    window.selectedDocumentID = "test"
+    let checked = try #require(model.editorSelection(in: window))
+    try Data("---\nid: test\n---\n# 변경\n".utf8).write(to: file, options: .atomic)
+    #expect(await model.openEditor(checked, in: window) { effects += 1; return true } == .blocked)
+    #expect(!window.isEditing && effects == 1)
+    model.editText("미저장", documentID: "test", generation: model.editorGeneration)
+    #expect(model.editorSelection(in: window) == nil)
+    #expect(model.drafts["test"]?.text == "미저장")
+    await model.detach(window)
+  } catch { await model.close(); throw error }
+  await model.close()
+}
+
+@Test func readingAClaimSuppliesTheOriginalAndNeverTheInterpretation() async throws {
+  let fixture = try await KnowledgeNoteFixture()
+  defer { fixture.cleanup() }
+  let model = fixture.model
+  do {
+    let file = fixture.root.appending(path: "notes/pool.md")
+    let raw = "---\nid: pool\n---\n# 수영장\n방문은 오후 두 시부터 허용한다.\n"
+    try Data(raw.utf8).write(to: file)
+    await model.refresh()
+    let workspace = try #require(model.workspace)
+    let source = try #require(try await workspace.knowledgeInventory().sources.first { $0.documentID == "pool" })
+    let evidence = try #require(try await workspace.knowledgeBlocks(for: source).evidence.first { $0.text.contains("오후") })
+    let claim = WikiKnowledgeAssertion(id: "rule",
+      statement: .init(text: "오전 입장 불가", citations: [.init(evidenceID: evidence.id, quote: evidence.text)], origin: .interpretation),
+      evidence: [.init(evidence: evidence)])
+    let plan = try await workspace.prepareKnowledgeAssertion(claim, operationID: UUID())
+    _ = try await workspace.executeKnowledgeAssertion(plan)
+    let query = WikiKnowledgeQuery(workspace: workspace)
+    let result = try await query.lookup("오전 입장 불가")
+    #expect(result.assertions?.records.map(\.assertion.id) == ["rule"])
+    #expect(result.answer.evidence.isEmpty)
+    #expect(result.readingCandidates == [evidence])
+    #expect(try await workspace.readKnowledgeEvidence(evidence) == evidence.text)
+    try Data(raw.replacingOccurrences(of: "오후", with: "새벽").utf8).write(to: file, options: .atomic)
+    #expect(try await query.lookup("오전 입장 불가").readingCandidates.isEmpty)
+  } catch { await model.close(); throw error }
+  await model.close()
+}
+
 @Test func appRelationPreflightPreservesSourceAndCustomPredicateWording() async throws {
   let fixture = try await KnowledgeNoteFixture()
   defer { fixture.cleanup() }
@@ -146,17 +230,63 @@ import Testing
     let id = UUID().uuidString.lowercased()
     let plan = try await workspace.prepareEdit(relativePath: "notes/" + id + ".md", expectedRevision: nil, range: nil,
       replacement: FolioInput.documentSource(id: id, title: content.title, body: content.body, additionalFrontmatter: content.frontmatter), operationID: UUID())
-    let submitted = FolioSubmittedDocument(id: id, plan: plan, sourceRoot: workspace.root)
-    let key = FolioKnowledgeSaves.Key(root: workspace.root, workspaceID: workspace.workspaceID,
-      recoveryScope: try #require(model.draftStore.recoveryScopeURL), question: answer.question, evidence: answer.evidence)
-    model.knowledgeSaves.submissions[key] = submitted
+    let key = try FolioKnowledgeNote.identity(for: answer)
+    let submitted = FolioSubmittedDocument(id: id, plan: plan, sourceRoot: workspace.root, requestIdentity: key)
+    try model.draftStore.storeKnowledgeSubmission(submitted, for: key)
     _ = try await workspace.execute(plan)
     let receipts = await workspace.receiptDirectory
     try FileManager.default.removeItem(at: receipts.appending(path: plan.operationID.uuidString + ".json"))
-    #expect(await model.saveKnowledgeAnswer(answer, in: window))
-    #expect(window.selectedDocumentID == id && !window.isEditing)
-    #expect(model.knowledgeSaves.submissions[key] == nil)
-    #expect(try FileManager.default.contentsOfDirectory(atPath: fixture.root.appending(path: "notes").path).count == 3)
+    #expect(try await workspace.operationStatus(plan.operationID).state == .uncertain)
+    await model.close()
+    let reopened = try await fixture.reopen()
+    do {
+      #expect(try reopened.draftStore.knowledgeSubmission(for: key)?.operationID == plan.operationID)
+      let nextWindow = WikiWindowState()
+      let sameRequest = WikiKnowledgeAnswer(question: answer.question, evidence: answer.evidence,
+        coverage: answer.coverage, semanticUsed: true)
+      #expect(try FolioKnowledgeNote.identity(for: sameRequest) == key)
+      #expect(await reopened.saveKnowledgeAnswer(sameRequest, in: nextWindow))
+      #expect(nextWindow.selectedDocumentID == id && !nextWindow.isEditing)
+      #expect(try reopened.draftStore.knowledgeSubmission(for: key) == nil)
+      #expect(try FileManager.default.contentsOfDirectory(atPath: fixture.root.appending(path: "notes").path).count == 3)
+      #expect(try Data(contentsOf: sourceURL) == admittedOriginal + Data("\n원문 변경\n".utf8))
+    } catch { await reopened.close(); throw error }
+    await reopened.close()
+  } catch { await model.close(); throw error }
+  await model.close()
+}
+
+@Test func evidenceNoteCannotPublishWithoutDurableSubmissionOrReplaceAnUnknownAttempt() async throws {
+  let f = try await KnowledgeNoteFixture(); defer { f.cleanup() }
+  let model = f.model
+  do {
+    let workspace = try #require(model.workspace)
+    let original = Data("---\nid: learned\n---\n# 복습\n인출 연습\n".utf8)
+    try original.write(to: f.root.appending(path: "notes/learned.md"))
+    let source = try #require(try await workspace.knowledgeInventory().sources.first)
+    let quote = try #require(try await workspace.knowledgeBlocks(for: source).evidence.first)
+    let answer = WikiKnowledgeAnswer(question: "복습", evidence: [quote],
+      coverage: .init(sourceCount: 1, blockCount: 1, unreadablePages: 0, complete: true, semanticComplete: false),
+      semanticUsed: false)
+    let key = try FolioKnowledgeNote.identity(for: answer)
+    let ledger = FolioDraftRepository(url: f.base.appending(path: "drafts.json")).knowledgeURL
+    try FileManager.default.createDirectory(at: ledger, withIntermediateDirectories: false)
+    let window = WikiWindowState()
+    #expect(!(await model.saveKnowledgeAnswer(answer, in: window)))
+    let notes = f.root.appending(path: "notes")
+    #expect(try FileManager.default.contentsOfDirectory(atPath: notes.path) == ["learned.md"])
+    try FileManager.default.removeItem(at: ledger)
+    let plan = try await workspace.prepareEdit(relativePath: "notes/pending.md", expectedRevision: nil,
+      range: nil, replacement: "---\nid: pending\n---\n# 검토\n", operationID: UUID())
+    let attempt = FolioSubmittedDocument(id: "pending", plan: plan, sourceRoot: workspace.root, requestIdentity: key)
+    try model.draftStore.storeKnowledgeSubmission(attempt, for: key)
+    #expect(throws: WikiError.self) { try model.draftStore.removeKnowledgeSubmission(for: key, matching: UUID()) }
+    try Data("다른 내용".utf8).write(to: f.root.appending(path: plan.relativePath))
+    #expect(!(await model.saveKnowledgeAnswer(answer, in: window)))
+    #expect(try model.draftStore.knowledgeSubmission(for: key)?.operationID == plan.operationID)
+    #expect(try FileManager.default.contentsOfDirectory(atPath: notes.path).count == 2)
+    #expect(try Data(contentsOf: f.root.appending(path: plan.relativePath)) == Data("다른 내용".utf8))
+    #expect(try Data(contentsOf: notes.appending(path: "learned.md")) == original)
   } catch { await model.close(); throw error }
   await model.close()
 }
@@ -859,7 +989,6 @@ func hostOriginPersonalRecordsKeepAuthorshipThroughAppEditsAndRetirement(origin:
     // Restart the recovery owner; its operation identity comes from disk.
     let repository = FolioDraftRepository(url: f.base.appending(path: "drafts.json"))
     try model.draftStore.bind(repository)
-    model.knowledgeSaves.submissions = [:]
     #expect(await model.savePersonalKnowledgeConcept(id: "recovered", name: "이전 이름", aliases: [],
       domain: "", definition: "", nodeKind: .concept))
     #expect(try await workspace.readKnowledgeConcept(id: concept.id).revision == plan.resultRevision)
@@ -949,7 +1078,7 @@ func hostOriginPersonalRecordsKeepAuthorshipThroughAppEditsAndRetirement(origin:
   func drain() async { await check(); drained = true }
 }
 
-@MainActor private struct KnowledgeNoteFixture {
+@MainActor struct KnowledgeNoteFixture {
   let base: URL
   let root: URL
   let model: WikiAppModel
@@ -961,17 +1090,23 @@ func hostOriginPersonalRecordsKeepAuthorshipThroughAppEditsAndRetirement(origin:
     defaultsName = "FolioKnowledgeNote-" + UUID().uuidString
     defaults = try #require(UserDefaults(suiteName: defaultsName))
     try WikiWorkspace.create(at: root, name: "Knowledge note")
+    model = try await Self.open(base: base, root: root, defaults: defaults)
+  }
+  func reopen() async throws -> WikiAppModel {
+    try await Self.open(base: base, root: root, defaults: defaults)
+  }
+  private static func open(base: URL, root: URL, defaults: UserDefaults) async throws -> WikiAppModel {
     let storage = FolioStorageAccess()
     let state = base.appending(path: "State")
     let session = FolioWorkspaceSession(defaults: defaults, storageAccess: storage, stateRoot: { state }, applyIndex: { _ in })
     let model = WikiAppModel(session: session, storageAccess: storage, history: FolioLibraryHistory(defaults: defaults),
       nearbyEnabled: false, migrateLegacyStorage: false)
-    self.model = model
     let repository = FolioDraftRepository(url: base.appending(path: "drafts.json"))
     let location = WikiWorkspaceLocation.externalMac(bookmark: try WikiWorkspaceAccess.bookmark(for: root))
     _ = try await session.open(location, preserveNavigation: false, willReplace: {}, didLoad: { _ in
       try model.draftStore.bind(repository)
     })
+    return model
   }
   func cleanup() {
     defaults.removePersistentDomain(forName: defaultsName)

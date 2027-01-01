@@ -30,6 +30,7 @@ struct FolioReadingView: View {
   @State private var source: FolioKnowledgeSourceSelection?
   @State private var proposal: Proposal?
   @State private var reviewing = false
+  @State private var held = false
 
   private struct Login: Identifiable { let id: URL }
   private struct Proposal {
@@ -56,7 +57,11 @@ struct FolioReadingView: View {
     NavigationStack {
       ScrollView {
         VStack(alignment: .leading, spacing: 24) {
-          if let proposal {
+          if proposal != nil, held {
+            Text(verbatim: question).font(.headline)
+            Text("이 화면을 닫기 전까지 검토를 보류합니다.").foregroundStyle(.secondary)
+            Button("다시 검토") { held = false }.buttonStyle(.borderedProminent)
+          } else if let proposal {
             result(proposal)
           } else {
             TextField("궁금한 점", text: $question, axis: .vertical)
@@ -248,12 +253,14 @@ struct FolioReadingView: View {
   }
 
   @ViewBuilder private func result(_ value: Proposal) -> some View {
+    Text("모델의 해석").font(.caption).foregroundStyle(.secondary)
     Text(verbatim: value.text).font(.title3.weight(.medium)).lineSpacing(5)
       .textSelection(.enabled).accessibilityIdentifier("knowledge-answer")
     Label(device ? "이 기기" : "ChatGPT", systemImage: device ? "iphone" : "cloud")
       .font(.caption).foregroundStyle(palette.muted).accessibilityIdentifier("knowledge-answer-provider")
     ForEach(value.citations, id: \.source.id) { citation in
       VStack(alignment: .leading, spacing: 12) {
+        Text("원문 인용").font(.caption).foregroundStyle(.secondary)
         Text(verbatim: citation.quote).lineSpacing(4).textSelection(.enabled)
           .accessibilityIdentifier("knowledge-answer-quote")
         Button {
@@ -273,9 +280,10 @@ struct FolioReadingView: View {
       .padding(18).background(palette.surface, in: RoundedRectangle(cornerRadius: 18))
     }
     HStack {
-      Button("질문 수정") { proposal = nil; notice = nil }
+      Button("보류") { held = true }
+      Button("거절", role: .destructive) { proposal = nil; notice = "저장하지 않았습니다. 질문을 수정할 수 있습니다." }
       Spacer()
-      Button("주장 검토하기") { reviewing = true }
+      Button("주장 검토하기") { reviewing = true }.buttonStyle(.borderedProminent)
     }.font(.subheadline).frame(minHeight: 44)
   }
 

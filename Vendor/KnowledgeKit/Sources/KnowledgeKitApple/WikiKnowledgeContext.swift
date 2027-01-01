@@ -21,7 +21,14 @@ public struct WikiKnowledgeContext: Sendable {
 
   public let choices: [WikiKnowledgeConceptChoice]
   public let concept: WikiKnowledgeConcept?
+  /// Accepted direct history, including previous editions and records needing review.
   public let claims: [WikiKnowledgeAssertion]
+  /// Current within this read. An unquoted thought remains an interpretation, never a quotation.
+  public var currentClaims: [WikiKnowledgeAssertion] {
+    guard let inventory else { return [] }
+    let states = inventory.assertionReviewStates
+    return claims.filter { states[$0.id]?.usable == true }
+  }
   public let relations: [WikiKnowledgeAssertion]
   public let inferences: [Inference]
   public let classification: [Member]

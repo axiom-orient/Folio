@@ -286,9 +286,19 @@ public struct FolioKnowledgeQueryView: View {
     }
     let visible = answer.evidence.filter { selectionSource == nil || $0.source == selectionSource }
     if visible.isEmpty, result?.assertions?.records.isEmpty != false, answer.concepts?.isAmbiguous != true {
-      ContentUnavailableView("관련 근거를 찾지 못했습니다", systemImage: "text.magnifyingglass",
-        description: Text(model.session.hasMeaningSearch
+      let partial = !coverage.complete || (answer.semanticUsed && !coverage.semanticComplete)
+        || answer.concepts?.complete == false || result?.assertions?.complete == false
+      ContentUnavailableView(partial ? "확인한 범위에 일치하는 근거가 없습니다" : "관련 근거를 찾지 못했습니다",
+        systemImage: "text.magnifyingglass", description: Text(model.session.hasMeaningSearch
           ? "검색어를 바꾸거나 검색 옵션에서 ‘뜻으로 찾기’를 선택하세요." : "검색어를 바꿔 주세요."))
+      if documentID == nil, onSelectEvidence == nil, selectionSource == nil, let window {
+        Button("내 생각과 지식에서 찾기", systemImage: "lightbulb") {
+          guard let session, workspaceIsCurrent(session) else { return }
+          window.continueSearchInKnowledge(answer.question)
+          dismiss()
+        }
+        .frame(minHeight: 44).accessibilityIdentifier("knowledge-search-personal")
+      }
     } else if !visible.isEmpty {
       Text("원문 근거 \(visible.count)개").font(.subheadline).foregroundStyle(.secondary).padding(.vertical, 10)
       #if os(iOS)

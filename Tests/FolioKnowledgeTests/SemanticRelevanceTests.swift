@@ -4,7 +4,7 @@ import FolioKnowledge
 @testable import FolioKnowledgeApple
 import FolioSemanticModels
 
-@Suite(.serialized)
+extension SearchRuntimeTests {
 struct SemanticRelevanceTests {
   @Test func releasingModelsKeepsRevisionBoundCacheAndEvidenceUsable() async throws {
     let f = try KnowledgeFixture(); defer { f.remove() }
@@ -99,6 +99,8 @@ struct SemanticRelevanceTests {
     }
     await f.workspace.close()
   }
+}
+
 }
 
 private struct InvalidRelevance: WikiSemanticRelevance {

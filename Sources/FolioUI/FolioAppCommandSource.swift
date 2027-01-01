@@ -59,6 +59,7 @@ extension WikiAppModel {
     case .localManaged, .externalMac: sourceLocation = .local; accountID = nil
     }
     let gate = FolioSourceAccess()
+    session.commandAdmissions.removeAll { $0.isRevoked }
     session.commandAdmissions.append(gate)
     return .init(workspaceID: id, root: root, location: sourceLocation, access: gate,
       scopeID: SourceDigest.sha256(root.path + "\0" + id.uuidString + "\0" + (accountID?.uuidString ?? "local")),

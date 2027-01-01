@@ -144,8 +144,7 @@ extension WikiAppModel {
     } else { window.quickCreation = .idle }
   }
 
-  func createDocument(in window: WikiWindowState, title rawTitle: String, body: String = "", folder: String = "notes",
-    additionalFrontmatter: String = "", knowledgeEvidence: [WikiKnowledgeEvidence] = []
+  func createDocument(in window: WikiWindowState, title rawTitle: String, body: String = "", folder: String = "notes"
   ) async -> CreatedDocument? {
     guard let title = FolioInput.name(rawTitle) else { message = "문서 제목을 입력해 주세요."; return nil }
     guard hasOpenWorkspace, let workspace, !isBusy else { return nil }
@@ -154,7 +153,7 @@ extension WikiAppModel {
     isBusy = true
     defer { if generation == workspaceGeneration { isBusy = false } }
     let path = folder + "/" + id + ".md"
-    let source = FolioInput.documentSource(id: id, title: title, body: body, additionalFrontmatter: additionalFrontmatter)
+    let source = FolioInput.documentSource(id: id, title: title, body: body)
     var submitted: CreatedDocument?
     let created: CreatedDocument
     do {
@@ -163,14 +162,12 @@ extension WikiAppModel {
       guard generation == workspaceGeneration, hasOpenWorkspace else { return nil }
       let attempt = CreatedDocument(id: id, plan: plan, sourceRoot: workspace.root)
       submitted = attempt
-      if knowledgeEvidence.isEmpty { _ = try await workspace.execute(plan) }
-      else { _ = try await workspace.executeKnowledgeNote(plan, evidence: knowledgeEvidence) }
+      _ = try await workspace.execute(plan)
       created = attempt.confirmed()
     } catch {
       guard let submitted else {
         if generation == workspaceGeneration {
-          message = !knowledgeEvidence.isEmpty && (error as? WikiError) == .changedSource
-            ? "원문이나 자료함이 바뀌었습니다. 근거를 다시 찾은 뒤 저장해 주세요." : error.localizedDescription
+          message = error.localizedDescription
         }
         return nil
       }
@@ -180,8 +177,7 @@ extension WikiAppModel {
         if generation == workspaceGeneration { message = "문서 원문은 만들어졌습니다. 저장 확인 중 오류: \(error.localizedDescription)" }
       case .notObserved:
         if generation == workspaceGeneration {
-          message = !knowledgeEvidence.isEmpty && (error as? WikiError) == .changedSource
-            ? "원문이나 자료함이 바뀌었습니다. 근거를 다시 찾은 뒤 저장해 주세요." : error.localizedDescription
+          message = error.localizedDescription
         }
         return nil
       case .uncertain(let diagnostic):
@@ -194,7 +190,7 @@ extension WikiAppModel {
     guard generation == workspaceGeneration else { return created }
     await refresh()
     guard generation == workspaceGeneration else { return created }
-    _ = await openCreatedDocument(created, in: window, editing: knowledgeEvidence.isEmpty)
+    _ = await openCreatedDocument(created, in: window)
     return created
   }
 

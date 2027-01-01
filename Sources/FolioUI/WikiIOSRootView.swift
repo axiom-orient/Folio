@@ -41,19 +41,13 @@ public struct WikiRootView: View {
   }
 
   private var tabs: some View {
-    Group {
-      if hosted {
-        libraryNavigation
-      } else {
-        TabView(selection: $window.destination) {
-          libraryNavigation
-            .tabItem { Label("자료", systemImage: "books.vertical") }
-            .tag(WikiWindowState.Destination.library)
-          FolioKnowledgeHomeView(model: model, window: window, openLibrary: { showLibrary = true })
-            .tabItem { Label("지식", systemImage: "lightbulb") }
-            .tag(WikiWindowState.Destination.knowledge)
-        }
-      }
+    TabView(selection: $window.destination) {
+      libraryNavigation
+        .tabItem { Label("자료", systemImage: "books.vertical") }
+        .tag(WikiWindowState.Destination.library)
+      FolioKnowledgeHomeView(model: model, window: window, openLibrary: { showLibrary = true })
+        .tabItem { Label("지식", systemImage: "lightbulb") }
+        .tag(WikiWindowState.Destination.knowledge)
     }
     .task {
       if hosted {

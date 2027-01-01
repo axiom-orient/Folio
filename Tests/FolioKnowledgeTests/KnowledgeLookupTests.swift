@@ -178,6 +178,48 @@ import FolioKnowledgeApple
     await f.workspace.close()
   }
 
+  @Test func conceptHistorySeparatesSupersededChangedAndForkedClaimsFromCurrentThoughts() async throws {
+    let f = try KnowledgeFixture(); defer { f.remove() }
+    let header = "---\nid: pool\n---\n# 입장\n"
+    try f.write(header + "토요일 14시부터 비회원도 입장 가능\n", path: "notes/pool.md")
+    let quote = try await evidence(f, documentID: "pool")
+    let topic = WikiKnowledgeConcept(id: "topic", labels: [.init(language: "ko", preferred: "수영장")],
+      mentions: [], nodeKind: .concept, provenance: .init(origin: .userAuthored))
+    _ = try await f.workspace.executeKnowledgeConcept(f.workspace.prepareKnowledgeConcept(topic, operationID: UUID()))
+    let thought = WikiKnowledgeAssertion(id: "plan", statement: .init(text: "토요일 15시에 가겠다", citations: [], origin: .unquoted),
+      conceptIDs: ["topic"], evidence: [], form: .text, provenance: .init(origin: .userAuthored))
+    try await saveClaim(f, thought)
+    func add(_ id: String, _ text: String, replacing old: String? = nil) async throws {
+      let value = WikiKnowledgeAssertion(id: id,
+        statement: .init(text: text, citations: [.init(evidenceID: quote.id, quote: quote.text)], origin: .interpretation),
+        conceptIDs: ["topic"], evidence: [.init(evidence: quote)], form: .text,
+        revises: old.map { .init(kind: .assertion, recordID: $0) })
+      let review = try await f.workspace.knowledgeGraphReview(for: value)
+      let plan = try await f.workspace.prepareKnowledgeAssertion(value, graphReview: review, operationID: UUID())
+      _ = try await f.workspace.executeKnowledgeAssertion(plan)
+    }
+    try await add("a", "주말 수영 제외")
+    try await add("b", "주말 수영 14시부터 가능", replacing: "a")
+    let latest = try await f.workspace.knowledgeContext("수영장")
+    #expect(latest.complete && Set(latest.currentClaims.map(\.id)) == ["b", "plan"])
+    #expect(latest.inventory?.reviewState(for: "a") == .superseded)
+    #expect(latest.inventory?.reviewState(for: "b") == .verified)
+    #expect(latest.inventory?.reviewState(for: "plan") == .unquoted)
+    #expect(try await f.workspace.knowledgeGraphNodes(query: "15시").nodes.map(\.reference.recordID) == ["plan"])
+    try f.write(header + "휴장\n", path: "notes/pool.md")
+    let changed = try await f.workspace.knowledgeContext("수영장")
+    #expect(!changed.complete && changed.currentClaims == [thought])
+    #expect(changed.inventory?.reviewState(for: "b") == .changed)
+    #expect(changed.claims.count == 3)
+    try f.write(header + "토요일 14시부터 비회원도 입장 가능\n", path: "notes/pool.md")
+    try await add("c", "주말 수영 보류", replacing: "a")
+    let ambiguous = try await f.workspace.knowledgeContext("수영장")
+    #expect(!ambiguous.complete && ambiguous.currentClaims == [thought])
+    #expect(["a", "b", "c"].allSatisfy { ambiguous.inventory?.reviewState(for: $0) == .forked })
+    #expect(ambiguous.claims.count == 4)
+    await f.workspace.close()
+  }
+
   private func evidence(_ f: KnowledgeFixture, documentID: String) async throws -> WikiKnowledgeEvidence {
     let source = try #require(try await f.workspace.knowledgeInventory().sources.first { $0.documentID == documentID })
     return try #require(try await f.workspace.knowledgeBlocks(for: source).evidence.first)

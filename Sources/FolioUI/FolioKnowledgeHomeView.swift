@@ -44,7 +44,7 @@ struct FolioKnowledgeHomeView: View {
   @State private var graphLoadID: GraphLoadID?
   @State private var loading = false
   @State private var message: String?
-  @State private var filter = Filter.all
+  private var filter: Filter { window.knowledgeFilter }
   @State private var editor: Editor?
   @State private var exportDocument: FolioKnowledgeJSONDocument?
   @State private var showingExport = false
@@ -56,10 +56,7 @@ struct FolioKnowledgeHomeView: View {
   @Environment(\.horizontalSizeClass) private var sizeClass
   #endif
 
-  private enum Filter: String, CaseIterable, Identifiable {
-    case all = "전체", concept = "개념", classification = "분류", individual = "대상", assertion = "주장"
-    var id: Self { self }
-  }
+  private typealias Filter = WikiWindowState.KnowledgeFilter
   private enum Editor: String, Identifiable {
     case concept, thought
     var id: Self { self }
@@ -171,13 +168,14 @@ struct FolioKnowledgeHomeView: View {
           Section("주장·연결") {
             ForEach(assertionNodes) { node in
               routeRow(.assertion(node.reference.recordID)) {
-                VStack(alignment: .leading, spacing: 4) {
-                  if case .assertion(let record) = node.record {
-                    Text(folioKnowledgeStatement(record.assertion)).lineLimit(3)
-                    Text(folioKnowledgeOrigin(record.assertion.provenance, hasEvidence: !record.assertion.evidence.isEmpty))
+                if case .assertion(let record) = node.record {
+                  VStack(alignment: .leading, spacing: 4) {
+                    Text(verbatim: folioKnowledgeStatement(record.assertion)).lineLimit(3)
+                    let origin = folioKnowledgeOrigin(record.assertion.provenance, hasEvidence: !record.assertion.evidence.isEmpty)
+                    Text([reviewState(node).label, origin].compactMap { $0 }.joined(separator: " · "))
                       .font(.caption).foregroundStyle(.secondary)
-                  }
-                }.padding(.vertical, 4)
+                  }.padding(.vertical, 4)
+                }
               }
             }
           }
@@ -216,7 +214,7 @@ struct FolioKnowledgeHomeView: View {
           Button("자료함 지식 제안", systemImage: "sparkles") { reviewingLibrary = true }
           Button("개인 지식 지도", systemImage: "point.3.connected.trianglepath.dotted") { showingMap = true }
             .accessibilityIdentifier("knowledge-map-open")
-          Picker("보기", selection: $filter) { ForEach(Filter.allCases) { Text($0.rawValue).tag($0) } }
+          Picker("보기", selection: $window.knowledgeFilter) { ForEach(Filter.allCases) { Text($0.rawValue).tag($0) } }
           Button("자료함 선택", systemImage: "books.vertical", action: openLibrary)
           #if os(iOS)
           if model.hasOpenWorkspace, let connect = appConnection {
@@ -246,6 +244,12 @@ struct FolioKnowledgeHomeView: View {
   }
   private var conceptNodes: [WikiKnowledgeGraphNode] { nodes.filter { $0.state == "accepted" && $0.reference.kind == .concept && filter != .assertion } }
   private var assertionNodes: [WikiKnowledgeGraphNode] { nodes.filter { $0.state == "accepted" && $0.reference.kind == .assertion && (filter == .all || filter == .assertion) } }
+  private func reviewState(_ node: WikiKnowledgeGraphNode) -> WikiAssertionReviewState {
+    guard let inventory, graphLoadID?.revision == model.snapshot?.revision,
+      inventory.assertions.contains(where: { $0.assertion.id == node.reference.recordID && $0.revision == node.revision })
+    else { return .unchecked }
+    return inventory.reviewState(for: node.reference.recordID)
+  }
   private var isEmptyKnowledge: Bool {
     pageLoaded && !loading && conceptNodes.isEmpty && assertionNodes.isEmpty && nextCursor == nil
       && window.knowledgeQuery.isEmpty && filter == .all
@@ -277,6 +281,7 @@ struct FolioKnowledgeHomeView: View {
       let graphID = GraphLoadID(admitted: submitted.admitted, generation: submitted.generation,
         refresh: submitted.refresh, revision: submitted.revision)
       if graphLoadID != graphID {
+        inventory = nil
         let result = try await workspace.knowledgeGraphInventory(documentID: nil, includePersonal: true)
         guard !Task.isCancelled, submitted == loadID else { return }
         inventory = result; graphLoadID = graphID
@@ -333,6 +338,7 @@ struct FolioPersonalKnowledgeView: View {
   let model: WikiAppModel
   let kind: FolioKnowledgeDraft.Kind
   var conceptID: String? = nil
+  let reviewedConcept: WikiKnowledgeConceptRecord?
   var existingConcept: WikiKnowledgeConceptRecord? = nil
   var existingAssertion: WikiKnowledgeAssertionRecord? = nil
   let onSaved: (WikiWindowState.KnowledgeRoute) -> Void
@@ -346,10 +352,11 @@ struct FolioPersonalKnowledgeView: View {
   private let generation: Int
 
   init(model: WikiAppModel, kind: FolioKnowledgeDraft.Kind, conceptID: String? = nil,
-    initialNodeKind: ConceptKind = .concept,
+    initialNodeKind: ConceptKind = .concept, reviewedConcept: WikiKnowledgeConceptRecord? = nil,
     existingConcept: WikiKnowledgeConceptRecord? = nil, existingAssertion: WikiKnowledgeAssertionRecord? = nil,
     onSaved: @escaping (WikiWindowState.KnowledgeRoute) -> Void) {
-    self.model = model; self.kind = kind; self.conceptID = conceptID; self.onSaved = onSaved
+    self.model = model; self.kind = kind; self.conceptID = reviewedConcept?.concept.id ?? conceptID; self.onSaved = onSaved
+    self.reviewedConcept = reviewedConcept
     self.existingConcept = existingConcept; self.existingAssertion = existingAssertion
     generation = model.workspaceGeneration
     var initial = FolioKnowledgeDraft(kind: kind)
@@ -390,6 +397,9 @@ struct FolioPersonalKnowledgeView: View {
               }
             }
           } else {
+            if let reviewedConcept {
+              Label(folioKnowledgeConceptName(reviewedConcept.concept), systemImage: "lightbulb")
+            }
             TextField("내 생각", text: $draft.statement, axis: .vertical).lineLimit(5...12)
               .accessibilityIdentifier("personal-thought-statement")
           }
@@ -446,7 +456,8 @@ struct FolioPersonalKnowledgeView: View {
       } else {
         saved = await model.savePersonalKnowledgeAssertion(id: submitted.id, statement: submitted.statement,
           conceptIDs: existingAssertion?.assertion.conceptIDs ?? conceptID.map { [$0] } ?? [],
-          expectedRevision: submitted.expectedRevisions[submitted.id])
+          expectedRevision: submitted.expectedRevisions[submitted.id],
+          expectedConceptRevisions: reviewedConcept.map { [$0.concept.id: $0.revision] })
       }
       guard generation == model.workspaceGeneration, !Task.isCancelled else { return }
       if saved {
@@ -455,6 +466,22 @@ struct FolioPersonalKnowledgeView: View {
         catch { model.message = error.localizedDescription }
         onSaved(kind == .concept ? .concept(submitted.id) : .assertion(submitted.id)); dismiss()
       } else { message = model.message ?? "저장하지 못했습니다." }
+    }
+  }
+}
+
+extension WikiAssertionReviewState {
+  var label: String? {
+    switch self {
+    case .verified: "원문 대조 완료"
+    case .unquoted: nil
+    case .superseded: "이전 판단"
+    case .forked: "정정안 충돌"
+    case .disputed: "판단 상충"
+    case .changed: "원문·연결 재확인 필요"
+    case .inaccessible: "원문·연결을 열 수 없음"
+    case .unchecked: "확인 전"
+    case .inactive: "비활성 기록"
     }
   }
 }

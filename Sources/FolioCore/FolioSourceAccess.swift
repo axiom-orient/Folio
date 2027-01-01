@@ -8,7 +8,8 @@ public final class FolioSourceAccess: Sendable {
   private let revoked = OSAllocatedUnfairLock(initialState: false)
   public init() {}
   public func revoke() { revoked.withLock { $0 = true } }
+  package var isRevoked: Bool { revoked.withLock { $0 } }
   func validate() throws {
-    guard !revoked.withLock({ $0 }) else { throw FolioError.accountUnavailable }
+    guard !isRevoked else { throw FolioError.accountUnavailable }
   }
 }

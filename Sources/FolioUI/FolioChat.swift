@@ -2,7 +2,7 @@ import FolioKnowledge
 import FolioKnowledgeApple
 import Foundation
 
-#if os(iOS)
+#if os(iOS) || os(macOS)
 import SwiftUI
 
 /// Search stays local. Only an explicit submit can consume the exact previewed passage.
@@ -12,6 +12,7 @@ import SwiftUI
   private struct Query: Equatable {
     let text: String
     let generation: Int
+    let conversation: UUID
     let pinnedID: String?
   }
   private struct Turn: Identifiable {
@@ -33,13 +34,15 @@ import SwiftUI
   private var sending: Task<Void, Never>?
   private var source: FolioKnowledgeSourceSelection?
   private var epoch: Int
+  private var conversation = UUID()
   public var draft = "" { didSet { if !busy { failure = nil } } }
   public var busy: Bool { sending != nil }
   public var revision: Int { turns.count * 2 + (busy ? 1 : 0) }
   public var hasTurns: Bool { (!turns.isEmpty || busy) && epoch == generation }
   public var generation: Int { model.workspaceGeneration }
+  public var previewedText: String? { epoch == generation && model.hasOpenWorkspace ? passage?.text : nil }
   public var canSend: Bool { epoch == generation && !busy && passage != nil && model.hasOpenWorkspace }
-  private var query: Query { Query(text: draft.trimmingCharacters(in: .whitespacesAndNewlines), generation: generation, pinnedID: pinned?.id) }
+  private var query: Query { Query(text: draft.trimmingCharacters(in: .whitespacesAndNewlines), generation: generation, conversation: conversation, pinnedID: pinned?.id) }
   private var passage: WikiKnowledgeEvidence? {
     if let pinned, epoch == generation { return pinned }
     guard searched == query, matches.indices.contains(selected) else { return nil }
@@ -57,27 +60,31 @@ import SwiftUI
   }
 
   public func clear() {
-    stop(); failure = nil; pinned = nil
+    stop(); conversation = UUID(); pending = nil; failure = nil; pinned = nil
     epoch = generation
     draft = ""; matches = []; searched = nil; turns = []; source = nil; notice = nil
   }
 
   public func stop() { sending?.cancel() }
 
-  private func search(_ captured: Query) async {
-    guard !busy else { return }
+  func refreshPreview() async {
+    let captured = query
+    guard !busy, !Task.isCancelled, generation == epoch else { return }
     matches = []; selected = 0; searched = nil; notice = nil
     guard pinned == nil, !captured.text.isEmpty, model.hasOpenWorkspace, let service = model.session.service else { return }
     do {
       try await Task.sleep(for: .milliseconds(280))
-      let answer = try await service.knowledgeAnswer(captured.text)
+      let lookup = try await service.knowledgeLookup(captured.text)
+      let answer = lookup.answer
       try Task.checkCancellation()
       guard pinned == nil, query == captured, !busy else { return }
       if answer.concepts?.isAmbiguous == true {
         notice = "같은 이름의 개념이 있습니다. 질문을 더 구체적으로 적어 주세요."
       } else {
-        matches = answer.evidence
-        if matches.isEmpty { notice = "관련 원문이 없습니다. 책을 끄면 자료 없이 대화합니다." }
+        matches = lookup.readingCandidates
+        if !answer.coverage.complete || answer.concepts?.complete == false || lookup.assertions?.complete == false {
+          notice = "일부 자료만 확인했습니다. 원문과 적용 조건을 확인해 주세요."
+        } else if matches.isEmpty { notice = "관련 원문이 없습니다. 책을 끄면 자료 없이 대화합니다." }
       }
       searched = captured
     } catch {
@@ -86,8 +93,9 @@ import SwiftUI
   }
 
   public var originalPicker: some View {
-    FolioKnowledgeQueryView(model: model, initialQuestion: draft, onSelectEvidence: { [weak self] evidence in
-      guard let self, !self.busy, self.epoch == self.generation else { return }
+    let captured = generation, origin = conversation
+    return FolioKnowledgeQueryView(model: model, initialQuestion: draft, onSelectEvidence: { [weak self] evidence in
+      guard let self, !self.busy, self.conversation == origin, self.epoch == captured, self.generation == captured else { return }
       self.pinned = evidence
       self.matches = []; self.notice = nil; self.failure = nil
     })
@@ -95,19 +103,21 @@ import SwiftUI
 
   public func submit(_ question: String, attachments: [FolioReadingInput] = []) {
     guard canSend, query.text == question, let evidence = passage, let workspace = model.workspace else { return }
-    let generation = generation, model = model
+    let generation = generation, model = model, origin = conversation
     failure = nil; notice = nil; pending = question; draft = ""; searched = nil; matches = []
     sending = Task { @MainActor in
       defer { pending = nil; sending = nil }
       do {
         let response = try await reader.read(question: question, evidence: [evidence], in: workspace, modelID: nil, attachments: attachments) {
           try Task.checkCancellation()
-          guard await MainActor.run(body: { model.hasOpenWorkspace && model.workspaceGeneration == generation })
+          guard await MainActor.run(body: { model.hasOpenWorkspace && model.workspaceGeneration == generation && self.conversation == origin })
           else { throw WikiError.changedSource }
         }
         try Task.checkCancellation()
-        guard model.workspaceGeneration == generation, model.hasOpenWorkspace, response.citations.count == 1,
-          let citation = response.citations.first, citation.index == 0 else { throw WikiError.changedSource }
+        guard conversation == origin, model.workspaceGeneration == generation, model.hasOpenWorkspace, response.citations.count == 1,
+          let citation = response.citations.first, citation.index == 0,
+          !citation.quote.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+          Data(evidence.text.utf8).range(of: Data(citation.quote.utf8)) != nil else { throw WikiError.changedSource }
         pinned = nil
         // Keep a receipt for comparison inputs without retaining image data in the transcript.
         let photos = attachments.filter { if case .jpeg = $0 { true } else { false } }.count
@@ -116,8 +126,8 @@ import SwiftUI
           .compactMap { $0 }.joined(separator: " · ")
         turns.append(Turn(question: question, attachmentSummary: summary, answer: response.statement, quote: citation.quote, evidence: evidence))
       } catch {
-        guard generation == model.workspaceGeneration, model.hasOpenWorkspace else { return }
-        draft = question
+        guard conversation == origin, generation == model.workspaceGeneration, model.hasOpenWorkspace else { return }
+        if draft.isEmpty { draft = question }
         if !Task.isCancelled {
           failure = error is WikiError ? "원문이 변경되었습니다. 다시 확인해 주세요." :
             (error as? any LocalizedError)?.errorDescription ?? "답변을 받지 못했습니다. 설정에서 모델을 확인하세요."
@@ -127,13 +137,13 @@ import SwiftUI
   }
 
   private func open(_ item: WikiKnowledgeEvidence) {
-    let captured = generation
+    let captured = generation, origin = conversation
     guard let workspace = model.workspace, epoch == captured else { return }
     Task {
       do {
         let selection = try await FolioKnowledgeSourceSelection.load(item, in: workspace)
-        if captured == generation { source = selection }
-      } catch { if captured == generation { notice = "원문이 변경되었거나 열 수 없습니다." } }
+        if captured == generation && origin == conversation { source = selection }
+      } catch { if captured == generation && origin == conversation { notice = "원문이 변경되었거나 열 수 없습니다." } }
     }
   }
 
@@ -141,6 +151,10 @@ import SwiftUI
     let captured = query
     return VStack(alignment: .leading, spacing: 4) {
       if let item = passage {
+        DisclosureGroup("보낼 원문 전체 · " + item.displayLocation) {
+          ScrollView { Text(verbatim: item.text).textSelection(.enabled).frame(maxWidth: .infinity, alignment: .leading) }
+            .frame(maxHeight: 128)
+        }.font(.caption).accessibilityIdentifier("runo.fullPassage")
         HStack(spacing: 8) {
           Button { self.open(item) } label: {
             HStack(spacing: 10) {
@@ -173,7 +187,7 @@ import SwiftUI
       if let notice = failure ?? notice { Text(notice).accessibilityIdentifier("runo.readingNotice") }
     }
     .font(.footnote).foregroundStyle(.secondary).padding(.horizontal, 10)
-    .task(id: captured) { await self.search(captured) }
+    .task(id: captured) { guard self.query == captured else { return }; await self.refreshPreview() }
     .sheet(item: Binding(get: { self.source }, set: { self.source = $0 })) { FolioKnowledgeSourceView(selection: $0) }
   }
 
@@ -187,12 +201,18 @@ import SwiftUI
     VStack(alignment: .leading, spacing: 22) {
       ForEach(turns) { turn in
         self.bubble(turn.question, summary: turn.attachmentSummary)
-        Text(verbatim: turn.answer).lineSpacing(5).textSelection(.enabled)
-          .accessibilityIdentifier("knowledge-answer")
+        VStack(alignment: .leading, spacing: 6) {
+          Text("모델의 해석").font(.caption).foregroundStyle(.secondary)
+          Text(verbatim: turn.answer).lineSpacing(5).textSelection(.enabled)
+            .accessibilityIdentifier("knowledge-answer")
+        }
         Button { self.open(turn.evidence) } label: {
           HStack(alignment: .top, spacing: 10) {
             Image(systemName: "text.quote")
-            Text(verbatim: turn.quote).multilineTextAlignment(.leading).accessibilityIdentifier("knowledge-answer-quote")
+            VStack(alignment: .leading, spacing: 4) {
+              Text("원문 인용 · " + turn.evidence.displayLocation).font(.caption)
+              Text(verbatim: turn.quote).multilineTextAlignment(.leading).accessibilityIdentifier("knowledge-answer-quote")
+            }
             Spacer()
             Image(systemName: "arrow.up.right")
           }.font(.subheadline).frame(minHeight: 44).contentShape(Rectangle())

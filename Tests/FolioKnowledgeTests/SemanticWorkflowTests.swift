@@ -4,7 +4,7 @@ import Testing
 import FolioKnowledge
 @testable import FolioKnowledgeApple
 
-@Suite(.serialized)
+extension SearchRuntimeTests {
 struct SemanticWorkflowTests {
   @Test func nativeSearchFindsAParaphraseAndCachesOnlyRevisionBoundVectors() async throws {
     let f = try KnowledgeFixture(); defer { f.remove() }
@@ -230,6 +230,8 @@ struct SemanticWorkflowTests {
     #expect(try Data(contentsOf: f.root.appendingPathComponent("notes/a.md")) == before)
     await f.workspace.close()
   }
+}
+
 }
 
 private func replaceProposalPolicy(_ policy: Int?, id: String, fixture f: KnowledgeFixture) throws {

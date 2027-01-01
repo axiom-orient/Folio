@@ -182,12 +182,11 @@ private enum WorkspaceJobTestError: Error, LocalizedError {
   defer { fixture.cleanup() }
   let disconnectGate = WorkspaceJobGate()
   var disconnects = 0
-  var blockDisconnect = false
   var prepares = 0
   let session = FolioWorkspaceSession(defaults: fixture.defaults, stateRoot: { fixture.state },
     disconnectProvider: {
       disconnects += 1
-      if blockDisconnect { await disconnectGate.wait() }
+      if disconnects > 1 { await disconnectGate.wait() }
     }, applyIndex: { _ in })
   let opened = try await openSession(session, fixture: fixture)
   let generation = try #require(opened)
@@ -197,8 +196,6 @@ private enum WorkspaceJobTestError: Error, LocalizedError {
   #expect(session.snapshot?.workspace.id == fixture.workspaceID)
   #expect(session.restoredLocation == fixture.location)
   #expect(!session.isBusy)
-  blockDisconnect = true
-
   let firstClose = Task { await session.close { prepares += 1 } }
   let enteredClose = try await waitForWorkspaceCondition { disconnects == 2 }
   #expect(enteredClose)

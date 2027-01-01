@@ -4,7 +4,43 @@
 
 **개인 지식의 기본 저장소는 Folio다.** Runo는 이미 연결된 계정과 실행 환경을 제공한다. 새 질문을 처리하기 위해 같은 자료를 다른 저장소에 복제하거나 계정을 다시 등록하지 않는다.
 
-**현재 판정** · 독립 Folio와 Runo를 iPhone 15에 설치했다. [Runo 일반 입력창](#일반-입력창-검증)의 화살표 한 번으로 기존 ChatGPT 연결의 답변과 직접 인용을 확인했다. 별도 앱의 직접 로그인과 자연 만료 후 갱신, 출시 성능은 미검증이다.
+**2026-12-25에 기록한 이전 판정** · 독립 Folio와 Runo를 iPhone 15에 설치했다. [Runo 일반 입력창](#일반-입력창-검증)의 화살표 한 번으로 기존 ChatGPT 연결의 답변과 직접 인용을 확인했다. 별도 앱의 직접 로그인과 자연 만료 후 갱신, 출시 성능은 미검증이다.
+
+## Folio 독립 개선 순서 · 2026-12-26
+
+아래 표는 구현 기준이다. 원문은 자료함이, 미결 작업은 기존 복구 저장소가, 검색과 추론 규칙은 각 SDK 모듈이 계속 맡는다. 모델과 기기 제어를 코어에 추가하지 않는다.
+
+| 순서 | 사용자가 판단할 일 | Folio가 맡을 일 | 인수 조건 |
+|---|---|---|---|
+| F1 | 결과 확인과 의도적 새 노트 저장 구분 | 원문 쓰기 전 제출 ID 보존, 재진입 시 이전 노트 조회 | 영수증 유실 직후 앱 상태를 다시 만들어도 같은 요청으로 노트 1개 유지 |
+| F2 | 현재 판단, 이전 이유와 정정 충돌 검토 | 정정 계보·판본·확인 범위를 조회와 도구에 전달 | 이전 판단과 충돌을 현재 결론으로 제시하지 않는다. 이전 이유는 열 수 있다. |
+| F3 | 직접 쓴 생각과 자료 근거 구분 | 같은 검색어로 내 생각 찾기를 이어 주고 사실과 계획을 분리 | 14시 입장 기준과 15시 개인 계획을 각각 다시 읽는다. 자동 인용 0개 |
+| F4 | 제안 하나씩 승인·거절·유보 | 원문과 변경점을 먼저 보여 주고 세부 입력은 필요할 때만 연다 | 거절·유보 시 지식 쓰기 0건, 승인한 대상이 바뀌면 적용 0건 |
+| F5 | 허용할 자료와 모델 선택 | 독립 실행과 선택 연동에서 같은 원문·판본 검사를 사용 | Runo 없이 조회·편집·추론 가능. 기기 전환 뒤 늦은 응답이 보이지 않는다. |
+
+### 현재 구현과 사용자 판단
+
+한 화면에서 **제안 하나 → 원문과 위치 → 보류·거절·승인**으로 판단한다. 수정은 별도로 펼친다. 저장할 종류와 조건, 관계 방향이나 새 관계 정의가 있으면 결정 전에 표시한다. 원문이나 연결이 바뀌면 저장 동작을 거두고 목록으로 돌아간다.
+
+| 판단 | 사용자에게 보이는 결과 | Folio가 지키는 조건 |
+|---|---|---|
+| 보류 | 같은 제안을 다시 검토할 수 있다. | 제안 상태를 바꾸지 않는다. 지식 기록을 쓰지 않는다. |
+| 거절 | 검토 목록에서 사라진다. | 제안 검토 기록만 거절로 남긴다. 원문과 개념에 쓰지 않는다. |
+| 승인 | 확인한 개념, 주장 또는 관계를 반영한다. | 인용, 출처, 주어·목적어의 판본을 확인하고 원래 요청의 반영 결과를 다시 읽는다. |
+| 직접 기록 | 원문에서 확인한 조건과 내 계획을 따로 읽는다. | 인용문에 없던 시간이나 수치를 근거에 추가하지 않는다. 별도 생각은 빈 입력에서 시작한다. |
+| 근거 없음 | 같은 검색어로 내 생각과 지식을 찾는다. | 기존 개념 필터를 풀고 현재 창의 지식 목록을 연다. 개인 생각을 자동 인용·전송하지 않는다. |
+| 결과 미확정 | 이전 저장을 먼저 확인한다. | 제출 ID를 보존한다. 단순히 응답이 없었다는 이유로 새 노트를 만들지 않는다. |
+
+- [저장 경로](../Sources/FolioUI/WikiAppModel+Knowledge.swift)와 [복구 저장소](../Sources/FolioUI/FolioDraftStore.swift)는 노트와 개념·주장에 같은 제출 순서를 적용한다. 이전 결과 확인과 복구 기록 제거가 끝난 후에만 같은 질문을 다시 저장할 수 있다.
+- [조회](../Vendor/KnowledgeKit/Sources/KnowledgeKitApple/WikiKnowledgeContext.swift)와 [검토 상태](../Vendor/KnowledgeKit/Sources/KnowledgeKitApple/WikiKnowledgeGraphQuery.swift)는 기존 기록을 보존한다. 채택 이력은 `claims`, 이번에 사용할 수 있는 직접 판단은 `currentClaims`로 분리한다. `unquoted`는 원문 없이 작성한 생각이다. 도구의 `reviewState`와 `revises`로 이전 판단, 갈라진 정정안과 현재 근거를 구분한다. 일부 범위만 확인했다면 현재 판정으로 승격하지 않는다.
+- [추천 검토](../Sources/FolioUI/FolioKnowledgeSuggestionsView.swift), [주장 작성](../Sources/FolioUI/FolioKnowledgeAssertionView.swift), [지식 검색](../Sources/FolioUI/FolioKnowledgeQueryView.swift)과 [창 상태](../Sources/FolioUI/WikiWindowState.swift)를 분리한다. [선택 문서 열기](../Sources/FolioUI/FolioEditorAction.swift)는 현재 창이 발급한 선택만 받고 원문을 바꾸지 않는다.
+- [자료 질문](../Sources/FolioUI/FolioChat.swift)은 미리 본 한 구절을 처리한다. 검색과 창 선택을 새로 받거나 대화를 지우면 이전 결과가 새 초안으로 돌아오지 않는다. 실행 호스트는 [접근 권한](../Sources/FolioUI/FolioAppCommandSource.swift)을 받아 사용하고, 자료함 교체 시 이를 먼저 철회하고 이미 시작한 작업의 종료를 기다린다.
+
+### 독립성과 연결 범위
+
+Folio SDK와 기본 앱의 수동 검색·원문·편집·판단은 Runo가 없어도 동작한다. Runo의 Mac 앱은 사용자가 고른 자료함 하나에서, iPhone 앱은 자기 앱에서 열어 둔 자료함에서만 작업한다. 설치된 두 앱의 개인 저장소를 자동으로 합치지 않는다. 자료함을 연결해도 에이전트가 임의로 지식을 승인하거나 덮어쓸 수 없다.
+
+[조회 수명 시험](../Tests/FolioUITests/ReadingLifetimeTests.swift) · [실제 검토 화면 시험](../Tests/FolioUITests/NativeReviewTests.swift) · [저장·편집기 시험](../Tests/FolioUITests/KnowledgeNoteTests.swift) · [현재 근거와 이력 시험](../Tests/FolioKnowledgeTests/KnowledgeLookupTests.swift) · [실행 판정](EVIDENCE_VERIFICATION.md)
 
 ## 사용자 흐름
 
@@ -44,7 +80,19 @@ Runo의 자료함과 질문 화면은 하나의 Folio 모델과 기존 Runo 계�
 | [FolioAgentTools](../../runo/Knowledge/FolioAgentTools/README.md) | 호스트가 연 FolioSession 안에서 허용한 기록만 검색 | 관리형 에이전트가 직접 검색해야 할 때만 기기 내 모델에 연결 |
 | [KnowledgeAgent](../../runo/Agent/RunoPackage/Packages/KnowledgeAgent/README.md) | 한 근거의 승인 요청을 저장하고 같은 세션에서 복구 | 단일 읽기 도구의 승인 대기와 재개가 필요할 때 |
 
-[AgentManager](../../runo/Agent/RunoPackage/Sources/RunoManager/AgentManager.swift)가 개인 지식 도구가 연결된 경우 외부 저장소를 기본으로 정한다. 같은 대화에 로컬 장기 메모를 겹치지 않는다. 기록을 읽을 때도 자료함 범위가 달라졌으면 중지한다. 도구가 없는 기존 대화의 기본값은 유지한다. [ASK 관련 선택 패키지](../AgentIntegration/Knowledge/README.md)는 위 세 경로에 필요하지 않다.
+[AgentManager](../../runo/Agent/RunoPackage/Sources/RunoManager/AgentManager.swift)가 개인 지식 도구가 연결된 경우 외부 저장소를 기본으로 정한다. 같은 대화에 로컬 장기 메모를 겹치지 않는다. 기록을 읽을 때도 자료함 범위가 달라졌으면 중지한다. 도구가 없는 기존 대화의 기본값은 유지한다.
+
+## 별도 ASK 문서 엔진
+
+Folio가 원본·판본·지식 노트와 채택한 전제를 관리한다. 열린 FolioSession을 사용하는 ASKLibrary는 HWP·HWPX·DOCX·PDF·HTML의 해석, 편집 사본과 인용 위치를 맡는다. 지식 노트를 저장해도 추론 전제로 자동 채택되지 않는다.
+
+문서 검색은 앱이 ASK의 `selectDocuments` 결과를 Runo의 [AgentTool.privateSearch](../../runo/Agent/RunoPackage/Sources/Runo/Tools/AgentTool.swift)에 등록한다. 앱이 권한을 부여하고 ASK가 선택 판본을 대조한다. Runo는 사용자 승인을 확인하고 실행한다.
+
+외부 도구에는 [FolioMCPBridge](../AgentIntegration/Sources/FolioMCPBridge/FolioMCPBridge.swift)가 FolioCommandService의 명령 목록을 제공한다. [매니페스트](../AgentIntegration/Package.swift)의 SwiftMCP 의존성이 통신을 담당한다. 이전 ASK 색인에 연결한 Knowledge, KnowledgeSelection, PassageCommands 패키지는 제거했다.
+
+### 지식 노트와 명제
+
+앱이 승인한 종합문을 원문 파일에 저장한다. 노트 수정에는 직전 판본을 요구한다. 개념과 관계 명제를 채택할 때는 현재 노트에서 직접 인용할 수 있는 구절을 확인한다. 개인 관계 규칙이 없을 때만 별도로 승인을 요청한다. 개념별 검토 후 관계를 검토하고 Folio에서 다시 읽는다. 중단 전에 승인한 항목은 각자 유지된다. 명제의 출처는 노트이며 그 노트의 원문 인용은 ASK가 다시 대조한다. 원문의 변경으로 Folio의 명제가 자동 삭제되지 않는다.
 
 ## 기존 ChatGPT 연결을 사용하는 순서
 
@@ -81,7 +129,7 @@ Runo의 자료함과 질문 화면은 하나의 Folio 모델과 기존 Runo 계�
 | --- | --- | --- |
 | P0 독립성 | 인접 Runo가 없는 Folio 사본에서 지식 조회·그래프·기록 검사 22개 통과. Runo 루트의 Folio 원격 의존을 제거한 뒤 일반 의존성 해석과 루트 읽기 제품 빌드 성공 | iPhone 15에서 별도 앱으로 설치해 첫 화면을 열었다. 외부 배포용 Folio 0.8.0 원격 LFS 검색 모델 누락은 별도 배포 문제로 남는다. |
 | P1 조립 | 54개 매니페스트와 251개 타깃의 내부 참조에서 누락과 순환이 없었다. 배포 구조 검사 12개와 패키지 추출 검사 9개 통과. 관리형 KnowledgeAgent 빌드 성공 | 승인 대기 중 앱을 종료하고, 같은 대상에서만 복구되는지 실기기로 검사 |
-| P2 구독 | [기존 계정으로 구독 응답과 인용 대조 완료](#기존-runo-ui에서-확인한-결과). Account 80개, Text 16개, TextProvider 4개, Image 11개 통과. [발급 직후 실패·동시 갱신·재시작·로그아웃 검사](../../runo/Providers/ChatGPT/Account/Tests/ChatGPTAccountTests/DirectSessionTests.swift)는 합성 응답을 사용했다. [401 회귀 검사](../../runo/Providers/ChatGPT/Text/Tests/ChatGPTTextTests/ChatGPTModelCompletionTests.swift)에서 기존 계정 경로의 전송은 1회였다. | 다음 자연 만료 시 자동 갱신과 로그인 창 복귀 확인. 로그아웃은 별도 시험 계정에서만 검사 |
+| P2 구독 | [기존 계정으로 구독 응답과 인용 대조 완료](#일반-입력창-검증). Account 80개, Text 16개, TextProvider 4개, Image 11개 통과. [발급 직후 실패·동시 갱신·재시작·로그아웃 검사](../../runo/Providers/ChatGPT/Account/Tests/ChatGPTAccountTests/DirectSessionTests.swift)는 합성 응답을 사용했다. [401 회귀 검사](../../runo/Providers/ChatGPT/Text/Tests/ChatGPTTextTests/ChatGPTModelCompletionTests.swift)에서 기존 계정 경로의 전송은 1회였다. | 다음 자연 만료 시 자동 갱신과 로그인 창 복귀 확인. 로그아웃은 별도 시험 계정에서만 검사 |
 | P3 모델 구분 | GPT 합성 사례 한 건 통과. [지시와 인용 검사](../../runo/Knowledge/FolioReadingAgent/Tests/ReadingTests/ReadingTests.swift)에서 번호 중복과 원문 불일치를 거절했다. | 기기 모델의 한국어 부정·단위·예외를 검토한다. 긴 입력은 자동 분할하지 않는다. |
 | P4 채택·정정 | [판본 변경과 재개](../Tests/FolioKnowledgeTests/KnowledgeLookupTests.swift)에서 이전 인용 보존·명시적 정정·저장 영수증 복원과 최신 판단 우선 조회를 확인했다. | 실제 강제 종료와 부분 동기화, 동시에 서로 다르게 정정하는 경우를 실기기에서 대조 |
 | P5 성능 | [파생 색인](../Vendor/KnowledgeKit/Sources/KnowledgeKit/WikiKnowledgeProjection.swift)의 벡터 코덱을 바꾸고 [이전 JSON 읽기와 손상 복구](../Tests/FolioKnowledgeTests/KnowledgeQueryTests.swift)를 유지했다. | 같은 기기·판본·질문으로 전체 구간을 측정하고 정확도가 떨어지면 변경 철회 |

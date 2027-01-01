@@ -3,6 +3,7 @@ import Testing
 import FolioKnowledge
 @testable import FolioKnowledgeApple
 
+extension SearchRuntimeTests {
 struct KnowledgeEvidenceTests {
   @Test func timeoutReturnsWithoutWaitingForAnUncooperativeProviderAndBoundsItsLifetime() async throws {
     let runner = WikiCandidateSearch()
@@ -159,6 +160,8 @@ struct KnowledgeEvidenceTests {
     #expect(replay.sourceRevision == receipt.sourceRevision)
     #expect(try await fixture.workspace.refresh().relations.count == 1)
   }
+}
+
 }
 
 private actor ProviderGate {

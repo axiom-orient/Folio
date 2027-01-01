@@ -8,6 +8,7 @@ import FolioKnowledgeApple
 @MainActor @Observable
 public final class WikiWindowState {
   let id = UUID()
+  private let preferences: UserDefaults
   public enum Destination: String, CaseIterable { case knowledge, library }
   enum KnowledgeRoute: Hashable {
     case concept(String), assertion(String)
@@ -19,12 +20,24 @@ public final class WikiWindowState {
     }
   }
   public var destination: Destination {
-    didSet { UserDefaults.standard.set(destination.rawValue, forKey: "Folio.destination") }
+    didSet { preferences.set(destination.rawValue, forKey: "Folio.destination") }
   }
+  enum KnowledgeFilter: String, CaseIterable, Identifiable {
+    case all = "전체", concept = "개념", classification = "분류", individual = "대상", assertion = "주장"
+    var id: Self { self }
+  }
+  var knowledgeFilter = KnowledgeFilter.all
   var knowledgePath: [KnowledgeRoute] = []
   var knowledgeQuery = ""
   var knowledgeRefreshID = UUID()
   var knowledgeCreationRequest = UUID()
+  func continueSearchInKnowledge(_ question: String) {
+    knowledgeFilter = .all
+    knowledgePath = []
+    knowledgeQuery = question
+    knowledgeRefreshID = UUID()
+    destination = .knowledge
+  }
   public var query = "" {
     didSet {
       guard query != oldValue else { return }
@@ -128,7 +141,7 @@ public final class WikiWindowState {
     metadataSelection = nil
     savedCitation = nil
     knowledgeRequest = nil
-    knowledgePath = []; knowledgeQuery = ""; knowledgeRefreshID = UUID()
+    knowledgePath = []; knowledgeFilter = .all; knowledgeQuery = ""; knowledgeRefreshID = UUID()
   }
   func applyFileChanges(replacements: [String: String], removedIDs: Set<String>) {
     fileReplacements = replacements
@@ -179,12 +192,15 @@ public final class WikiWindowState {
     }
   }
   public var selectedSectionID: String?
+  @ObservationIgnored var editorControls: [ObjectIdentifier: (id: String, ready: @MainActor () -> Bool)] = [:]
   public var isEditing = false
   var editorStartsAtEnd = false
   public var showConnections = false
   var searchGeneration = 0
-  public init() {
-    destination = UserDefaults.standard.string(forKey: "Folio.destination").flatMap(Destination.init(rawValue:))
-      ?? (UserDefaults.standard.data(forKey: "Folio.location") == nil ? .knowledge : .library)
+  public convenience init() { self.init(preferences: .standard) }
+  init(preferences: UserDefaults) {
+    self.preferences = preferences
+    destination = preferences.string(forKey: "Folio.destination").flatMap(Destination.init(rawValue:))
+      ?? (preferences.data(forKey: "Folio.location") == nil ? .knowledge : .library)
   }
 }

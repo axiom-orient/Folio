@@ -201,6 +201,7 @@ import FolioKnowledgeApple
     func statement(_ claim: WikiKnowledgeAssertion) -> [String: Any] {
       var row = assertionJSON(claim)
       row["currentness"] = inventory?.recordCurrentness[claim.id]?.rawValue
+      row["reviewState"] = inventory?.reviewState(for: claim.id).rawValue
       row["evidenceIDs"] = claim.allEvidence.map(\.id)
       if case .binary(let subject, let predicate, let object) = claim.form {
         row["predicate"] = inventory?.predicates.first { $0.id == predicate }?.label
@@ -302,6 +303,7 @@ import FolioKnowledgeApple
     // record itself is current. Unquoted text is the person's/model's claim.
     if assertion.statement.origin == .unquoted { value["statement"] = assertion.statement.text }
     value["statementOrigin"] = assertion.statement.origin.rawValue
+    if let previous = assertion.revises { value["revises"] = referenceJSON(previous) }
     if let origin = assertion.provenance?.origin { value["origin"] = origin.rawValue }
     if case .binary(let subject, let predicateID, let object)? = assertion.form {
       value["subject"] = referenceJSON(subject); value["predicateID"] = predicateID

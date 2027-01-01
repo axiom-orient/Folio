@@ -20,3 +20,24 @@ public protocol FolioReadingService: Sendable {
     checkGrant: @escaping @Sendable () async throws -> Void) async throws
     -> (statement: String, citations: [(index: Int, quote: String)], producer: String, digest: String)
 }
+
+/// Keep the selected source as the sole grant. Never send the saved interpretation
+/// or turn a refutation, personal note or unresolved revision into supporting text.
+extension WikiKnowledgeLookup {
+  var readingCandidates: [WikiKnowledgeEvidence] {
+    guard answer.concepts?.isAmbiguous != true else { return [] }
+    var found = Set<String>()
+    var result: [WikiKnowledgeEvidence] = []
+    func include(_ item: WikiKnowledgeEvidence) {
+      guard result.count < 10, found.insert(item.id).inserted else { return }
+      result.append(item)
+    }
+    for item in answer.evidence { include(item) }
+    for record in assertions?.records ?? [] where record.assertion.state == .accepted {
+      let support = record.assertion.evidence.filter { $0.role == .support }
+      let ids = Set(record.assertion.statement.citations.map(\.evidenceID))
+      for item in support where ids.contains(item.evidence.id) { include(item.evidence) }
+    }
+    return result
+  }
+}

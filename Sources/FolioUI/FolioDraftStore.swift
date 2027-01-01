@@ -79,12 +79,22 @@ final class FolioDraftStore {
 
   func storeKnowledgeSubmission(_ submission: FolioSubmittedDocument, for key: String) throws {
     let repository = try knowledgeRepository()
+    if let pending = knowledgeRecovery.submissions[key] {
+      guard pending.operationID == submission.operationID, pending.requestIdentity == submission.requestIdentity,
+        pending.sourceRoot == submission.sourceRoot, pending.workspaceID == submission.workspaceID,
+        pending.id == submission.id, pending.path == submission.path, pending.expectedRevision == submission.expectedRevision,
+        pending.sourceRevision == submission.sourceRevision else {
+        throw WikiError.conflict("이전 저장 결과를 먼저 확인해 주세요.")
+      }
+      return
+    }
     var next = knowledgeRecovery; next.submissions[key] = submission
     try repository.writeKnowledge(next); knowledgeRecovery = next
   }
 
-  func removeKnowledgeSubmission(for key: String) throws {
+  func removeKnowledgeSubmission(for key: String, matching operation: UUID? = nil) throws {
     let repository = try knowledgeRepository()
+    if let operation, knowledgeRecovery.submissions[key]?.operationID != operation { throw WikiError.changedSource }
     var next = knowledgeRecovery; next.submissions.removeValue(forKey: key)
     try repository.writeKnowledge(next); knowledgeRecovery = next
   }

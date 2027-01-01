@@ -1,5 +1,21 @@
 # 인용 근거와 검색 검증
 
+## 2026-12-26 · 현재 판단과 재진입
+
+Mac의 임시 자료함과 실제 SwiftUI 창을 사용했다. 생성 모델이 필요한 한국어 제안만 설치된 Apple 시스템 모델로 확인했다. 결정 버튼 시험은 같은 입력을 유지하기 위해 정해진 제안을 사용했다.
+
+| 확인한 조건 | 결과 | 재현 위치 |
+|---|---|---|
+| 저장 응답과 영수증이 유실된 뒤 앱 상태 재생성 | 같은 근거 노트 한 개를 다시 읽었다. 제출 정보를 보존하지 못하면 원문 쓰기 전에 중단했다. | [KnowledgeNoteTests](../Tests/FolioUITests/KnowledgeNoteTests.swift) |
+| 토요일 14시 입장 근거와 15시 개인 계획 | 한 개념에서 둘을 구분한다. 원문 변경과 정정 충돌 뒤에도 계획과 이전 이력을 유지한다. | [KnowledgeLookupTests](../Tests/FolioKnowledgeTests/KnowledgeLookupTests.swift) |
+| 물안경 교체 예약을 검색 | 기존 개념 필터를 풀고 개인 기록 하나를 다시 찾았다. 인용과 모델용 근거는 0개였다. 개념 판본을 바꾸면 이전 연결로 저장할 수 없었다. | [ReadingLifetimeTests](../Tests/FolioUITests/ReadingLifetimeTests.swift) |
+| 보류, 거절, 승인, 승인 직전 원문 변경 | 실제 버튼을 사용했다. 새 개념 수는 순서대로 0, 0, 1, 0개였다. 원문이 바뀐 화면에서 승인 버튼이 사라졌다. | [NativeReviewTests](../Tests/FolioUITests/NativeReviewTests.swift) |
+| 원래 창의 편집기 열기 | 실제 편집 가능 상태를 확인했다. 같은 요청이 또 오면 기존 편집기를 감지했다. 문서 바이트는 같았다. | [NativeReviewTests](../Tests/FolioUITests/NativeReviewTests.swift) |
+
+호스트에서 전체 패키지 시험 470개 통과, 외부 입력이 필요한 스캔·요금표 2개 건너뜀. 독립 Ontology 9개와 AgentIntegration 7개 통과. 인접 Runo가 없는 Mac 앱과 Runo가 있는 iOS 앱의 서명 없는 Release 빌드를 확인했다. 이번 iPhone 화면·설치·실기기 검증은 미실행이다. 수치와 화면은 아래 이전 기록과 합산하지 않는다.
+
+키보드와 창이 있는 Mac에서 `FOLIO_NATIVE_REVIEW=1`로 검토 화면을 실행한다. `FOLIO_REVIEW_OUTPUT`을 기존 증거 폴더로 설정하면 시험 창의 PNG를 남긴다. 기기 내 모델이 준비된 경우 `FOLIO_TEST_SYSTEM_MODEL=1`로 한국어 제안을 포함한다. 외부 경로에서 테스트할 때는 `FOLIO_TEST_BINARY_DIR`에 해당 빌드의 FolioCLI와 FolioMCP가 있는 폴더를 지정한다.
+
 ## 2026-12-03 v0.5.2 배포 수정
 
 최신 v0.5.1에 checkpoint 이후 예약 쓰기 취소, 출력 전용 manifest 타입, provider 검사 완료 동기화만 반영했다. 변경한 저장 owner의 실제 inode·bytes 회귀와 provider timeout·busy·완료 회귀를 확인했다. 원문·CAS·출력 JSON·공개 API는 유지한다. 기존 빌드·화면 근거를 재사용하며 전체 suite·부하·실기기를 반복하지 않는다.

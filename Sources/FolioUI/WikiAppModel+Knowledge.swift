@@ -3,20 +3,6 @@ import Foundation
 import FolioKnowledge
 import FolioKnowledgeApple
 
-/// Only a pending knowledge-note submission is retained. A retry observes that
-/// exact writer operation instead of creating another note.
-@MainActor final class FolioKnowledgeSaves {
-  struct Key: Hashable {
-    let root: URL
-    let workspaceID: UUID
-    let recoveryScope: URL
-    let question: String
-    let evidence: [WikiKnowledgeEvidence]
-  }
-  var submissions: [Key: FolioSubmittedDocument] = [:]
-  var working: Set<Key> = []
-}
-
 extension WikiAppModel {
   /// Every search entry captures the same window and admitted workspace context.
   func openKnowledgeSearch(in window: WikiWindowState, documentID: String? = nil, question: String = "") {
@@ -27,77 +13,44 @@ extension WikiAppModel {
 
   /// Saving is an explicit source write. Search itself never writes a note.
   @discardableResult public func saveKnowledgeAnswer(_ answer: WikiKnowledgeAnswer, in window: WikiWindowState) async -> Bool {
-    guard hasOpenWorkspace, let workspace, let recoveryScope = draftStore.recoveryScopeURL else {
-      message = "자료함을 다시 열어 주세요."
+    guard hasOpenWorkspace, !isBusy, !answer.evidence.isEmpty else {
+      message = "저장할 근거와 현재 자료함을 확인해 주세요."
       return false
     }
-    guard !isBusy, !answer.evidence.isEmpty else {
-      message = "저장할 근거와 현재 작업 상태를 확인해 주세요."
-      return false
-    }
-    let generation = workspaceGeneration
-    let key = FolioKnowledgeSaves.Key(root: workspace.root, workspaceID: workspace.workspaceID,
-      recoveryScope: recoveryScope, question: answer.question, evidence: answer.evidence)
-    guard knowledgeSaves.working.insert(key).inserted else {
-      message = "같은 근거 노트를 저장하고 있습니다."
-      return false
-    }
-    defer { knowledgeSaves.working.remove(key) }
-    message = nil
-
-    // An earlier write may already have succeeded even if its source has since
-    // changed. Observe that saved historical note before rechecking a new write.
-    if let pending = knowledgeSaves.submissions[key] {
-      switch await pending.observe(in: workspace) {
-      case .committed:
-        guard generation == workspaceGeneration, hasOpenWorkspace else { return false }
-        let opened = await openCreatedDocument(pending.confirmed(), in: window, editing: false)
-        if opened { knowledgeSaves.submissions.removeValue(forKey: key); message = nil }
-        return opened
-      case .notObserved:
-        knowledgeSaves.submissions.removeValue(forKey: key)
-        if generation == workspaceGeneration { message = "이전 저장이 반영되지 않았습니다. ‘노트로 저장’을 눌러 다시 저장하세요." }
-        return false
-      case .uncertain(let diagnostic):
-        if generation == workspaceGeneration { message = "저장 결과를 확인하고 있습니다. 같은 노트를 다시 만들지 않았습니다. " + diagnostic }
-        return false
-      }
-    }
-
-    let checkStartedAt = Date()
     do {
-      try Task.checkCancellation()
-      _ = try await workspace.readKnowledgeEvidence(answer.evidence)
-      guard generation == workspaceGeneration, hasOpenWorkspace else { return false }
-      let content = try FolioKnowledgeNote.content(answer, sourceCheckStartedAt: checkStartedAt, sourceCheckFinishedAt: Date())
-      try Task.checkCancellation()
-      guard generation == workspaceGeneration, hasOpenWorkspace else { return false }
-      let created = await createDocument(in: window, title: content.title, body: content.body,
-        additionalFrontmatter: content.frontmatter, knowledgeEvidence: answer.evidence)
-      guard let created else { return false }
-      // Keep the submitted identity even if switching workspaces prevented
-      // presentation. The creator only returns a confirmed or uncertain write.
-      knowledgeSaves.submissions[key] = created
-      guard generation == workspaceGeneration, hasOpenWorkspace, created.wasObserved else { return false }
-      if window.selectedDocumentID == created.id, drafts[created.id] != nil {
-        knowledgeSaves.submissions.removeValue(forKey: key)
-        message = nil
-        return true
-      }
-      return false
-    } catch {
-      guard generation == workspaceGeneration else { return false }
-      if (error as? WikiError) == .changedSource {
-        message = "원문이 바뀌었습니다. 근거를 다시 찾은 뒤 저장해 주세요."
-      } else { message = "근거를 저장하지 못했습니다. " + error.localizedDescription }
-      return false
-    }
+      let identity = try FolioKnowledgeNote.identity(for: answer)
+      return await saveKnowledgeRecord(identity: identity, evidence: answer.evidence, recoveryID: identity,
+        openIn: window, prepare: { workspace in
+          let start = Date()
+          try Task.checkCancellation()
+          _ = try await workspace.readKnowledgeEvidence(answer.evidence)
+          let content = try FolioKnowledgeNote.content(answer, sourceCheckStartedAt: start, sourceCheckFinishedAt: Date())
+          guard let title = FolioInput.name(content.title) else { throw WikiError.invalidSource("노트 제목을 확인해 주세요.") }
+          let id = UUID().uuidString.lowercased()
+          let source = FolioInput.documentSource(id: id, title: title, body: content.body, additionalFrontmatter: content.frontmatter)
+          let plan = try await workspace.prepareEdit(relativePath: "notes/" + id + ".md", expectedRevision: nil,
+            range: nil, replacement: source, operationID: UUID())
+          return .edit(id: id, plan: plan)
+        }, execute: { workspace, plan in try await workspace.executeKnowledgeNote(plan, evidence: answer.evidence) })
+    } catch { message = error.localizedDescription; return false }
   }
 }
 
 /// IDs and byte/page provenance remain in frontmatter. The body contains the
 /// question, literal quotations and usable source links, without truth claims.
 enum FolioKnowledgeNote {
+  /// A new search time or ranking score must not turn a retry into a second note.
+  static func identity(for answer: WikiKnowledgeAnswer) throws -> String {
+    "note:" + (try submissionDigest(intent: answer.question, evidence: answer.evidence))
+  }
+
+  static func submissionDigest(intent: String, evidence: [WikiKnowledgeEvidence]) throws -> String {
+    struct Input: Encodable { let intent: String; let evidence: [WikiKnowledgeEvidence] }
+    let encoder = JSONEncoder()
+    encoder.outputFormatting = [.sortedKeys, .withoutEscapingSlashes]
+    return SourceDigest.sha256(try encoder.encode(Input(intent: intent, evidence: evidence)))
+  }
+
   struct Content { let title: String; let body: String; let frontmatter: String }
   private struct Provenance: Encodable {
     let version = 1
@@ -212,7 +165,7 @@ extension WikiAppModel {
   }
 
   @discardableResult func savePersonalKnowledgeAssertion(id: String, statement: String, conceptIDs: [String],
-    expectedRevision: String? = nil
+    expectedRevision: String? = nil, expectedConceptRevisions: [String: String]? = nil
   ) async -> Bool {
     let assertion = WikiKnowledgeAssertion(id: id,
       statement: .init(text: statement, citations: [], origin: .unquoted), conceptIDs: conceptIDs,
@@ -233,7 +186,7 @@ extension WikiAppModel {
             value = retainingPersonalKnowledgeOrigin(assertion, from: current.assertion)
           } else { path = nil; value = assertion }
           let plan = try await workspace.prepareKnowledgeAssertion(value, relativePath: path,
-            expectedRevision: expectedRevision, operationID: UUID())
+            expectedRevision: expectedRevision, expectedConceptRevisions: expectedConceptRevisions, operationID: UUID())
           return .edit(id: id, plan: plan)
         }, execute: { workspace, plan in try await workspace.executeKnowledgeAssertion(plan) })
     } catch { message = error.localizedDescription; return false }
@@ -457,85 +410,71 @@ extension WikiAppModel {
 
   /// One submission owner. A recovered submission is observed before any new prepare or execute.
   private func saveKnowledgeRecord(identity: String, evidence: [WikiKnowledgeEvidence],
-    recoveryID: String? = nil,
+    recoveryID: String? = nil, openIn window: WikiWindowState? = nil,
     prepare: (WikiWorkspace) async throws -> KnowledgePreparation,
     execute: (WikiWorkspace, WikiPreparedEdit) async throws -> WikiWriteReceipt
   ) async -> Bool {
     guard hasOpenWorkspace, let workspace, let recoveryScope = draftStore.recoveryScopeURL, !isBusy else { return false }
-    let key = FolioKnowledgeSaves.Key(root: workspace.root, workspaceID: workspace.workspaceID,
-      recoveryScope: recoveryScope, question: identity, evidence: evidence)
-    guard knowledgeSaves.working.insert(key).inserted else { return false }
     let generation = workspaceGeneration
     isBusy = true; message = nil
-    defer {
-      knowledgeSaves.working.remove(key)
-      if generation == workspaceGeneration { isBusy = false }
-    }
-    let pending: FolioSubmittedDocument?
+    defer { if generation == workspaceGeneration { isBusy = false } }
+
     do {
-      pending = try recoveryID.flatMap { try draftStore.knowledgeSubmission(for: $0) }
-        ?? knowledgeSaves.submissions[key]
-    } catch { message = error.localizedDescription; return false }
-    if let pending {
-      let observation = await pending.observe(in: workspace)
-      guard generation == workspaceGeneration, hasOpenWorkspace,
-        draftStore.recoveryScopeURL == recoveryScope else { return false }
-      switch observation {
-      case .committed:
-        do { if let recoveryID { try draftStore.removeKnowledgeSubmission(for: recoveryID) } }
-        catch { message = error.localizedDescription; return false }
-        knowledgeSaves.submissions.removeValue(forKey: key)
-        if generation == workspaceGeneration { await refresh() }
-        if let previous = pending.requestIdentity, previous != identity {
-          if generation == workspaceGeneration { message = "이전 내용은 저장됐습니다. 현재 기록을 연 뒤 새 편집을 이어가세요. 초안은 보존했습니다." }
+      let key = try recoveryID ?? ("record:" + FolioKnowledgeNote.submissionDigest(intent: identity, evidence: evidence))
+      let submission: FolioSubmittedDocument
+      if let pending = try draftStore.knowledgeSubmission(for: key) {
+        if window != nil {
+          guard pending.requestIdentity == identity, pending.path == "notes/" + pending.id + ".md",
+            pending.expectedRevision == nil else { throw WikiError.changedSource }
+        }
+        let observation = await pending.observe(in: workspace)
+        try requireKnowledgeSaveContext(generation: generation, recoveryScope: recoveryScope)
+        switch observation {
+        case .committed: submission = pending
+        case .notObserved:
+          try draftStore.removeKnowledgeSubmission(for: key, matching: pending.operationID)
+          message = "이전 저장은 반영되지 않았습니다. 저장을 눌러 다시 시도해 주세요."
+          return false
+        case .uncertain(let diagnostic):
+          message = "저장 결과를 확인하고 있습니다. " + diagnostic
           return false
         }
-        return generation == workspaceGeneration && hasOpenWorkspace
-      case .notObserved:
-        do { if let recoveryID { try draftStore.removeKnowledgeSubmission(for: recoveryID) } }
-        catch { message = error.localizedDescription; return false }
-        knowledgeSaves.submissions.removeValue(forKey: key)
-        if generation == workspaceGeneration { message = "이전 저장은 반영되지 않았습니다. 저장을 눌러 다시 시도해 주세요." }
-      case .uncertain(let diagnostic):
-        if generation == workspaceGeneration { message = "저장 결과를 확인하고 있습니다. " + diagnostic }
-      }
-      return false
-    }
-    do {
-      let prepared = try await prepare(workspace)
-      guard generation == workspaceGeneration, hasOpenWorkspace,
-        draftStore.recoveryScopeURL == recoveryScope else { return false }
-      try Task.checkCancellation()
-      switch prepared {
-      case .existing: return true
-      case .edit(let id, let plan):
-        let submission = FolioSubmittedDocument(id: id, plan: plan, sourceRoot: workspace.root, requestIdentity: identity)
-        if let recoveryID { try draftStore.storeKnowledgeSubmission(submission, for: recoveryID) }
-        knowledgeSaves.submissions[key] = submission
-        do { _ = try await execute(workspace, plan) }
-        catch {
+      } else {
+        let prepared = try await prepare(workspace)
+        try requireKnowledgeSaveContext(generation: generation, recoveryScope: recoveryScope)
+        try Task.checkCancellation()
+        guard case .edit(let id, let plan) = prepared else { return true }
+        submission = FolioSubmittedDocument(id: id, plan: plan, sourceRoot: workspace.root, requestIdentity: identity)
+        try draftStore.storeKnowledgeSubmission(submission, for: key)
+        do {
+          _ = try await execute(workspace, plan)
+        } catch {
           let observation = await submission.observe(in: workspace)
-          guard generation == workspaceGeneration, hasOpenWorkspace,
-            draftStore.recoveryScopeURL == recoveryScope else { return false }
+          try requireKnowledgeSaveContext(generation: generation, recoveryScope: recoveryScope)
           switch observation {
           case .committed: break
           case .notObserved:
-            if let recoveryID { try draftStore.removeKnowledgeSubmission(for: recoveryID) }
-            knowledgeSaves.submissions.removeValue(forKey: key)
+            try draftStore.removeKnowledgeSubmission(for: key, matching: submission.operationID)
             throw error
           case .uncertain(let diagnostic):
-            if generation == workspaceGeneration { message = "저장 결과를 확인하고 있습니다. " + diagnostic }
+            message = "저장 결과를 확인하고 있습니다. " + diagnostic
             return false
           }
         }
-        guard generation == workspaceGeneration, hasOpenWorkspace,
-          draftStore.recoveryScopeURL == recoveryScope else { return false }
-        if let recoveryID { try draftStore.removeKnowledgeSubmission(for: recoveryID) }
-        knowledgeSaves.submissions[key] = nil
-        guard generation == workspaceGeneration, hasOpenWorkspace else { return false }
-        await refresh()
-        return generation == workspaceGeneration && hasOpenWorkspace
       }
+      try requireKnowledgeSaveContext(generation: generation, recoveryScope: recoveryScope)
+      await refresh()
+      try requireKnowledgeSaveContext(generation: generation, recoveryScope: recoveryScope)
+      if let window {
+        guard await openCreatedDocument(submission.confirmed(), in: window, editing: false) else { return false }
+        try requireKnowledgeSaveContext(generation: generation, recoveryScope: recoveryScope)
+      }
+      try draftStore.removeKnowledgeSubmission(for: key, matching: submission.operationID)
+      if let previous = submission.requestIdentity, previous != identity {
+        message = "이전 내용은 저장됐습니다. 현재 기록을 연 뒤 새 편집을 이어가세요. 초안은 보존했습니다."
+        return false
+      }
+      return true
     } catch {
       if generation == workspaceGeneration {
         message = (error as? WikiError) == .changedSource

@@ -101,6 +101,7 @@ import FolioKnowledgeApple
     #expect((selected["concept"] as? [String: Any])?["definition"] as? String == "study 뜻")
     let row = try #require((selected["claims"] as? [[String: Any]])?.first)
     #expect(row["polarity"] as? String == "affirmed" && row["evidenceIDs"] as? [String] == [evidence.id])
+    #expect(row["reviewState"] as? String == "verified")
     let summary = try encode(selected)
     #expect(!summary.contains(quote))
     let outside = try await tools.call("folio_query", argumentsJSON: encode(["name": "인출", "documentID": "note"]))
@@ -135,6 +136,8 @@ import FolioKnowledgeApple
     #expect(rows.count == 2)
     let own = try #require(rows.first { $0["statement"] as? String == "내 예상" })
     let quoted = try #require(rows.first { $0["statementOrigin"] as? String == "quoted" })
+    #expect(quoted["reviewState"] as? String == "verified")
+    #expect(own["reviewState"] as? String == "unquoted")
     for (key, expected) in ["conditions": "주간", "value": "1", "unit": "시간", "edition": "초판"] {
       func field(_ row: [String: Any]) -> [String: Any]? {
         key == "conditions" ? (row[key] as? [[String: Any]])?.first : row[key] as? [String: Any]

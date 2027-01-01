@@ -48,7 +48,6 @@ public final class WikiAppModel {
   let draftStore = FolioDraftStore()
   let documentLibrary = FolioDocumentLibrary()
   let markdownImports = FolioMarkdownImports()
-  @ObservationIgnored let knowledgeSaves = FolioKnowledgeSaves()
   @ObservationIgnored var knowledgeSuggestionProvider: (any WikiKnowledgeSuggestionProvider)?
   @ObservationIgnored var knowledgeSuggestionTask: Task<Void, Never>?
   @ObservationIgnored var queuedKnowledgeSources: [String: String?] = [:]

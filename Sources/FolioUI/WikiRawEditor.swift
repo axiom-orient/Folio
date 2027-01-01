@@ -15,6 +15,7 @@ struct WikiRawEditor: NSViewRepresentable {
   @Binding var text: String
   let documentID: String
   var startsAtEnd = false
+  var owner: WikiWindowState? = nil
   var canEdit: @MainActor () -> Bool = { true }
   func makeCoordinator() -> Coordinator { Coordinator(self) }
   func makeNSView(context: Context) -> NSScrollView {
@@ -34,7 +35,14 @@ struct WikiRawEditor: NSViewRepresentable {
     editor.setAccessibilityLabel("문서 본문")
     editor.setAccessibilityIdentifier("document-editor")
     scroll.documentView = editor
+    owner?.observeEditor(ObjectIdentifier(scroll), documentID: documentID) { [weak editor] in
+      guard let editor, let window = editor.window else { return false }
+      return window.isVisible && !editor.isHiddenOrHasHiddenAncestor && !editor.visibleRect.isEmpty && editor.isEditable
+    }
     return scroll
+  }
+  static func dismantleNSView(_ scroll: NSScrollView, coordinator: Coordinator) {
+    coordinator.parent.owner?.forgetEditor(ObjectIdentifier(scroll))
   }
   func updateNSView(_ scroll: NSScrollView, context: Context) {
     guard let editor = scroll.documentView as? NSTextView else { return }
@@ -77,6 +85,7 @@ struct WikiRawEditor: UIViewRepresentable {
   @Binding var text: String
   let documentID: String
   var startsAtEnd = false
+  var owner: WikiWindowState? = nil
   var canEdit: @MainActor () -> Bool = { true }
   func makeCoordinator() -> Coordinator { Coordinator(self) }
   func makeUIView(context: Context) -> UITextView {
@@ -92,7 +101,16 @@ struct WikiRawEditor: UIViewRepresentable {
     editor.accessibilityIdentifier = "document-editor"
     editor.delegate = context.coordinator; editor.text = text
     if startsAtEnd { editor.selectedRange = NSRange(location: (text as NSString).length, length: 0) }
+    owner?.observeEditor(ObjectIdentifier(editor), documentID: documentID) { [weak editor] in
+      guard let editor, let window = editor.window, window.windowScene?.activationState == .foregroundActive,
+        !window.isHidden, editor.isEditable, editor.isUserInteractionEnabled, !editor.isHidden, editor.alpha > 0,
+        window.bounds.intersects(editor.convert(editor.bounds, to: window)) else { return false }
+      return editor.isFirstResponder
+    }
     return editor
+  }
+  static func dismantleUIView(_ editor: UITextView, coordinator: Coordinator) {
+    coordinator.parent.owner?.forgetEditor(ObjectIdentifier(editor))
   }
   func updateUIView(_ editor: UITextView, context: Context) {
     editor.isEditable = context.environment.isEnabled

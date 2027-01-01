@@ -107,11 +107,21 @@ struct FolioKnowledgeDetailView: View {
     derivedConnections
   }
   @ViewBuilder private var relatedClaims: some View {
-    if !claims.isEmpty {
+    if !claims.isEmpty, let graphInventory {
+      let states = graphInventory.assertionReviewStates
+      let primary = claims.filter { states[$0.assertion.id]?.usable == true }
+      let review = claims.filter { states[$0.assertion.id]?.usable != true }
       LazyVStack(alignment: .leading, spacing: 12) {
-        Text(concept == nil ? "변경 기록" : "주장").font(.headline)
-        ForEach(claims.prefix(visibleClaims), id: \.assertion.id) { record in claimRow(record) }
-        if claims.count > visibleClaims {
+        if !primary.isEmpty {
+          Text(concept == nil ? "변경 기록" : "주장").font(.headline)
+          ForEach(primary.prefix(visibleClaims), id: \.assertion.id) { record in claimRow(record) }
+        }
+        if !review.isEmpty {
+          DisclosureGroup("이전 판단과 재확인 · \(review.count)") {
+            ForEach(review.prefix(visibleClaims), id: \.assertion.id) { record in claimRow(record) }
+          }
+        }
+        if max(primary.count, review.count) > visibleClaims {
           Button("더 보기") { visibleClaims += 20 }.frame(minHeight: 44)
         }
       }
@@ -121,7 +131,8 @@ struct FolioKnowledgeDetailView: View {
     Button { navigationPath.append(.assertion(record.assertion.id)) } label: {
       VStack(alignment: .leading, spacing: 4) {
         Text(folioKnowledgeStatement(record.assertion)).multilineTextAlignment(.leading)
-        Text(folioKnowledgeOrigin(record.assertion.provenance, hasEvidence: !record.assertion.evidence.isEmpty))
+        let origin = folioKnowledgeOrigin(record.assertion.provenance, hasEvidence: !record.assertion.evidence.isEmpty)
+        Text([graphInventory?.reviewState(for: record.assertion.id).label, origin].compactMap { $0 }.joined(separator: " · "))
           .font(.caption).foregroundStyle(.secondary)
       }.frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
     }.buttonStyle(.plain)
@@ -283,7 +294,10 @@ struct FolioKnowledgeDetailView: View {
     }
   }
   private var sourceStatus: String? {
-    switch exactNode?.evidenceCurrentness ?? inventory?.recordCurrentness[reference.recordID] {
+    if let assertion, assertion.assertion.state == .accepted, let graphInventory {
+      return graphInventory.reviewState(for: assertion.assertion.id).label
+    }
+    return switch exactNode?.evidenceCurrentness ?? inventory?.recordCurrentness[reference.recordID] {
     case .changed: "원문·연결 재확인 필요"
     case .inaccessible: "일부 원문·연결을 열 수 없음"
     case .unknown: "원문 확인 전"
@@ -317,11 +331,8 @@ struct FolioKnowledgeDetailView: View {
             Text(assertionTitle(record.assertion))
               .multilineTextAlignment(.leading).frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
           }.buttonStyle(.plain)
-          if disputed.contains(record.assertion.id) {
-            Text("판단 상충").font(.caption).foregroundStyle(.secondary)
-          } else if let status = graphInventory?.recordCurrentness[record.assertion.id],
-            status == .changed || status == .inaccessible {
-            Text("원문·연결 재확인 필요").font(.caption).foregroundStyle(.secondary)
+          if let label = graphInventory?.reviewState(for: record.assertion.id).label {
+            Text(label).font(.caption).foregroundStyle(.secondary)
           }
           if !record.assertion.conditions.isEmpty {
             Text(record.assertion.conditions.map(\.text).joined(separator: " · ")).font(.caption).foregroundStyle(.secondary)

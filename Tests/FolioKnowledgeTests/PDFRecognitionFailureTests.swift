@@ -28,9 +28,23 @@ import FolioKnowledge
     identity.append(contentsOf: old.text.utf8)
     let legacy = WikiKnowledgeEvidence(id: SourceDigest.sha256(identity), text: old.text,
       source: source, location: old.location, pdfRegion: old.pdfRegion)
-    #expect(try await fixture.workspace.readKnowledgeEvidence(legacy).utf8.elementsEqual(old.text.utf8))
-    let preview = try await fixture.workspace.previewKnowledgePDF(legacy)
-    guard case .pdf(let index, _, _, _, let bounds) = old.location else { Issue.record("Expected PDF"); return }
+    let material = try await fixture.workspace.knowledgeBlocks(for: source)
+    let current = try #require(material.evidence.first {
+      $0.pdfRegion == old.pdfRegion && $0.text == old.text
+    })
+    if current.location == legacy.location {
+      #expect(try await fixture.workspace.readKnowledgeEvidence(legacy) == old.text)
+      #expect(try await fixture.workspace.previewKnowledgePDF(legacy).bounds == {
+        guard case .pdf(_, _, _, _, let bounds) = old.location else { return [] }
+        return bounds
+      }())
+    } else {
+      await #expect(throws: WikiError.changedSource) { try await fixture.workspace.readKnowledgeEvidence(legacy) }
+      await #expect(throws: WikiError.changedSource) { try await fixture.workspace.previewKnowledgePDF(legacy) }
+    }
+    #expect(try await fixture.workspace.readKnowledgeEvidence(current) == old.text)
+    let preview = try await fixture.workspace.previewKnowledgePDF(current)
+    guard case .pdf(let index, _, _, _, let bounds) = current.location else { Issue.record("Expected PDF"); return }
     #expect(preview.data == original && preview.pageIndex == index && preview.bounds == bounds && preview.usesOCR)
     #expect(try Data(contentsOf: sourceURL) == original)
     await fixture.workspace.close()

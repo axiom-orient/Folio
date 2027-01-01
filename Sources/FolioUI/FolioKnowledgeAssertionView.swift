@@ -37,6 +37,7 @@ struct FolioKnowledgeAssertionView: View {
   @State private var message: String?
   @State private var task: Task<Void, Never>?
   @State private var findingEvidence = false
+  @State private var writingThought = false
 
   private struct ConditionInput: Identifiable {
     let id = UUID()
@@ -133,6 +134,17 @@ struct FolioKnowledgeAssertionView: View {
             Label("직접 작성한 해석으로 기록합니다.", systemImage: "pencil").font(.callout).foregroundStyle(.secondary)
           }
         }
+        DisclosureGroup("내 생각·계획") {
+          Text("원문에 없는 날짜나 계획은 인용 없이 따로 남깁니다. 이 주장은 계속 검토할 수 있습니다.")
+            .font(.callout).foregroundStyle(.secondary)
+          if selectedConcepts.count > 1 {
+            Text("개념 한 개를 선택하면 그 개념에 연결할 수 있습니다.").font(.callout)
+          } else {
+            Button("내 생각 따로 쓰기", systemImage: "pencil") { writingThought = true }
+              .disabled(!isCurrent || (!selectedConcepts.isEmpty && thoughtTopic == nil))
+              .accessibilityIdentifier("assertion-personal-thought")
+          }
+        }
         Section("원문 근거") {
           ForEach(evidence) { item in
             DisclosureGroup(item.source.title + " · " + item.displayLocation,
@@ -198,6 +210,11 @@ struct FolioKnowledgeAssertionView: View {
         }
       }
       .interactiveDismissDisabled(saving)
+      .sheet(isPresented: $writingThought) {
+        FolioPersonalKnowledgeView(model: model, kind: .thought, reviewedConcept: thoughtTopic) { _ in
+          if isCurrent { message = "내 생각을 따로 저장했습니다. 이 주장은 아직 저장하지 않았습니다." }
+        }
+      }
       .sheet(isPresented: $findingEvidence) {
         FolioKnowledgeQueryView(model: model, documentID: focus.source.documentID,
           selectionSource: focus.source, onSelectEvidence: { item in
@@ -219,6 +236,10 @@ struct FolioKnowledgeAssertionView: View {
     }.folioSheetSize(width: 640, height: 650)
   }
 
+  private var thoughtTopic: WikiKnowledgeConceptRecord? {
+    guard selectedConcepts.count == 1, let id = selectedConcepts.first else { return nil }
+    return concepts.first { $0.concept.id == id }
+  }
   private var isCurrent: Bool { model.hasOpenWorkspace && generation == model.workspaceGeneration }
   private var hasUnavailableConcepts: Bool {
     review?.conceptChanges.contains { $0.state == .unavailable && selectedConcepts.contains($0.conceptID) } == true

@@ -4,7 +4,7 @@ import Testing
 import FolioKnowledgeApple
 @testable import FolioSemanticModels
 
-@Suite(.serialized)
+extension SearchRuntimeTests {
 struct SemanticResourceTests {
   @Test func concreteAndProtocolReleaseUnloadAndReloadIdentically() async throws {
     let embedding = MultilingualE5Embedding()
@@ -125,4 +125,6 @@ struct SemanticResourceTests {
     try bytes.dropLast().write(to: folder.appendingPathComponent("Unigram.foliotokens"), options: .atomic)
     #expect(throws: (any Error).self) { try CompactUnigramTokenizer(root: folder, pipeline: .relevance) }
   }
+}
+
 }
